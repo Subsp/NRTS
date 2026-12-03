@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace LayerDesk {
+internal sealed class ParameterDialog:WorkbenchForm {
+    readonly TextBox question=new TextBox{Dock=DockStyle.Fill},range=new TextBox{Width=100},evidence=new TextBox{Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical};
+    readonly ListView list=new ListView{View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,CheckBoxes=true,HideSelection=false};
+    readonly Label status=new Label{Dock=DockStyle.Fill,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
+    readonly Button run=new Button(),export=new Button(),import=new Button(),save=new Button();
+    readonly CancellationTokenSource cancel=new CancellationTokenSource();readonly Project project;readonly string owner,file;
+    SourceDocument doc;bool working;bool pending;
+    public ParameterDialog(Project project,string owner,string file){
+        this.project=project;this.owner=owner;this.file=file;
+        SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Microsoft YaHei UI",9);
+        Text="文档参数 · "+Path.GetFileName(file);StartPosition=FormStartPosition.CenterParent;Size=new Size(880,650);MinimumSize=new Size(650,480);
+        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=6,Padding=new Padding(12)};
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,62));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        foreach(int h in new[]{36,42})layout.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent,54));layout.RowStyles.Add(new RowStyle(SizeType.Percent,46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,34));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+        question.Text="提取 "+Path.GetFileNameWithoutExtension(file)+" 的工作供电范围、工作温度和机械尺寸，区分型号和工况。";
+        layout.Controls.Add(new Label{Text="提取要求",AutoSize=true,Anchor=AnchorStyles.Left},0,0);layout.Controls.Add(question,1,0);
+        layout.Controls.Add(new Label{Text="页 / 段",AutoSize=true,Anchor=AnchorStyles.Left},0,1);
+        var pageRow=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};pageRow.Controls.Add(range);
+        pageRow.Controls.Add(new Label{Text="留空自动选页，或填 1,3-5。运行时将所选页文字发送给模型。",AutoSize=true,Margin=new Padding(6,6,0,0)});layout.Controls.Add(pageRow,1,1);
+        list.Columns.Add("器件 / 对象",150);list.Columns.Add("参数",160);list.Columns.Add("原文值",160);list.Columns.Add("条件",165);list.Columns.Add("页",45);
+        list.Resize+=(s,e)=>{int w=Math.Max(400,list.ClientSize.Width-6);var parts=new[]{26,18,19,30,7};
+            for(int i=0;i<parts.Length;i++)list.Columns[i].Width=w*parts[i]/100;};
+        var parameters=WorkbenchTheme.Section("候选参数",list);var source=WorkbenchTheme.Section("选中参数的原文",evidence);
+        layout.Controls.Add(parameters,0,2);layout.SetColumnSpan(parameters,2);layout.Controls.Add(source,0,3);layout.SetColumnSpan(source,2);
+        layout.Controls.Add(status,0,4);layout.SetColumnSpan(status,2);
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};layout.Controls.Add(buttons,0,5);layout.SetColumnSpan(buttons,2);
+        foreach(var b in new[]{run,export,import,save}){b.AutoSize=true;buttons.Controls.Add(b);}
+        run.Text="运行提取";export.Text="导出提取任务";import.Text="导入模型结果";save.Text="采纳勾选项";
+        WorkbenchTheme.Primary(save);
+        run.Click+=async(s,e)=>await Generate();export.Click+=(s,e)=>Guard(Export);import.Click+=(s,e)=>Guard(Import);save.Click+=(s,e)=>Guard(Save);
+        list.SelectedIndexChanged+=(s,e)=>ShowEvidence();list.ItemChecked+=(s,e)=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)State);};
+        EventHandler queryChanged=(s,e)=>{if(pending){Display(null,false);status.Text="提取要求或页码已更改，请重新运行或导入对应结果。";}};
+        question.TextChanged+=queryChanged;range.TextChanged+=queryChanged;
+        Shown+=async(s,e)=>{try{doc=await Task.Run(()=>SourceDocument.Open(file));if(IsDisposed)return;
+            FactSet existing;var it=project.Items[owner];string key=Project.DocumentKey(it,file);
+            if(it.Part.documentParameters!=null&&it.Part.documentParameters.TryGetValue(key,out existing)&&existing!=null){
+                if(existing.sha256==doc.Digest){Display(existing.rows,false);status.Text="已采纳的参数 · "+doc.Pages.Length+" "+doc.Locator;}
+                else status.Text="来源文件版本已变化。请重新提取，采纳后替换旧版记录。";
+            }else status.Text="共 "+doc.Pages.Length+" "+doc.Locator+" · GPT-6.2-Sol · 中等推理强度";
+        }catch(Exception x){if(!IsDisposed)status.Text=x.Message;}if(!IsDisposed)State();};
+        FormClosing+=(s,e)=>cancel.Cancel();
+        Controls.Add(layout);status.Text="正在读取文档文本…";State();ResumeLayout(true);
+    }
+    void State(){bool ready=doc!=null&&!working;run.Enabled=export.Enabled=import.Enabled=range.Enabled=question.Enabled=ready;
+        save.Enabled=ready&&pending&&list.CheckedItems.Count>0;}
+    void Guard(Action a){try{a();}catch(Exception ex){status.Text=ex.Message;}}
+    SortedDictionary<int,string> Pages(){Project.Check(!String.IsNullOrWhiteSpace(question.Text),"请填写提取要求。");return doc.Excerpts(range.Text,question.Text);}
+    async Task Generate(){
+        try{var pages=Pages();string prompt=ParameterAgent.Prompt(doc,pages,question.Text);working=true;State();
+            status.Text="正在提取 · 第 "+String.Join("、",pages.Keys)+" "+doc.Locator+" · 关闭窗口可取消";var token=cancel.Token;
+            string raw=await Task.Run(()=>ParameterAgent.Run(prompt,token),token);if(!IsDisposed)Review(raw,pages);
+        }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}finally{working=false;if(!IsDisposed)State();}
+    }
+    void Export(){var prompt=ParameterAgent.Prompt(doc,Pages(),question.Text);
+        Browse("导出",()=>new SaveFileDialog{FileName=Path.GetFileNameWithoutExtension(file)+".task.txt",Filter="文本任务|*.txt"},
+            path=>{File.WriteAllText(path,prompt,new UTF8Encoding(false));status.Text="任务已导出，包含页码、所选原文及输出格式。";});}
+    void Import(){var pages=Pages();string asked=question.Text,selected=range.Text;
+        Browse("导入",()=>new OpenFileDialog{Filter="模型结果|*.json|所有文件|*.*"},path=>{
+            Project.Check(!working&&asked==question.Text&&selected==range.Text,"当前任务已改变，请重新选择要导入的结果。");
+            Review(File.ReadAllText(path),pages);});}
+    void Review(string raw,IDictionary<int,string> pages){
+        var result=ParameterAgent.Validate(raw,pages);Display(result.rows,true);
+        var missing=String.Join("；",result.missing);status.Text=result.rows.Count+" 项通过引文校验"+(missing.Length==0?"":" · 待核或缺失："+missing);
+        if(result.rows.Count==0)evidence.Text=status.Text;
+    }
+    void Display(IEnumerable<Fact> rows,bool review){pending=review;list.BeginUpdate();list.Items.Clear();evidence.Clear();
+        foreach(var f in rows??Enumerable.Empty<Fact>()){var row=new ListViewItem(new[]{f.subject,f.name,f.value,f.condition,f.page.ToString()}){Tag=f};list.Items.Add(row);}
+        list.EndUpdate();if(list.Items.Count>0)list.Items[0].Selected=true;State();}
+    void ShowEvidence(){if(list.SelectedItems.Count==0||doc==null)return;var f=(Fact)list.SelectedItems[0].Tag;
+        if(f.page<1||f.page>doc.Pages.Length)return;
+        evidence.Text=f.subject+" · "+f.name+" · "+f.value+"  "+f.condition+"\r\n"+Path.GetFileName(file)+" · 第 "+f.page+" "+doc.Locator+"\r\n"+f.quote+"\r\n\r\n来源文本\r\n"+doc.Pages[f.page-1];
+        evidence.SelectionStart=0;evidence.ScrollToCaret();}
+    void Save(){var rows=list.CheckedItems.Cast<ListViewItem>().Select(x=>(Fact)x.Tag).ToList();
+        project.SaveFacts(owner,file,doc,rows);Complete(DialogResult.OK);}
+}
+}

@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace LayerDesk {
+public sealed class SourceDocument {
+    public string FileName, Digest;
+    public string[] Pages;
+    public string Locator {get{return IsPresentation(FileName)||Path.GetExtension(FileName).Equals(".pdf",StringComparison.OrdinalIgnoreCase)?"页":"段";}}
+    internal static bool IsPresentation(string file){return String.Equals(Path.GetExtension(file),".pptx",StringComparison.OrdinalIgnoreCase);}
+    public static bool Supports(string path){return IsPresentation(path)||new[]{".pdf",".txt",".md"}.Contains(Path.GetExtension(path).ToLowerInvariant());}
+    internal static bool IsEasyEda(string path){string ext=Path.GetExtension(path).ToLowerInvariant();return ext==".epro"||ext==".epro2";}
+    internal static string PythonRuntime(){
+        string runtime=Environment.GetEnvironmentVariable("LAYERDESK_PYTHON");
+        if(!String.IsNullOrWhiteSpace(runtime))return runtime;
+        var bundled=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe");
+        return File.Exists(bundled)?bundled:"python.exe";
+    }
+    internal static string[] DesignLines(byte[] archive){
+        return Encoding.UTF8.GetString(ReadNative("easyeda.py","",archive)).TrimEnd('\n').Split('\n');
+    }
+    internal static string[] SlideText(byte[] bytes){
+        return Project.Decode<string[]>(Encoding.UTF8.GetString(ReadNative("slides.py","text",bytes)));
+    }
+    internal static byte[] SlidePdf(byte[] bytes){return ReadNative("slides.py","render",bytes);}
+    static byte[] ReadNative(string script,string mode,byte[] bytes){
+        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体",script);
+        var start=new System.Diagnostics.ProcessStartInfo(PythonRuntime(),"-B "+TopologyTask.Quote(path)+" "+mode){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+            StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+        start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
+        using(var proc=System.Diagnostics.Process.Start(start))using(var buffer=new MemoryStream()){
+            var output=proc.StandardOutput.BaseStream.CopyToAsync(buffer);var errors=proc.StandardError.ReadToEndAsync();
+            using(var input=proc.StandardInput.BaseStream)input.Write(bytes,0,bytes.Length);
+            proc.WaitForExit();
+            output.GetAwaiter().GetResult();Project.Check(proc.ExitCode==0,"无法读取原件："+errors.Result.Trim());
+            return buffer.ToArray();
+        }
+    }
+    static readonly HashSet<string> lineExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
+        ".txt",".md",".csv",".tsv",".svg",".dxf",".net",".kicad_sch",".c",".h",".cpp",".hpp",".cs",".py",".rs",".js",".ts",
+        ".json",".jsonl",".yaml",".yml",".toml",".ini",".cfg",".xml",".log"};
+    public static bool HasSourceLines(string path){return IsEasyEda(path)||lineExtensions.Contains(Path.GetExtension(path));}
+    public static string Hash(Stream stream){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();}
+    public static SourceDocument Open(string file){
+        Project.Check(Supports(file),"支持演示文稿（.pptx）、有文本层的 PDF、Markdown 和纯文本。");
+        var data=File.ReadAllBytes(file);string[] pages;
+        if(IsPresentation(file))pages=SlideText(data);
+        else if(Path.GetExtension(file).Equals(".pdf",StringComparison.OrdinalIgnoreCase))pages=PdfPages.Read(data);
+        else using(var reader=new StreamReader(new MemoryStream(data),Encoding.UTF8,true))pages=TextSections(reader.ReadToEnd()).ToArray();
+        Project.Check(pages.Any(s=>!String.IsNullOrWhiteSpace(s)),"文档未发现可提取的文字。扫描件需要先做文字识别。");
+        using(var stream=new MemoryStream(data))return new SourceDocument{FileName=Path.GetFileName(file),Digest=Hash(stream),Pages=pages};
+    }
+    static IEnumerable<string> TextSections(string text){
+        foreach(string part in text.Split('\f')){
+            for(int offset=0;offset<part.Length;){
+                int end=Math.Min(part.Length,offset+7000);
+                if(end<part.Length){int line=part.LastIndexOf('\n',end-1,end-offset);if(line>offset+3000)end=line+1;}
+                yield return part.Substring(offset,end-offset);offset=end;
+            }
+        }
+    }
+    public SortedDictionary<int,string> Excerpts(string range,string question){
+        var selected=new SortedSet<int>();
+        if(String.IsNullOrWhiteSpace(range)){
+            selected.Add(1);
+            var terms=Regex.Matches(question??"",@"[A-Za-z][A-Za-z0-9-]{2,}|[\u4e00-\u9fff]{2,}").Cast<Match>().Select(m=>m.Value).Distinct().ToList();
+            string[] concepts={"供电|电压:supply,operating voltage","温度:temperature","尺寸|封装:dimensions,package size","电阻:resistance","闪存:flash","采样率:data rate","订阅|总线:subscribe,software bus"};
+            foreach(var concept in concepts){var pair=concept.Split(':');if(Regex.IsMatch(question??"",pair[0]))terms.AddRange(pair[1].Split(','));}
+            var hints=new[]{"recommended operating conditions","electrical characteristics","specifications","mechanical dimensions","operating temperature","推荐工作","电气特性","安装尺寸"};
+            var ranked=Enumerable.Range(1,Pages.Length).Select(i=>new{Page=i,Score=terms.Count(t=>Pages[i-1].IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)*4+
+                hints.Count(t=>Pages[i-1].IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)});
+            foreach(var x in ranked.Where(x=>x.Score>0).OrderByDescending(x=>x.Score).ThenBy(x=>x.Page).Take(7))selected.Add(x.Page);
+            for(int i=2;selected.Count<Math.Min(4,Pages.Length)&&i<=Pages.Length;i++)selected.Add(i);
+        }else{
+            foreach(string token in range.Replace('，',',').Split(',')){
+                var m=Regex.Match(token,@"^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$");int a,b;
+                Project.Check(m.Success&&int.TryParse(m.Groups[1].Value,out a),"页码格式示例：1,3-5");
+                a=int.Parse(m.Groups[1].Value);b=m.Groups[2].Success?int.Parse(m.Groups[2].Value):a;
+                Project.Check(a>=1&&b>=a&&b<=Pages.Length&&b-a<12,"请在文档范围内选取最多 12 页。");
+                for(int i=a;i<=b;i++)selected.Add(i);
+            }Project.Check(selected.Count<=12,"一次最多选取 12 页。");
+        }
+        var pages=new SortedDictionary<int,string>();foreach(int i in selected){string s=Pages[i-1].Trim();
+            if(s.Length>10000)s=s.Substring(0,10000);if(s.Length>0)pages.Add(i,s);}
+        Project.Check(pages.Count>0,"所选页没有文本层。");return pages;
+    }
+}
+internal static partial class PdfPages {
+    const string Native="pdfium.dll";
+    [DllImport(Native)]static extern void FPDF_InitLibrary();
+    [DllImport(Native)]static extern IntPtr FPDF_LoadMemDocument64(IntPtr data,UIntPtr size,IntPtr password);
+    [DllImport(Native)]static extern void FPDF_CloseDocument(IntPtr doc);
+    [DllImport(Native)]static extern int FPDF_GetPageCount(IntPtr doc);
+    [DllImport(Native)]static extern IntPtr FPDF_LoadPage(IntPtr doc,int index);
+    [DllImport(Native)]static extern void FPDF_ClosePage(IntPtr page);
+    [DllImport(Native)]static extern IntPtr FPDFText_LoadPage(IntPtr page);
+    [DllImport(Native)]static extern void FPDFText_ClosePage(IntPtr text);
+    [DllImport(Native)]static extern int FPDFText_CountChars(IntPtr text);
+    [DllImport(Native)]static extern int FPDFText_GetText(IntPtr text,int start,int count,[Out] ushort[] buffer);
+    static readonly object Gate=new object();static bool ready;
+    public static string[] Read(byte[] bytes){
+        lock(Gate){
+            if(!ready){FPDF_InitLibrary();ready=true;}
+            var pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);
+            try{var doc=FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(),new UIntPtr((uint)bytes.Length),IntPtr.Zero);
+                Project.Check(doc!=IntPtr.Zero,"无法读取文档，文件可能损坏或需要密码。");
+                try{return Enumerable.Range(0,FPDF_GetPageCount(doc)).Select(i=>ReadPage(doc,i)).ToArray();}
+                finally{FPDF_CloseDocument(doc);}
+            }finally{pin.Free();}
+        }
+    }
+    static string ReadPage(IntPtr doc,int index){
+        var page=FPDF_LoadPage(doc,index);Project.Check(page!=IntPtr.Zero,"无法读取第 "+(index+1)+" 页。");
+        try{var text=FPDFText_LoadPage(page);if(text==IntPtr.Zero)return "";
+            try{int count=FPDFText_CountChars(text);if(count<=0)return "";
+                var buffer=new ushort[count+1];int read=FPDFText_GetText(text,0,count,buffer);
+                return new string(Array.ConvertAll(buffer,u=>(char)u),0,Math.Max(0,Math.Min(count,read-1)));
+            }finally{FPDFText_ClosePage(text);}
+        }finally{FPDF_ClosePage(page);}
+    }
+}
+}
