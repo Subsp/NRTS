@@ -40,7 +40,7 @@ internal static class WindowRaceProbe {
             string stage=mode.Substring(6);
             var progress=new LayerProgress{stage=stage=="missing"?"complete":stage,text="各阶段共用说明",done=1,total=1,
                 errorCode=stage=="failed"?"layer.failed":null,result=stage=="missing"?null:FileAt("manifest.json")};
-            Console.WriteLine(Project.Json(progress).Replace("\\r","").Replace("\\n",""));return 0;
+            Console.WriteLine(Project.Json(progress).Replace("\r","").Replace("\n",""));return 0;
         }
         Console.WriteLine(Project.Json(new LayerProgress{text="done",done=1,total=1,result=FileAt("manifest.json")}).Replace("\r","").Replace("\n",""));return 0;
     }
