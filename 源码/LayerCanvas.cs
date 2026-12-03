@@ -169,7 +169,7 @@ public partial class MainForm {
         Project.Check(IsCurrent(origin)&&model.Items.ContainsKey(scope),"请先打开这份预览结果对应的工程，并确认目标对象仍然存在。");
         if(scope!=canvas.Scope)Navigate(scope,null,true);if(dimension!=canvas.Mode)Mode(dimension);
         draftRoot=model.Root;draftScope=scope;draftDimension=dimension;draftRows=data;
-        UpdateModulePane();if(activate){canvas.Fit();Activate();canvas.Focus();}
+        UpdateModulePane();if(activate){Details();canvas.Fit();Activate();canvas.Focus();}
     }
     void SelectCanvasRow(string id,string edge){
         RefinementRow r;
@@ -177,7 +177,6 @@ public partial class MainForm {
             SetSelection(null,null,true,null);canvas.Selected=id;canvas.EdgeId=edge;
             Mention role=null;if(id!=null)canvas.Model.displayMentions.TryGetValue(id,out role);
             InfoText(draftRows==null?"已应用的示意关系":"草稿预览");
-            if(draftRows!=null)InfoText("当前画布正在预览生成结果。预览不会自动应用这些建议。",52);
             InfoText(role==null?r.name:role.label,40,true);
             if(r.kind=="sketch")InfoText(r.left+" — "+r.right,48);
             if(!String.IsNullOrEmpty(r.condition))InfoText(r.condition,68);

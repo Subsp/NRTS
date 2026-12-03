@@ -326,6 +326,7 @@ public partial class MainForm:WorkbenchForm {
     }
     void Details(){
         info.SuspendLayout();try{while(info.Controls.Count>0){var c=info.Controls[0];tips.SetToolTip(c,null);info.Controls.Remove(c);c.Dispose();}
+            if(draftRows!=null)InfoText("当前画布正在预览生成结果。预览不会自动应用这些建议。",52);
             if(edgeId!=null){
                 var e=model.Links.edges.FirstOrDefault(x=>x.id==edgeId);if(e==null)return;
                 InfoText("选中连线",25);InfoText(String.IsNullOrEmpty(e.name)?model.DimensionName(e.dimension)+"连接":e.name,38,true);
