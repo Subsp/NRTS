@@ -120,7 +120,7 @@ internal static class WorkbenchChecks {
         }
         var longDoc=new SourceDocument{FileName="long.pdf",Pages=new[]{new string('x',10020)+"NX1 = 42 V"}};
         Check(ParameterAgent.Prompt(longDoc,longDoc.Excerpts("1","NX1"),"NX1").Contains("NX1 = 42 V"),"missing selected page tail");
-        var pf=Project.Create(root,"参数记录");var pfFile=Path.Combine(pf,"voltage.txt");File.WriteAllText(pfFile,String.Join("\\f",pages.Values));
+        var pf=Project.Create(root,"参数记录");var pfFile=Path.Combine(pf,"voltage.txt");File.WriteAllText(pfFile,String.Join(((char)12).ToString(),pages.Values));
         var src=SourceDocument.Open(pfFile);var fresh=new Project(pf);var combined=ParameterAgent.Validate(Project.Json(new Proposal{rows=facts,missing=new List<string>()}),pages);
         fresh.SaveReviewedFacts(fresh.RootId,pfFile,src,new[]{combined.rows[0]},combined.rows);
         var saved=new Project(pf).Items[fresh.RootId].Part.documentParameters["voltage.txt"];
