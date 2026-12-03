@@ -23,6 +23,12 @@ public sealed class RefinementProof {
         observation=needsVisualReview?observation:null,region=needsVisualReview?region:null};}
 }
 public sealed class RefinementRow {
+    // A graph edit chooses identity explicitly; labels remain the original source names.
+    // Null is a legacy archive, not permission to infer identity from a matching label.
+    public string identityMode,resolvedId,identityFingerprint;
+    public string leftIdentityMode,rightIdentityMode;
+    public string replacesEdgeId,replacesSketchKey,replacedFingerprint;
+    public bool referenceOnly;
     public string bindingRole;
     public SemanticDecision semanticReview;
     public string reviewQuestion;
@@ -54,7 +60,7 @@ public sealed class RefinementRow {
     public IEnumerable<string> Dependencies(){
         if(kind=="object")yield return parent;
         if(kind=="port"||kind=="binding")yield return owner;
-        if(kind=="sketch"){if(!String.IsNullOrEmpty(leftId))yield return leftId;if(!String.IsNullOrEmpty(rightId))yield return rightId;}
+        if(kind=="sketch"){if(leftIdentityMode!="independent"&&!String.IsNullOrEmpty(leftId))yield return leftId;if(rightIdentityMode!="independent"&&!String.IsNullOrEmpty(rightId))yield return rightId;}
         if(kind=="edge"){yield return source;yield return target;}
     }
 }
@@ -86,7 +92,14 @@ public sealed class RefinementPlan {
             Project.Check(r!=null&&!String.IsNullOrWhiteSpace(r.key)&&!rows.ContainsKey(r.key)&&!String.IsNullOrWhiteSpace(r.name),"候选缺少名称或标识重复。");
             Project.Check(r.kind=="port"||r.kind=="edge"||r.kind=="object"||(layerVersion==1&&(r.kind=="binding"||r.kind=="sketch"&&dimension=="示意图")),"未知候选类型。");
             Project.Check(r.kind=="object"?r.key.StartsWith("@new:",StringComparison.Ordinal):!r.key.StartsWith("@",StringComparison.Ordinal),"候选标识无效。");
-            Project.Check(r.evidence!=null&&r.evidence.Count>0&&r.evidence.All(p=>p!=null&&(!String.IsNullOrWhiteSpace(p.text)||p.HasVisualObservation())),"建议“"+r.name+"”缺少可核对的依据。请提供引用原文；仅有图像时，还需记录观察内容和图中范围。");
+            Project.Check(r.identityMode==null||(r.kind=="object"||r.kind=="port")&&new[]{"new","existing","unresolved"}.Contains(r.identityMode)&&!String.IsNullOrWhiteSpace(r.resolvedId),"建议的对象或端口对应无效。");
+            Project.Check(r.identityMode!=null||String.IsNullOrEmpty(r.resolvedId)&&String.IsNullOrEmpty(r.identityFingerprint),"显式对象或端口标识缺少对应方式。");
+            Project.Check(!r.referenceOnly||r.kind=="port"&&r.identityMode=="existing","只有明确指定的已有端口可以作为端点引用。");
+            Project.Check(r.evidence!=null&&(r.referenceOnly||r.evidence.Count>0)&&r.evidence.All(p=>p!=null&&(!String.IsNullOrWhiteSpace(p.text)||p.HasVisualObservation())),"建议“"+r.name+"”缺少可核对的依据。请提供引用原文；仅有图像时，还需记录观察内容和图中范围。");
+            foreach(var mode in new[]{r.leftIdentityMode,r.rightIdentityMode})Project.Check(mode==null||r.kind=="sketch"&&(mode=="mapped"||mode=="independent"),"示意端点对应方式无效。");
+            if(r.kind=="sketch")Project.Check((r.leftIdentityMode!="mapped"||!String.IsNullOrEmpty(r.leftId))&&(r.rightIdentityMode!="mapped"||!String.IsNullOrEmpty(r.rightId)),"已对应的示意端点缺少对象标识。");
+            Project.Check((String.IsNullOrEmpty(r.replacesEdgeId)||r.kind=="edge")&&(String.IsNullOrEmpty(r.replacesSketchKey)||r.kind=="sketch"&&r.replacesSketchKey!=r.key)&&
+                ((String.IsNullOrEmpty(r.replacesEdgeId)&&String.IsNullOrEmpty(r.replacesSketchKey))||!String.IsNullOrWhiteSpace(r.replacedFingerprint)),"待替换关系的类型或记录指纹无效。");
             foreach(string k in r.Dependencies()){
                 if(r.kind=="edge")Project.Check(k!=null&&rows.ContainsKey(k)&&rows[k].kind=="port","候选连线缺少来源或目标端口。");
                 else Project.Check(k!=null&&(k=="@module"||k.StartsWith("@id:",StringComparison.Ordinal)||(rows.ContainsKey(k)&&rows[k].kind=="object")),"建议“"+r.name+"”引用的对象“"+k+"”无法识别。请检查该对象是否属于本次生成范围，以及新增对象是否已列在它之前。");
@@ -105,7 +118,7 @@ public partial class Project {
     }
     internal static HashSet<string> Dependents(RefinementPlan plan,IEnumerable<string> keys){
         var result=new HashSet<string>(keys);
-        foreach(var r in plan.selectionRows)if(r.Dependencies().Any(result.Contains))result.Add(r.key);
+        bool changed;do{changed=false;foreach(var r in plan.selectionRows)if(r.Dependencies().Any(result.Contains))changed|=result.Add(r.key);}while(changed);
         return result;
     }
     internal Dictionary<string,string> CheckSelection(RefinementPlan plan,IEnumerable<string> keys){
@@ -231,6 +244,8 @@ public partial class Project {
         var rows=plan.selectionRows.Where(r=>selected.Contains(r.key)).Select(r=>Decode<RefinementRow>(Json(r))).ToList();
         foreach(var group in rows.Where(r=>!String.IsNullOrWhiteSpace(r.conflictGroup)).GroupBy(r=>r.conflictGroup))
             if(group.Count()>1)throw new RowConflict(group.First(),"同一关系的方向或通路存在相互竞争的主张，请核对各项证据后仅选择一项。组 "+group.Key);
+        foreach(var group in rows.Where(r=>!String.IsNullOrEmpty(r.replacesEdgeId)||!String.IsNullOrEmpty(r.replacesSketchKey)).GroupBy(r=>r.replacesEdgeId??r.replacesSketchKey))
+            if(group.Count()>1)throw new RowConflict(group.First(),"同一旧关系不能同时被两条建议替换，请明确选择一条。");
         foreach(var r in rows)Check(r.Dependencies().All(k=>!index.ContainsKey(k)||selected.Contains(k)),"建议“"+r.name+"”依赖的对象或端口没有一并勾选。请同时勾选这些前置项，或取消勾选此建议。");
         var all=new List<RefinementNode>();var nodes=new Dictionary<string,RefinementNode>();
         var files=new Dictionary<string,string>();
@@ -272,6 +287,19 @@ public partial class Project {
                 }
             }
             var versions=r.evidence.Where(p=>p.versionScope!=null).Select(p=>p.versionScope).ToList();
+            if(!String.IsNullOrEmpty(r.replacesEdgeId)){
+                var previousEdge=edges.SingleOrDefault(e=>e.id==r.replacesEdgeId);
+                var previousRecord=edgeRecords.SingleOrDefault(e=>Field(e,"id")==r.replacesEdgeId);
+                Check(previousEdge!=null&&previousRecord!=null&&previousEdge.dimension==plan.dimension&&
+                    (Below(previousEdge.from.node,plan.scope)||Below(previousEdge.to.node,plan.scope)),"待替换的旧连线已不存在或不在本次范围内。");
+                Check(RelationFingerprint(previousRecord)==r.replacedFingerprint,"待替换的旧连线已被修改，请重新对照并确认。");
+                edges.Remove(previousEdge);edgeRecords.Remove(previousRecord);linksChanged=true;
+            }else if(!String.IsNullOrEmpty(r.replacesSketchKey)){
+                var sketches=Entries(links,"layerSketches");var prior=sketches.SingleOrDefault(s=>Field(s,"key")==r.replacesSketchKey&&Field(s,"scope")==plan.scope);
+                Check(prior!=null&&Field(prior,"dimension")==plan.dimension,"待替换的旧示意已不存在或不在本次范围内。");
+                Check(RelationFingerprint(prior)==r.replacedFingerprint,"待替换的旧示意已被修改，请重新对照并确认。");
+                sketches.Remove(prior);linksChanged=true;
+            }
             if(r.kind=="binding"){
                 RefinementNode owner;Check(nodes.TryGetValue(r.owner,out owner)&&r.evidence.Any(p=>p.text!=null&&p.text.Contains(owner.Name)),"无法关联建议“"+r.name+"”的资料：目标对象不存在于本次范围内，或引用文字中找不到该对象的名称。请核对对象和引用内容后重新生成。");
                 string role=r.bindingRole??"reference";
@@ -285,20 +313,40 @@ public partial class Project {
                 CheckVersions(versions);
                 ValidateMention(r,true);
                 ValidateMention(r,false);
+                // A graph proposal owns its explicit endpoint decisions. Applying it must
+                // not retarget other, already applied rows through global mention history.
+                foreach(bool left in new[]{true,false}){
+                    string mode=left?r.leftIdentityMode:r.rightIdentityMode;
+                    if(mode==null)continue;
+                    string reference=left?r.leftId:r.rightId,target=null;
+                    if(mode=="mapped"){
+                        RefinementNode chosen;
+                        if(nodes.TryGetValue(reference,out chosen))target=chosen.Id;
+                        else if(reference.StartsWith("@id:",StringComparison.Ordinal)&&Items.ContainsKey(reference.Substring(4)))target=reference.Substring(4);
+                        Check(target!=null,"示意对应的对象已不存在，请重新选择。");
+                    }
+                    if(left)r.leftId=target==null?null:"@id:"+target;
+                    else r.rightId=target==null?null:"@id:"+target;
+                }
                 var records=Entries(links,"layerSketches");
                 bool existed=records.Any(x=>Field(x,"scope")==plan.scope&&Field(x,"key")==r.key);
                 bool updated=UpsertSketch(records,r);linksChanged|=updated;outcome.Set(r.key,!existed,updated);
             }else if(r.kind=="object"){
                 if(plan.layerVersion==1)Check(r.parent=="@module"||r.parent=="@id:"+plan.scope,"只能新增本层直属对象。");
                 RefinementNode parent;Check(nodes.TryGetValue(r.parent,out parent),"父对象已移动或不存在："+r.parent);
-                string candidateId=CandidateObjectId(parent.Id,r);
+                Check(r.identityMode!="unresolved","请先确认“"+r.name+"”是已有对象还是独立对象。");
+                string candidateId=ResolvedObjectId(parent.Id,r);
                 var n1=all.SingleOrDefault(n=>n.Id==candidateId);
-                Check(n1==null||n1.Parent==parent.Id&&Field(n1.Data,"acceptedCandidate")==candidateId,"候选对象身份或父级已变化。");
+                if(r.identityMode=="existing"){
+                    Check(n1!=null,"对应的已有对象不在本次范围内，请重新选择。");
+                    Check(!String.IsNullOrEmpty(r.identityFingerprint)&&Items.ContainsKey(candidateId)&&ObjectIdentityFingerprint(candidateId)==r.identityFingerprint,"所选对象的名称或归属已变化，请重新确认对应。");
+                }else Check(n1==null||n1.Parent==parent.Id&&n1.Name==r.name&&Field(n1.Data,"acceptedCandidate")==candidateId,"候选对象身份或父级已变化。");
                 bool added=n1==null;
                 if(added){
-                    Check(!all.Any(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)),"“"+parent.Name+"”下已有名为“"+r.name+"”的对象。请核对来源，引用已有对象的标识，或在对应工位建立独立实例。");
+                    Check(r.identityMode=="new"||!all.Any(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)),"“"+parent.Name+"”下已有名为“"+r.name+"”的对象。请核对来源，引用已有对象的标识，或在对应工位建立独立实例。");
                     GraphNames.CheckNew(r,plan.dimension,rule.types);
-                    string dir=ObjectDirectory(parent.Dir,r.name);CheckLocation(dir);
+                    string storageName=r.identityMode=="new"?r.name+" ["+IdentityHash(candidateId).Substring(0,12)+"]":r.name;
+                    string dir=ObjectDirectory(parent.Dir,storageName);CheckLocation(dir);
                     Check(!Directory.Exists(DiskPath(dir))&&!File.Exists(DiskPath(dir))&&!all.Any(n=>Eq(n.Dir,dir)),"目标名称已被占用："+r.name);
                     n1=new RefinementNode{Id=candidateId,Name=r.name,Parent=parent.Id,Dir=dir,Changed=true};
                     n1.Data=Raw(new Part{id=n1.Id,name=r.name,note=r.note,kind="子对象",acceptedCandidate=candidateId,preferredDimension=plan.dimension,ports=new List<Port>(),nameSources=r.evidence.Select(p=>p.Citation()).ToList()});all.Add(n1);
@@ -307,11 +355,17 @@ public partial class Project {
                 nodes.Add(r.key,n1);bool updated=MergeProofs(n1.Data,"literature",r.evidence);n1.Changed|=updated;outcome.Set(n1.Id,added,updated);
             }else if(r.kind=="port"){
                 RefinementNode node;Check(nodes.TryGetValue(r.owner,out node),"端口所属对象已移动或不存在："+r.owner);
+                Check(r.identityMode!="unresolved","请先确认“"+r.name+"”对应哪个端口，或明确建立独立端口。");
                 node.PortVersions.AddRange(versions);CheckVersions(ancestry(node).Concat(node.PortVersions));
-                var ports=Entries(node.Data,"ports");var matches=ports.Where(p=>Field(p,"name")==r.name&&Field(p,"dimension")==plan.dimension).ToList();
-                Check(matches.Count<=1,"对象“"+node.Name+"”在“"+DimensionName(plan.dimension)+"”中有多个端口叫“"+r.name+"”。请核对端口标识和用途，再应用建议。");
-                var port=matches.FirstOrDefault();bool added=port==null;string previousPort=added||results==null?null:Json(port);
-                if(port==null){GraphNames.CheckNew(r,plan.dimension,rule.types);port=Raw(new Port{id=Key(),name=r.name,side=r.side=="right"?"right":"left",dimension=plan.dimension});ports.Add(port);node.Changed=true;}
+                var ports=Entries(node.Data,"ports");string portId=ResolvedPortId(node.Id,r);
+                var port=ports.SingleOrDefault(p=>Field(p,"id")==portId);
+                if(r.identityMode=="existing"){
+                    Check(port!=null&&Field(port,"dimension")==plan.dimension,"所选端口不存在或图类型不匹配，请重新选择。");
+                    Check(!String.IsNullOrEmpty(r.identityFingerprint)&&PortIdentityFingerprint(Decode<Port>(Json(port)))==r.identityFingerprint,"所选端口的定义已变化，请重新确认。");
+                }else if(port!=null)Check(Field(port,"name")==r.name&&Field(port,"dimension")==plan.dimension,"候选端口标识已被其他定义使用。");
+                else Check(r.identityMode=="new"||!ports.Any(p=>Field(p,"name")==r.name&&Field(p,"dimension")==plan.dimension),"已有同名端口，请在图上明确选择对应端口或独立端口。");
+                bool added=port==null;string previousPort=added||results==null?null:Json(port);
+                if(port==null){GraphNames.CheckNew(r,plan.dimension,rule.types);port=Raw(new Port{id=portId,name=r.name,side=r.side=="right"?"right":"left",dimension=plan.dimension});ports.Add(port);node.Changed=true;}
                 if(plan.dimension==Electric&&rule.basis.Contains("文本网络表")){
                     r.CheckTerminals();
                     if(String.IsNullOrEmpty(Field(port,"terminalKind"))){
@@ -323,7 +377,7 @@ public partial class Project {
                             "对象“"+node.Name+"”的端口“"+r.name+"”已有引脚记录，与建议中的端口类别或引脚清单不同。请对照原资料核对两份记录，再决定采用哪份内容。");
                     }
                 }
-                node.Changed|=MergeProofs(port,"sources",r.evidence);node.Changed|=MergeProofs(node.Data,"literature",r.evidence);
+                if(!r.referenceOnly){node.Changed|=MergeProofs(port,"sources",r.evidence);node.Changed|=MergeProofs(node.Data,"literature",r.evidence);}
                 pins.Add(r.key,new End{node=node.Id,port=Field(port,"id")});if(results!=null)outcome.Set(node.Id+"/"+Field(port,"id"),added,Json(port)!=previousPort);
             }else{
                 var a=pins[r.source];var b=pins[r.target];

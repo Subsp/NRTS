@@ -70,6 +70,8 @@ internal static class CopyWindowProbe {
     static void Layout(WorkbenchForm f,string kind,int pct,params Button[] buttons){
         f.Show();Pump();if(f.MinimumSize.Width>0)f.Size=f.MinimumSize;Pump();
         float factor=pct/100f/(f.DeviceDpi/96f);
+        var nativeSize=f.Size;
+        var targetSize=new Size((int)Math.Ceiling(nativeSize.Width*factor),(int)Math.Ceiling(nativeSize.Height*factor));
         if(Math.Abs(factor-1)>.02){
             var controls=Tree(f).PrependForm(f).ToArray();
             var fonts=controls.Select(c=>c.Font).Distinct().ToDictionary(x=>x,x=>new Font(x.FontFamily,x.Size*factor,x.Style));
@@ -77,7 +79,18 @@ internal static class CopyWindowProbe {
             f.AutoScaleMode=AutoScaleMode.None;f.Scale(new SizeF(factor,factor));
             for(int i=0;i<controls.Length;i++)controls[i].Font=fonts[original[i]];
         }
+        // Form.Scale may cap a top-level window to the runner's small display while
+        // its absolute columns are fully scaled. Keep the requested logical size;
+        // an off-screen portion is still rendered and checked against its parent.
+        f.MinimumSize=targetSize;f.Size=targetSize;
         f.PerformLayout();Pump();
+        var screen=Screen.FromHandle(f.Handle);
+        Log(new{test="layout-size",kind,pct,nativeDpi=f.DeviceDpi,nativeWidth=nativeSize.Width,nativeHeight=nativeSize.Height,
+            targetWidth=targetSize.Width,targetHeight=targetSize.Height,physicalWidth=f.Width,physicalHeight=f.Height,
+            clientWidth=f.ClientSize.Width,clientHeight=f.ClientSize.Height,screenWidth=screen.Bounds.Width,screenHeight=screen.Bounds.Height,
+            workWidth=screen.WorkingArea.Width,workHeight=screen.WorkingArea.Height,
+            offscreen=f.Width>screen.WorkingArea.Width||f.Height>screen.WorkingArea.Height});
+        Check(f.Width>=targetSize.Width&&f.Height>=targetSize.Height,kind+"/"+pct+" cannot retain the required logical window size on this desktop");
         foreach(var b in buttons){
             string name=b.AccessibilityObject.Name;
             Check(!String.IsNullOrWhiteSpace(name),"no accessible name: "+b.Text);

@@ -9,13 +9,19 @@ using System.Windows.Forms;
 
 namespace LayerDesk {
 internal sealed class LayerLiterature {
-    public string FileName,Path,Owner,Label;
+    public string FileName,Path,Owner,Label,DocumentId,RevisionId,Digest;
     public bool Local,Explicit;
     public readonly List<EvidenceSource> Citations=new List<EvidenceSource>();
     static readonly HashSet<string> Documents=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
         ".pdf",".txt",".md",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".csv",".png",".jpg",".jpeg",".webp",".svg",".dxf",".step",".stp"};
     public static string Resolve(Project project,EvidenceSource source){
         if(source==null||String.IsNullOrWhiteSpace(source.file))return null;
+        string documentId=source.documentId;
+        if(String.IsNullOrWhiteSpace(documentId)&&!String.IsNullOrWhiteSpace(source.owner))documentId=project.DocumentId(source.owner,source.file);
+        string historical=project.ResolveSourceRevision(documentId,source.sha256);
+        if(historical!=null)return historical;
+        var selected=project.CurrentSourceDocuments().FirstOrDefault(d=>d.documentId==documentId);
+        if(selected!=null&&(String.IsNullOrWhiteSpace(source.sha256)||String.Equals(selected.sha256,source.sha256,StringComparison.OrdinalIgnoreCase)))return project.ResolveSourceRevision(selected.documentId,selected.sha256);
         Func<string,bool> matches=file=>{
             if(String.IsNullOrWhiteSpace(source.sha256))return true;
             try{using(var stream=File.OpenRead(Project.DiskPath(file)))return String.Equals(SourceDocument.Hash(stream),source.sha256,StringComparison.OrdinalIgnoreCase);}
@@ -40,22 +46,46 @@ internal sealed class LayerLiterature {
     public static List<LayerLiterature> Collect(Project project,string scope){
         var found=new Dictionary<string,LayerLiterature>(StringComparer.OrdinalIgnoreCase);
         var item=project.Items[scope];
+        var managed=project.CurrentSourceDocuments();
+        Func<string,string,string,LayerLiterature> current=(owner,key,path)=>{
+            string id=project.DocumentId(owner,key);var selected=managed.FirstOrDefault(d=>d.documentId==id);
+            return new LayerLiterature{FileName=key,Path=selected==null?path:selected.path,Owner=owner,Local=owner==scope,
+                DocumentId=id,RevisionId=selected==null?null:selected.revisionId,Digest=selected==null?null:selected.sha256};
+        };
         foreach(string file in item.Files){
             string key=Project.DocumentKey(item,file);string[] tags;
+            if(project.IsHistoricalSource(scope,key))continue;
             bool tagged=item.Part.documentTags!=null&&item.Part.documentTags.TryGetValue(key,out tags)&&tags!=null&&tags.Contains("来源原件");
             if(!tagged&&((!Documents.Contains(System.IO.Path.GetExtension(file))&&!SourceDocument.HasSourceLines(file))||IsReport(item,key)))continue;
-            found[scope+"\n"+key]=new LayerLiterature{FileName=key,Path=file,Owner=scope,Local=true};
+            found[scope+"\n"+key]=current(scope,key,file);
+        }
+        // A registered source remains usable even if its old visible copy was removed.
+        // History contains many revisions, but this list contains one explicit selection per document.
+        foreach(var selected in managed.Where(d=>d.owner==scope)){
+            string key=scope+"\n"+selected.file;
+            if(!found.ContainsKey(key)&&!IsReport(item,selected.file))found[key]=current(scope,selected.file,selected.path);
         }
         Action<EvidenceSource,bool> add=(refDoc,explicitRef)=>{
             if(refDoc==null||String.IsNullOrWhiteSpace(refDoc.owner)||String.IsNullOrWhiteSpace(refDoc.file))return;
-            string key=refDoc.owner+"\n"+refDoc.file;LayerLiterature doc;
+            string ownerId=refDoc.owner,fileKey=refDoc.file,path=null;
+            string id=String.IsNullOrWhiteSpace(refDoc.documentId)?project.DocumentId(ownerId,fileKey):refDoc.documentId;
+            id=project.CurrentDocumentId(id);
+            var selected=managed.FirstOrDefault(d=>d.documentId==id);
+            if(selected!=null){ownerId=selected.owner;fileKey=selected.file;path=selected.path;}
+            else foreach(var candidate in project.Items.Values){
+                var match=candidate.Files.FirstOrDefault(f=>project.DocumentId(candidate.Part.id,Project.DocumentKey(candidate,f))==id);
+                if(match!=null){ownerId=candidate.Part.id;fileKey=Project.DocumentKey(candidate,match);path=match;break;}
+            }
+            string key=ownerId+"\n"+fileKey;LayerLiterature doc;
             if(!found.TryGetValue(key,out doc)){
-                string path=Resolve(project,refDoc);
-                doc=path==null?null:found.Values.FirstOrDefault(d=>String.Equals(d.Path,path,StringComparison.OrdinalIgnoreCase));
-                if(doc==null)found[key]=doc=new LayerLiterature{FileName=refDoc.file,Path=path,Owner=refDoc.owner,Local=item.Files.Contains(path)};
+                found[key]=doc=current(ownerId,fileKey,path);
             }
             doc.Explicit|=explicitRef;
-            if(!doc.Citations.Any(c=>c.location==refDoc.location&&c.sha256==refDoc.sha256))doc.Citations.Add(refDoc);
+            // Old citations open their pinned historical bytes via Resolve. They must not
+            // turn the current-source list into a mixture of old and new inputs or locations.
+            if(doc.Path!=null&&doc.Digest==null)using(var stream=File.OpenRead(Project.DiskPath(doc.Path)))doc.Digest=SourceDocument.Hash(stream);
+            if(doc.Digest!=null&&String.Equals(doc.Digest,refDoc.sha256,StringComparison.OrdinalIgnoreCase)&&
+                !doc.Citations.Any(c=>c.location==refDoc.location&&c.sha256==refDoc.sha256))doc.Citations.Add(refDoc);
         };
         foreach(var source in item.Part.literature??new List<EvidenceSource>())add(source,true);
         foreach(var source in item.Part.nameSources??new List<EvidenceSource>())add(source,true);
@@ -144,16 +174,25 @@ public partial class MainForm {
             var doc=docs[files.SelectedIndex];int n=locations.SelectedIndex;
             if(doc.Path!=null)Guard(()=>ShowOriginal(doc.Path,n>=0&&n<doc.Citations.Count?doc.Citations[n]:null));
         });
+        var edit=Btn("修正资料…",()=>{
+            if(files.SelectedIndex<0)return;var doc=docs[files.SelectedIndex];
+            Guard(()=>EditSourceDocument(model,doc.Owner,doc.FileName));
+        });
+        var history=Btn("修订历史",()=>{
+            if(files.SelectedIndex<0)return;var doc=docs[files.SelectedIndex];
+            Guard(()=>ShowSourceHistory(model,doc.DocumentId));
+        });
         files.SelectedIndexChanged+=(s,e)=>{
             locations.Items.Clear();int i=files.SelectedIndex;
-            if(i<0){open.Enabled=false;return;}
+            if(i<0){open.Enabled=edit.Enabled=history.Enabled=false;return;}
             var doc=docs[i];
             foreach(var c in doc.Citations)locations.Items.Add(SourceLocation(c));
             locations.Items.Add("文档开头");locations.SelectedIndex=0;
-            open.Enabled=doc.Path!=null;tips.SetToolTip(files,doc.Path??"原件缺失");
+            open.Enabled=edit.Enabled=doc.Path!=null;history.Enabled=doc.RevisionId!=null;
+            tips.SetToolTip(files,doc.Path==null?"原件缺失":doc.Label+(doc.RevisionId==null?"":" · 当前修订 #"+Project.ShortId(doc.RevisionId)));
         };
         files.DoubleClick+=(s,e)=>open.PerformClick();
-        info.Controls.Add(files);info.Controls.Add(locations);info.Controls.Add(open);files.SelectedIndex=0;
+        info.Controls.Add(files);info.Controls.Add(locations);info.Controls.Add(open);info.Controls.Add(edit);info.Controls.Add(history);files.SelectedIndex=0;
     }
     void ShowOriginal(string path,EvidenceSource citation){
         if(SourceDocument.Supports(path)||SourceDocument.IsImage(path)||(SourceDocument.HasSourceLines(path)&&(citation!=null||!new[]{".svg",".dxf"}.Contains(Path.GetExtension(path).ToLowerInvariant())))){

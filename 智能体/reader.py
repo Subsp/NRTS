@@ -148,7 +148,17 @@ class Reader:
                 old = self.cache.pop(next(iter(self.cache)))
                 if old.pdf is not None:
                     old.pdf.close()
-            self.cache[key] = Source(Path(path))
+            loaded = Source(Path(path))
+            expected = self.sources[key].get("digest")
+            if expected and loaded.digest != expected:
+                if loaded.pdf is not None:
+                    loaded.pdf.close()
+                raise ValueError("选定的资料修订内容已改变，无法继续读取。请重新核对资料清单。")
+            if self.sources[key].get("documentRevisionId") and not expected:
+                if loaded.pdf is not None:
+                    loaded.pdf.close()
+                raise ValueError("资料修订缺少文件指纹，请重新读取资料清单。")
+            self.cache[key] = loaded
         src = self.cache[key]
         event = {"tool":name, "doc":key, "sha256":src.digest, "unit":src.unit, "count":src.count}
         blocks = []

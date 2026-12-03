@@ -13,7 +13,7 @@ internal sealed partial class LayerReview {
     internal static List<AdoptionResult> Adopt(string file,Project project,RefinementPlan plan,string[] keys){
         return Locked(file,()=>{
             VerifySelection(file,keys);
-            var changes=project.ApplyWithResults(plan,keys);
+            var changes=project.ApplyVersioned("应用图中建议",()=>project.ApplyWithResults(plan,keys));
             Edit(file,s=>{
                 foreach(var entry in changes){
                     s.applied[entry.key]=entry;

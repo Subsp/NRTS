@@ -156,10 +156,11 @@ def design_lines(data):
 
 
 if __name__ == "__main__":
+    from native_input import read_input
     # The desktop and model use this same projection. Input is the exact bytes the desktop hashed.
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     try:
-        for line in design_lines(sys.stdin.buffer.read()):
+        for line in design_lines(read_input()):
             print(line)
     except Exception as exc:
         sys.exit("嘉立创工程读取失败：" + str(exc))

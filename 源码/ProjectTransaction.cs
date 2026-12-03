@@ -29,7 +29,7 @@ public partial class Project {
     [ThreadStatic] static string applyingRoot;
     sealed class Change {
         public string path,before,after,moveFrom,fileHash;
-        public bool createFolder;
+        public bool createFolder,remove,removeFolder;
     }
     sealed class Journal {
         public int version=1;
@@ -54,6 +54,13 @@ public partial class Project {
     }
     Change Metadata(string file,string original,string next,bool create=false){
         return new Change{path=Relative(file),before=original,after=TextHash(next),createFolder=create};
+    }
+    Change MetadataRemoval(string file,string original,bool folder=false){
+        Check(original!=null,"待删除的元数据不存在。");
+        return new Change{path=Relative(file),before=original,remove=true,removeFolder=folder};
+    }
+    static bool TransactionMetadata(string relative){
+        return Reserved(Path.GetFileName(relative))||Eq(relative,SourceRevisionFile)||Eq(relative,TopologyLedgerFile);
     }
     static string ContentHash(string file){
         if(!File.Exists(DiskPath(file)))return null;
@@ -83,8 +90,21 @@ public partial class Project {
                 Check(before==null&&after==change.fileHash,"文献路径或内容已变更："+path);
                 steps.Add(()=>{Check(!File.Exists(DiskPath(from))&&ContentHash(path)==change.fileHash,"文献恢复时已变更："+path);File.Move(DiskPath(path),DiskPath(from));});continue;
             }
-            Check(Reserved(Path.GetFileName(path))&&change.after!=null&&(!change.createFolder||change.before==null&&Eq(Path.GetFileName(path),ObjectFile)),"恢复清单中的元数据无效。");
+            Check(TransactionMetadata(change.path),"恢复清单中的元数据路径无效。");
             string current=Read(path);
+            if(change.remove){
+                Check(change.before!=null&&change.after==null&&!change.createFolder&&(!change.removeFolder||Eq(Path.GetFileName(path),ObjectFile)),"恢复清单中的删除记录无效。");
+                if(current==change.before)continue;
+                Check(current==null,"删除后又有其他文件写入："+path);
+                string folder=Path.GetDirectoryName(path);
+                if(change.removeFolder)Check(!Eq(folder,Root)&&(!Directory.Exists(DiskPath(folder))||Directory.GetFileSystemEntries(DiskPath(folder)).Length==0),"被回收的对象目录已有其他内容："+folder);
+                steps.Add(()=>{
+                    Check(Read(path)==null,"恢复时文件已重新出现："+path);
+                    if(change.removeFolder){Check(!Directory.Exists(DiskPath(folder))||Directory.GetFileSystemEntries(DiskPath(folder)).Length==0,"恢复对象目录时已有其他内容："+folder);Directory.CreateDirectory(DiskPath(folder));}
+                    Write(path,change.before,null);
+                });continue;
+            }
+            Check(change.after!=null&&!change.removeFolder&&(!change.createFolder||change.before==null&&Eq(Path.GetFileName(path),ObjectFile)),"恢复清单中的元数据无效。");
             if(change.createFolder){
                 var folder=Path.GetDirectoryName(path);
                 Check(!Eq(folder,Root),"不能回收工程根目录。");
@@ -121,6 +141,7 @@ public partial class Project {
     }
     void Transaction(string purpose,List<Change> entries,Action body){
         if(entries.Count==0)return;
+        PrepareTopologyVersion(entries);
         var journal=new Journal{purpose=purpose,entries=entries,linkGuard=TextHash(LinkText),dimensionGuard=TextHash(dimensionText)};
         CheckGuard(journal);
         foreach(var change in entries){
@@ -132,12 +153,13 @@ public partial class Project {
         Write(file,Json(journal),null);
         string previous=applyingRoot;applyingRoot=Root;
         try{
-            try{body();}catch(Exception failure){
+            try{body();FinishTopologyVersion();}catch(Exception failure){
                 try{Rollback(journal);File.Delete(DiskPath(file));}
                 catch(Exception conflict){throw new IOException(failure.Message+"；事务待恢复："+file+"。"+conflict.Message,failure);}
                 throw;
             }
             File.Delete(DiskPath(file));
+            TopologyVersionCommitted();
         }finally{applyingRoot=previous;}
     }
     // Compiled only into the regression executable, never into a release.

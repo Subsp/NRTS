@@ -34,13 +34,34 @@ public partial class Project {
         var anchors=r.evidence.Select(p=>IdentityHash(DocumentId(p.owner,p.doc),p.location,p.text)).Distinct().OrderBy(x=>x,StringComparer.Ordinal);
         return "obj-"+IdentityHash(parent,r.key,r.name,String.Join("/",anchors)).Substring(0,32);
     }
+    internal string ResolvedObjectId(string parent,RefinementRow row){
+        return String.IsNullOrEmpty(row.resolvedId)?CandidateObjectId(parent,row):row.resolvedId;
+    }
+    internal static string ResolvedPortId(string owner,RefinementRow row){
+        return String.IsNullOrEmpty(row.resolvedId)?"port-"+IdentityHash(owner,row.key,row.dimension,row.name).Substring(0,32):row.resolvedId;
+    }
+    internal string ObjectIdentityFingerprint(string id){
+        var item=Items[id];return IdentityHash(item.Part.id,item.Parent,item.Part.name,item.Part.category);
+    }
+    internal static string PortIdentityFingerprint(Port port){
+        return IdentityHash(port.id,port.name,port.dimension,port.terminalKind,
+            Json((port.members??new List<PinMember>()).OrderBy(m=>m.pin,StringComparer.Ordinal).ToList()));
+    }
+    internal static string RelationFingerprint(object record){return IdentityHash(Json(SemanticReview.Canonical(Decode<object>(Json(record)))));}
+    internal string ExistingRelationFingerprint(string id,bool sketch){
+        if(LinkText==null)return null;
+        var raw=Decode<Dictionary<string,object>>(LinkText);
+        var record=Entries(raw,sketch?"layerSketches":"edges").SingleOrDefault(r=>Field(r,sketch?"key":"id")==id);
+        return record==null?null:RelationFingerprint(record);
+    }
     internal static Mention MentionOf(RefinementRow r,bool left){
         var m=left?r.leftMention:r.rightMention;
         if(m!=null)return m;
         // Older drafts contain no endpoint-level locator; keep separate occurrences until a reviewer maps them.
         string label=left?r.left:r.right;
         return new Mention{id="legacy-"+IdentityHash(r.scope,r.key,left?"left":"right").Substring(0,32),
-            label=label,contextId=r.condition,category="未指定"};
+            label=label,contextId=r.condition,category="未指定",sourceHash=IdentityHash((r.evidence??new List<RefinementProof>())
+                .Select(p=>IdentityHash(p.owner,p.doc,p.sha256)).Distinct().OrderBy(v=>v,StringComparer.Ordinal).ToArray())};
     }
     internal void ValidateMention(RefinementRow r,bool left){
         string label=left?r.left:r.right;
@@ -82,6 +103,10 @@ public partial class Project {
         if(d.targetId!=null&&!Items.ContainsKey(d.targetId))return "对象失效";
         return d.status;
     }
+    internal bool HasExplicitMentionIdentity(string mention){
+        return (Links.layerSketches??new List<RefinementRow>()).Any(r=>
+            r.leftIdentityMode!=null&&MentionOf(r,true).id==mention||r.rightIdentityMode!=null&&MentionOf(r,false).id==mention);
+    }
     void ValidateIdentityHistory(Relations links){
         var entries=new Dictionary<string,IdentityDecision>();var undone=new HashSet<string>();
         foreach(var d in links.identityHistory??new List<IdentityDecision>()){
@@ -95,6 +120,7 @@ public partial class Project {
         }
     }
     internal void DecideIdentity(string mention,string target,string status,string basis){
+        Check(!HasExplicitMentionIdentity(mention),"这个提及已有按关系保存的明确对应。请更新建议，在主拓扑修改对应后应用；全局对应判断不能改写这些端点。");
         var current=(Links.layerSketches??new List<RefinementRow>()).SelectMany(r=>new[]{MentionOf(r,true),MentionOf(r,false)}).Where(m=>m.id==mention).ToList();
         Check(current.Count>0,"请先采纳此示意提及。");
         Check(current.Select(m=>m.sourceHash).Distinct().Count()==1,"同一提及含不同原件版本，请先核对各条示意依据。");

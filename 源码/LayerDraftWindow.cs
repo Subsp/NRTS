@@ -312,12 +312,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
 }
 public partial class MainForm {
     void OpenLayerBuild(){
-        var origin=model;var scope=canvas.Scope;
-        LayerDraftWindow window=null;
-        window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
-            ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
-                (dim,rows,activate)=>PreviewLayer(origin,scope,dim,rows,activate)));
-        window.Generate();
+        StartGraphBuild();
     }
 }
 }

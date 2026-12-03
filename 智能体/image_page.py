@@ -2,8 +2,9 @@
 import io
 import sys
 from PIL import Image, ImageOps
+from native_input import read_input
 
-with Image.open(io.BytesIO(sys.stdin.buffer.read())) as src:
+with Image.open(io.BytesIO(read_input())) as src:
     img=ImageOps.exif_transpose(src).convert("RGB")
     if sys.argv[1]=="check":
         print(f"{img.width} {img.height}")

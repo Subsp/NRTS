@@ -8,11 +8,11 @@ using System.Windows.Forms;
 
 namespace LayerDesk {
 public partial class TopologyCanvas : Control {
-    const int PreviewFiles=3,FileRowHeight=17,TitleH=39,PinPitch=16,Rail=112;
+    const int FileRowHeight=17,TitleH=39,PinPitch=16,Rail=112;
     class Box {
         public string Id,Name; public RectangleF R; public List<Box> Kids=new List<Box>();public int LeftPorts,RightPorts;public bool Rails;
-        public IList<LayerLiterature> Files; public int Shown,FileLimit;public float ChildOffsetX;
-        public int FileRows{get{return Shown+(Files.Count>FileLimit?1:0);}}
+        public IList<LayerLiterature> Files; public int Shown;public float ChildOffsetX;public string SuggestionState;
+        public int FileRows{get{return Shown+(Files.Count>0?1:0);}}
         public int FileHeight{get{return FileRows*FileRowHeight;}}
         public RectangleF FileRow(int row){return new RectangleF(R.Left+7,R.Top+TitleH+row*FileRowHeight,R.Width-14,FileRowHeight);}
     }
@@ -73,15 +73,23 @@ public partial class TopologyCanvas : Control {
     readonly ToolTip fileTip=new ToolTip{AutoPopDelay=10000};
     LayerLiterature pressedFile;string pressedFileOwner;
     public Action<string,string> OnSelect;
+    public Action<End> OnPortSelect;
+    public Action OnWireCancelled;
+    public End SelectedPort {get;private set;}
+    public bool PortSelectionOnly {get;set;}
     public Action<End,End,string,bool> OnWire; // new endpoints, existing edge, move source
     internal Func<End,End,string,bool> CanEditWire;
+    internal Func<string,string> SuggestionState;
+    internal Func<string,bool> PickableNode;
+    internal Func<End,bool> PickablePort;
     public Action OnViewChanged; public Action<string> Message;
     public float Zoom=1;PointF origin;Box rootBox;
     readonly Dictionary<string,Box> boxes=new Dictionary<string,Box>();
     readonly List<Box> visible=new List<Box>();readonly List<Pin> pins=new List<Pin>();
     readonly Dictionary<string,GraphicsPath> paths=new Dictionary<string,GraphicsPath>();
+    readonly Dictionary<string,RectangleF> suggestionLabels=new Dictionary<string,RectangleF>();
     Point? dragTarget;Point down;PointF dragPos,panStart;string dragging,reconnect;bool movingStart,panning,moved,downOnPin;
-    End start;PointF cursor;bool fit=true;string pressedModule;
+    End start;PointF cursor;bool fit=true;
     readonly Font title=new Font("Microsoft YaHei UI",12,FontStyle.Bold,GraphicsUnit.Pixel);
     readonly Font regular=new Font("Microsoft YaHei UI",11,GraphicsUnit.Pixel),small=new Font("Microsoft YaHei UI",10,GraphicsUnit.Pixel);
     readonly Dictionary<Font,Font> displayFonts=new Dictionary<Font,Font>();float fontZoom;
@@ -95,12 +103,12 @@ public partial class TopologyCanvas : Control {
     static readonly Color Ink=Color.FromArgb(40,49,50), Muted=Color.FromArgb(92,104,104);
     Color WireColor {get{return appearance!=0?TraceStyle.Ink[appearance]:Mode==Project.DataFlow?Color.FromArgb(59,95,158):Mode==Project.Electric?ElectricWire:Mode==Project.Mechanical?Color.FromArgb(167,104,39):Color.FromArgb(105,77,145);}}
     public TopologyCanvas(){
-        SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.StandardClick|ControlStyles.StandardDoubleClick,true);
         TabStop=true;BackColor=Color.FromArgb(248,249,247);
     }
     void ClearDisplayFonts(){foreach(var f in displayFonts.Values)f.Dispose();displayFonts.Clear();}
     protected override void Dispose(bool disposing){if(disposing){fileTip.Dispose();ClearPaths();ClearDisplayFonts();flowArrow.Dispose();title.Dispose();regular.Dispose();small.Dispose();}base.Dispose(disposing);}
-    void ClearPaths(){foreach(var p in paths.Values)p.Dispose();paths.Clear();}
+    void ClearPaths(){foreach(var p in paths.Values)p.Dispose();paths.Clear();suggestionLabels.Clear();}
     void Say(string s){if(Message!=null)Message(s);}
     public void SetModel(Project p,bool reset){
         string next=Scope;
@@ -112,16 +120,72 @@ public partial class TopologyCanvas : Control {
             Mode=p.Dimension(preferred)?preferred:p.Dimension(Project.Electric)?Project.Electric:p.Registry.dimensions.Keys.First();
         }
         SetScope(reset||next==null?p.RootId:next);
-        if(reset){fit=true;Selected=p.RootId;EdgeId=null;}Invalidate();
+        if(reset){fit=true;Selected=p.RootId;EdgeId=null;SelectedPort=null;}
+        else if(SelectedPort!=null&&(!p.Items.ContainsKey(SelectedPort.node)||!p.Items[SelectedPort.node].Part.ports.Any(port=>port.id==SelectedPort.port)))SelectedPort=null;
+        Invalidate();
     }
     public void SetScope(string id){
         if(id==Scope)return;
-        Scope=id;CancelGesture();boxes.Clear();visible.Clear();pins.Clear();ClearPaths();
+        Scope=id;SelectedPort=null;CancelGesture();boxes.Clear();visible.Clear();pins.Clear();ClearPaths();
         rootBox=null;routeDirty=true;Fit();
     }
-    public void SetMode(string m){Mode=m;captions.Clear();EdgeId=null;routeDirty=true;CancelGesture();Invalidate();}
+    public void SetMode(string m){Mode=m;captions.Clear();EdgeId=null;SelectedPort=null;routeDirty=true;CancelGesture();Invalidate();}
     internal bool IsWiring{get{return start!=null;}}
-    public void CancelGesture(){dragTarget=null;lastWire=null;hoverEdge=null;start=null;dragging=null;pressedModule=null;pressedFileOwner=null;pressedFile=null;fileTip.SetToolTip(this,null);reconnect=null;panning=false;Capture=false;Cursor=Cursors.Default;Invalidate();}
+    public void CancelGesture(){dragTarget=null;lastWire=null;hoverEdge=null;start=null;dragging=null;pressedFileOwner=null;pressedFile=null;fileTip.SetToolTip(this,null);reconnect=null;panning=false;downOnPin=false;Capture=false;Cursor=Cursors.Default;Invalidate();}
+    public void CancelWire(){bool active=start!=null;CancelGesture();if(active&&OnWireCancelled!=null)OnWireCancelled();}
+    public bool BeginWire(End fixedEnd,string edgeId,bool moveSource){
+        CancelGesture();
+        if(Model==null||fixedEnd==null||!Model.Items.ContainsKey(fixedEnd.node)||
+            !Model.Items[fixedEnd.node].Part.ports.Any(p=>p.id==fixedEnd.port&&p.dimension==Mode))return false;
+        var edge=Model.Links.edges.FirstOrDefault(e=>e.id==edgeId);
+        if(edgeId!=null&&(edge==null||edge.dimension!=Mode||!(moveSource?edge.to:edge.from).Same(fixedEnd)))return false;
+        End other=edge==null?fixedEnd:edge.from.Same(fixedEnd)?edge.to:edge.from;
+        if(CanEditWire!=null&&!CanEditWire(fixedEnd,other,edgeId)){Say("当前不能修改这条连接，请重新选择端口或建议。");return false;}
+        start=new End{node=fixedEnd.node,port=fixedEnd.port};reconnect=edgeId;movingStart=moveSource;
+        var pin=Locate(start);if(pin!=null)cursor=pin.P;
+        Focus();Say("点击目标端口。按 Esc 取消。");Invalidate();return true;
+    }
+    internal void RefreshSuggestionStates(){routeDirty=true;Invalidate();}
+    public void ClearPortSelection(){SelectedPort=null;Invalidate();}
+    internal bool FocusSuggestion(string key){
+        var elements=Model==null?new CanvasElementRef[0]:Model.ElementsForSuggestion(key).ToArray();
+        var chosen=elements.OrderBy(e=>e.kind=="edge"?(Model.IsReplacementTargetEdge(e.id)?3:0):e.kind=="port"?1:2).FirstOrDefault();
+        return chosen!=null&&FocusElement(chosen);
+    }
+    internal bool FocusElement(CanvasElementRef element){
+        if(Model==null||element==null)return false;
+        SelectedPort=null;Selected=element.kind=="edge"?null:element.node;EdgeId=element.kind=="edge"?element.id:null;
+        if(element.kind=="port")SelectedPort=new End{node=element.node,port=element.id};
+        if(IsHandleCreated)Update();PointF target;
+        if(element.kind=="port"){
+            var pin=Locate(SelectedPort);if(pin==null){Invalidate();return false;}target=pin.P;
+        }else if(element.kind=="edge"){
+            Trace trace;if(!traces.TryGetValue(element.id,out trace)||trace.Line.Length<2){Invalidate();return false;}
+            int i=Enumerable.Range(1,trace.Line.Length-1).OrderByDescending(n=>Math.Abs(trace.Line[n].X-trace.Line[n-1].X)+Math.Abs(trace.Line[n].Y-trace.Line[n-1].Y)).First();
+            target=new PointF((trace.Line[i].X+trace.Line[i-1].X)/2,(trace.Line[i].Y+trace.Line[i-1].Y)/2);
+        }else{
+            Box box;if(!boxes.TryGetValue(element.id,out box)){Invalidate();return false;}
+            target=new PointF(box.R.Left+Math.Min(box.R.Width/2,100),box.R.Top+TitleH/2f);
+        }
+        float x=origin.X+target.X*Zoom,y=origin.Y+target.Y*Zoom,margin=Math.Min(48,Math.Min(Width,Height)/4f);
+        origin=new PointF(origin.X+Math.Max(margin,Math.Min(Width-margin,x))-x,origin.Y+Math.Max(margin,Math.Min(Height-margin,y))-y);
+        fit=false;Invalidate();return true;
+    }
+    string StateFor(IEnumerable<string> keys){
+        if(SuggestionState==null)return null;
+        var states=new HashSet<string>(keys.Select(k=>SuggestionState(k)).Where(s=>!String.IsNullOrEmpty(s)));
+        return new[]{"需要重新检查","待确认","已确认，待应用","暂不采用"}.FirstOrDefault(states.Contains);
+    }
+    string EdgeState(string id){
+        if(SuggestionState!=null&&Model.IsReplacementTargetEdge(id)){
+            if(Model.ReplacementKeysForEdge(id).Any(k=>{string s=SuggestionState(k);return s!=null&&s!="暂不采用";}))return "待替换";
+            var replaced=new HashSet<string>(Model.ReplacementKeysForEdge(id));return StateFor(Model.SuggestionKeysForEdge(id).Where(k=>!replaced.Contains(k)));
+        }
+        return StateFor(Model.SuggestionKeysForEdge(id));
+    }
+    static DashStyle StateDash(string state){
+        return state=="需要重新检查"?DashStyle.DashDot:state=="待确认"?DashStyle.Dash:state=="暂不采用"||state=="待替换"?DashStyle.Dot:DashStyle.Solid;
+    }
     public void Fit(){fit=true;Invalidate();}
     public void ScaleBy(float factor,Point p){
         PointF w=World(p);Zoom=Math.Max(.01f,Math.Min(2.8f,Zoom*factor));origin=new PointF(p.X-w.X*Zoom,p.Y-w.Y*Zoom);fit=false;Invalidate();
@@ -158,11 +222,10 @@ public partial class TopologyCanvas : Control {
         }return sorted;
     }
     Box Arrange(string id){
-        var item=Model.Items[id];var b=new Box{Id=id,Name=item.Part.name};boxes.Add(id,b);
+        var item=Model.Items[id];var b=new Box{Id=id,Name=item.Part.name,SuggestionState=StateFor(Model.SuggestionKeysForNode(id))};boxes.Add(id,b);
         foreach(var pin in portRows[id]){if(pin.OnRight)b.RightPorts++;else b.LeftPorts++;}
         b.Files=DocumentsFor==null?new List<LayerLiterature>():DocumentsFor(id);
-        b.FileLimit=Mode=="示意图"?1:PreviewFiles;
-        b.Shown=expandedFiles.Contains(id)?b.Files.Count:Math.Min(b.FileLimit,b.Files.Count);
+        b.Shown=expandedFiles.Contains(id)?b.Files.Count:0;
         int header=TitleH+b.FileHeight+5,head=header+Math.Max(b.LeftPorts,b.RightPorts)*PinPitch;
         float width=b.LeftPorts*b.RightPorts>0?190:145,height=head+8;
         foreach(var pin in portRows[id].Where(p=>p.Projected)){
@@ -171,6 +234,7 @@ public partial class TopologyCanvas : Control {
         }
         int titleWidth=TextRenderer.MeasureText(b.Name,title,Size.Empty,TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
         width=Math.Max(width,titleWidth+8+StripWidth(Inks(item.Part))+(Model.Children(id).Count>0?34:14));
+        if(b.SuggestionState!=null)width=Math.Max(width,TextRenderer.MeasureText(b.SuggestionState,small).Width+90+StripWidth(Inks(item.Part)));
         for(int i=0;i<b.Shown;i++){
             int measured=TextRenderer.MeasureText(b.Files[i].Label,small,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width;
             width=Math.Max(width,Math.Min(208,measured+28));
@@ -243,7 +307,7 @@ public partial class TopologyCanvas : Control {
         for(int i=0;i<box.FileRows;i++){
             var row=box.FileRow(i);bool more=i==box.Shown;
             if(more){
-                DrawText(g,box.Shown==box.Files.Count?"收起资料":"展开另外 "+(box.Files.Count-box.Shown)+" 份资料",small,link,row);
+                DrawText(g,box.Shown==box.Files.Count?"收起资料":"资料 "+box.Files.Count+" 份 · 展开",small,link,row);
                 continue;
             }
             var file=box.Files[i];
@@ -255,7 +319,10 @@ public partial class TopologyCanvas : Control {
     void DrawBox(Graphics g,Box b){
         var r=b.R;bool group=Model.Children(b.Id).Count>0,selected=Selected==b.Id;
         using(var fill=new SolidBrush(group?Color.FromArgb(240,242,240):Color.FromArgb(252,252,251)))g.FillRectangle(fill,r);
-        using(var pen=new Pen(selected?Color.FromArgb(47,109,96):Color.FromArgb(169,178,174),selected?2:1))g.DrawRectangle(pen,r.X,r.Y,r.Width,r.Height);
+        using(var pen=new Pen(selected?Color.FromArgb(47,109,96):Color.FromArgb(169,178,174),selected?2:1){DashStyle=StateDash(b.SuggestionState)})g.DrawRectangle(pen,r.X,r.Y,r.Width,r.Height);
+        if(PickableNode!=null&&PickableNode(b.Id))using(var pen=new Pen(Color.FromArgb(47,109,96),1.5f){DashStyle=DashStyle.Dot}){
+            var target=r;target.Inflate(3,3);g.DrawRectangle(pen,target.X,target.Y,target.Width,target.Height);
+        }
         using(var fill=new SolidBrush(group?Color.FromArgb(226,231,227):Color.FromArgb(235,238,236)))g.FillRectangle(fill,r.X+1,r.Y+1,r.Width-2,TitleH-1);
         var inks=Inks(Model.Items[b.Id].Part);int strip=StripWidth(inks);
         var header=new RectangleF(r.X+8,r.Y+1,r.Width-(group?34:14),21);
@@ -263,10 +330,11 @@ public partial class TopologyCanvas : Control {
         Mention occurrence;bool role=Model.displayMentions.TryGetValue(b.Id,out occurrence);
         var decision=role?Model.Decision(occurrence.id):null;
         string category=Model.Items[b.Id].Part.category;
-        string identity=(role?Model.IdentityStatus(occurrence,decision):"对象")+" #"+Project.ShortId(role?occurrence.id:b.Id);
+        string identity=(role?"资料角色"+(Model.independentRoles.Contains(b.Id)?"":" · "+Model.IdentityStatus(occurrence,decision)):"对象")+" #"+Project.ShortId(role?occurrence.id:b.Id);
         string canonical;if(Model.canonicalTargets.TryGetValue(b.Id,out canonical))identity="对象 #"+Project.ShortId(canonical)+" · 层外";
         if(!String.IsNullOrWhiteSpace(category)&&category!="未指定")identity+=" · "+category;
         if(Model.evidenceStatus.Stale(Model.Items[b.Id].Part.literature))identity="原件过期 · "+identity;
+        if(b.SuggestionState!=null)identity=b.SuggestionState+" · "+identity;
         DrawText(g,identity,small,Muted,new RectangleF(header.X,header.Bottom,Math.Max(1,header.Width-strip),16));
         DrawBadges(g,inks,new RectangleF(header.Right-strip,header.Bottom,strip,16),false,0);
         DrawFiles(g,b);
@@ -325,20 +393,21 @@ public partial class TopologyCanvas : Control {
         // Reserve two readable lanes at overview scale and cap the envelope on crowded nets.
         return Math.Max(WireUnit(pixel),Math.Min(4,trace.Bands.Length)*1.6f*Math.Max(1,pixel));
     }
-    static Pen WirePen(Color color,float width,bool projected,float unit){
+    static Pen WirePen(Color color,float width,bool projected,float unit,string state=null){
         var pen=new Pen(color,width);
-        if(projected)pen.DashPattern=new[]{3*unit/width,unit/width};
+        if(state!=null)pen.DashStyle=StateDash(state);
+        else if(projected)pen.DashPattern=new[]{3*unit/width,unit/width};
         return pen;
     }
     void PaintWireCasings(Graphics g,IEnumerable<Trace> strokes){
         if(appearance!=2)return;
         float pixel=DeviceDpi/(96f*Zoom);
         foreach(var t in strokes)
-            using(var casing=WirePen(Color.FromArgb(221,244,255),StrokeWidth(t,pixel)+2*pixel,t.Projected,WireUnit(pixel)))
+            using(var casing=WirePen(Color.FromArgb(221,244,255),StrokeWidth(t,pixel)+2*pixel,t.Projected,WireUnit(pixel),EdgeState(t.Edge.id)))
                 g.DrawPath(casing,paths[t.Edge.id]);
     }
     void PaintWire(Graphics g,Trace trace,bool net){
-        var edge=trace.Edge;
+        var edge=trace.Edge;string state=EdgeState(edge.id);
         bool selected=edge.id==EdgeId;
         float pixel=DeviceDpi/(96f*Zoom);
         float unit=WireUnit(pixel),width=StrokeWidth(trace,pixel);
@@ -354,14 +423,14 @@ public partial class TopologyCanvas : Control {
             }
             return;
         }
-        bool dim=EdgeId!=null&&!selected&&!net&&edge.id!=hoverEdge;
+        bool dim=EdgeId!=null&&!selected&&!net&&edge.id!=hoverEdge||(state=="暂不采用"||state=="待替换")&&!selected&&edge.id!=hoverEdge;
         Color baseInk=bands.Length==0?WireColor:bands[0];
         Color ink=edge.id==hoverEdge&&!selected?Color.Blue:net||selected&&appearance!=0?TraceStyle.Focus[appearance]:baseInk;
         if(dim)ink=Color.FromArgb(95,ink);
-        if(selected)using(var halo=WirePen(SelectionShadow,width+4*pixel,trace.Projected,unit))g.DrawPath(halo,path);
+        if(selected)using(var halo=WirePen(SelectionShadow,width+4*pixel,trace.Projected,unit,state))g.DrawPath(halo,path);
         if(bands.Length>1&&(net||edge.id==hoverEdge||selected&&appearance!=0))
-            using(var focus=WirePen(ink,width+2*pixel,trace.Projected,unit))g.DrawPath(focus,path);
-        using(var pen=WirePen(ink,width,trace.Projected,unit)){
+            using(var focus=WirePen(ink,width+2*pixel,trace.Projected,unit,state))g.DrawPath(focus,path);
+        using(var pen=WirePen(ink,width,trace.Projected,unit,state)){
             if(bands.Length<2)g.DrawPath(pen,path);
             else for(int i=0;i<bands.Length;i++){
                 pen.Color=dim?Color.FromArgb(95,bands[i]):bands[i];
@@ -377,6 +446,37 @@ public partial class TopologyCanvas : Control {
         }
         if(edge.review!=null&&Model.evidenceStatus.Stale(edge.review.sources)&&trace.Line.Length>0){var p=trace.Line[0];DrawText(g,"!",small,Ink,new RectangleF(p.X+4,p.Y-14,12,14));}
         if(trace.Label!=null)DrawText(g,trace.Label,small,ink,trace.LabelArea,!trace.Local.Right);
+    }
+    void PaintSuggestionLabels(Graphics g){
+        suggestionLabels.Clear();if(SuggestionState==null)return;
+        var occupied=labelAreas.Concat(traces.Values.Where(t=>t.Summary!=null).Select(t=>t.SummaryArea)).ToList();
+        foreach(var box in visible){
+            var area=box.R;if(box.Kids.Count>0)area.Height=TitleH+box.FileHeight+(box.Rails?0:PinPitch*Math.Max(box.LeftPorts,box.RightPorts));
+            occupied.Add(area);
+            if(box.Rails)for(int side=0;side<2;side++)if(rails[side].TextWidth>0)
+                occupied.Add(new RectangleF(side==0?box.R.Left:box.R.Right-rails[side].TextWidth,box.R.Top,rails[side].TextWidth,box.R.Height));
+        }
+        foreach(var trace in traces.Values.OrderByDescending(t=>t.Edge.id==EdgeId)){
+            string state=EdgeState(trace.Edge.id);if(state==null||trace.Unresolved)continue;
+            float width=TextRenderer.MeasureText(state,small,Size.Empty,TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width+8;
+            var candidates=new List<RectangleF>();
+            foreach(int i in Enumerable.Range(1,trace.Line.Length-1).OrderByDescending(k=>Math.Abs(trace.Line[k].X-trace.Line[k-1].X))){
+                var a=trace.Line[i-1];var b=trace.Line[i];
+                if(a.Y==b.Y&&Math.Abs(a.X-b.X)>=width+8){
+                    candidates.Add(new RectangleF((a.X+b.X-width)/2,a.Y+3,width,14));
+                    candidates.Add(new RectangleF((a.X+b.X-width)/2,a.Y-17,width,14));
+                }else if(a.X==b.X&&Math.Abs(a.Y-b.Y)>=20){
+                    candidates.Add(new RectangleF(a.X+4,(a.Y+b.Y-14)/2,width,14));
+                    candidates.Add(new RectangleF(a.X-width-4,(a.Y+b.Y-14)/2,width,14));
+                }
+            }
+            foreach(var area in candidates){
+                if(occupied.Any(r=>r.IntersectsWith(area))||traces.Values.Any(t=>t!=trace&&!t.Unresolved&&OrthogonalRouter.TouchesBody(t.Line,area)))continue;
+                suggestionLabels[trace.Edge.id]=area;occupied.Add(area);
+                using(var fill=new SolidBrush(BackColor))g.FillRectangle(fill,area);
+                DrawText(g,state,small,Muted,new RectangleF(area.X+3,area.Y,area.Width-6,area.Height));break;
+            }
+        }
     }
     static void DrawArrow(Graphics g,Pen pen,PointF previous,PointF end){
         float dx=Math.Sign(end.X-previous.X),dy=Math.Sign(end.Y-previous.Y);
@@ -408,15 +508,20 @@ public partial class TopologyCanvas : Control {
         foreach(var t in front.OrderBy(t=>t.Edge==selectedEdge?2:t.Edge.id==hoverEdge?1:0))
             PaintWire(g,t,SameNet(t.Edge,selectedEdge));
         foreach(var t in traces.Values.Where(t=>t.Summary!=null))DrawText(g,t.Summary,small,Ink,t.SummaryArea);
+        PaintSuggestionLabels(g);
         routeDirty=false;lastLinks=Model.Links;
         foreach(var dot in junctions)DrawJunction(g,dot);
         foreach(var p in pins){
             int degree;bool shared=!p.Projected&&uses.TryGetValue(p,out degree)&&degree>1;
-            if(shared){DrawJunction(g,p.P);continue;}
-            float r=start!=null&&start.Same(p.E)?5:2.6f;
-            var portInk=Inks(p.Port);
-            using(var f=new SolidBrush(Color.White))using(var pen=new Pen(portInk.Length==0?WireColor:portInk[0].Color,1.35f)){
-                g.FillEllipse(f,p.P.X-r,p.P.Y-r,r*2,r*2);g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
+            if(shared)DrawJunction(g,p.P);
+            else{
+                float r=start!=null&&start.Same(p.E)?5:2.6f;
+                var portInk=Inks(p.Port);
+                using(var f=new SolidBrush(Color.White))using(var pen=new Pen(portInk.Length==0?WireColor:portInk[0].Color,1.35f)){
+                    g.FillEllipse(f,p.P.X-r,p.P.Y-r,r*2,r*2);g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
+            }
+            bool picked=SelectedPort!=null&&SelectedPort.Same(p.E),pickable=PickablePort!=null&&PickablePort(p.E);
+            if(picked||pickable){float r=shared?8:6;using(var pen=new Pen(Color.FromArgb(47,109,96),1.7f){DashStyle=picked?DashStyle.Solid:DashStyle.Dot})g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
         }
         if(dragTarget.HasValue&&dragging!=null&&boxes.ContainsKey(dragging)){
             var bounds=boxes[dragging].R;bounds.Offset(dragTarget.Value.X-dragPos.X,dragTarget.Value.Y-dragPos.Y);
@@ -427,6 +532,7 @@ public partial class TopologyCanvas : Control {
     Pin HitPin(PointF w){float best=(float)Math.Pow(Math.Min(PinPitch*.47f,8*DeviceDpi/(96f*Zoom)),2);Pin hit=null;
         foreach(var p in pins){float dx=p.P.X-w.X,dy=p.P.Y-w.Y,d=dx*dx+dy*dy;if(d<best){best=d;hit=p;}}return hit;}
     string HitEdge(PointF w){
+        foreach(var label in suggestionLabels)if(label.Value.Contains(w))return label.Key;
         foreach(var t in traces.Values)if(t.Summary!=null&&t.SummaryArea.Contains(w))return t.Edge.id;
         foreach(var t in traces.Values)if(t.Label!=null&&t.LabelArea.Contains(w))return t.Edge.id;
         foreach(float tolerance in new[]{3f,8f})using(var pen=new Pen(Color.Black)){
@@ -440,15 +546,44 @@ public partial class TopologyCanvas : Control {
         probe.Width=Math.Max(tolerance*pixel,StrokeWidth(traces[id],pixel));
         return paths[id].IsOutlineVisible(point,probe);
     }
-    void SelectOne(string id,string edge){Selected=id;EdgeId=edge;if(OnSelect!=null)OnSelect(id,edge);Invalidate();}
+    void SelectOne(string id,string edge){SelectedPort=null;Selected=id;EdgeId=edge;if(OnSelect!=null)OnSelect(id,edge);Invalidate();}
+    public void SelectPort(End end){
+        if(Model==null||end==null||!Model.Items.ContainsKey(end.node)||!Model.Items[end.node].Part.ports.Any(p=>p.id==end.port))return;
+        Selected=end.node;EdgeId=null;
+        if(OnSelect!=null)OnSelect(Selected,null);
+        SelectedPort=new End{node=end.node,port=end.port};
+        if(OnPortSelect!=null)OnPortSelect(new End{node=end.node,port=end.port});Invalidate();
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(keyData==Keys.Escape&&IsWiring){CancelWire();Say("已取消连线");return true;}
+        if(keyData==Keys.Enter&&Model!=null){
+            string id=SelectedPort==null?Selected:SelectedPort.node;
+            if(id!=null&&Model.Items.ContainsKey(id)&&OnOpenModule!=null){CancelWire();OnOpenModule(id);return true;}
+        }
+        return base.ProcessCmdKey(ref msg,keyData);
+    }
+    protected override void OnMouseDoubleClick(MouseEventArgs e){
+        base.OnMouseDoubleClick(e);if(Model==null||e.Button!=MouseButtons.Left||OnOpenModule==null)return;
+        var world=World(e.Location);int row;if(HitFileRow(world,out row)!=null)return;
+        var pin=HitPin(world);
+        if(pin!=null){CancelGesture();OnOpenModule(pin.E.node);return;}
+        if(HitEdge(world)!=null)return;
+        var box=visible.LastOrDefault(b=>b.R.Contains(world));if(box==null)return;
+        if(Scope==Model.RootId&&Model.Children(box.Id).Count>0&&world.X>box.R.Right-26&&world.Y<box.R.Y+TitleH)return;
+        CancelGesture();OnOpenModule(box.Id);
+    }
     protected override void OnMouseDown(MouseEventArgs e){
-        base.OnMouseDown(e);if(Model==null)return;Focus();PointF w=World(e.Location);cursor=w;down=e.Location;moved=false;downOnPin=false;pressedModule=null;
-        if(e.Button==MouseButtons.Right){CancelGesture();Say("已取消连线");return;}
+        base.OnMouseDown(e);if(Model==null)return;Focus();PointF w=World(e.Location);cursor=w;down=e.Location;moved=false;downOnPin=false;
+        if(e.Button==MouseButtons.Right){CancelWire();Say("已取消连线");return;}
         if(e.Button==MouseButtons.Middle){panning=true;panStart=origin;Capture=true;return;}
+        if(e.Button!=MouseButtons.Left)return;
         var pin=HitPin(w);
         if(pin!=null){
-            if(pin.Projected){if(start==null&&OnOpenModule!=null)OnOpenModule(pin.E.node);else Say("请先进入这个端口所属的对象，再修改连线。");return;}
-            if(start!=null){if(!start.Same(pin.E))FinishWire(pin.E);else CancelGesture();return;}
+            if(start!=null){
+                if(pin.Projected&&!PortSelectionOnly){Say("请先进入这个端口所属的对象，再修改连线。");return;}
+                if(!start.Same(pin.E))FinishWire(pin.E);else CancelWire();return;
+            }
+            if(PortSelectionOnly||pin.Projected){SelectPort(pin.E);Say("已选中端口。双击或按 Enter 进入所属对象。");return;}
             var edge=Model.Links.edges.Find(x=>x.id==EdgeId);
             reconnect=null;if(edge!=null&&(edge.from.Same(pin.E)||edge.to.Same(pin.E))){
                 movingStart=edge.from.Same(pin.E);reconnect=edge.id;start=movingStart?edge.to:edge.from;
@@ -458,9 +593,10 @@ public partial class TopologyCanvas : Control {
             }
             downOnPin=true;Capture=true;Say("点击目标端口，或拖到目标端口。按 Esc 取消。");Invalidate();return;
         }
-        if(start!=null){CancelGesture();return;}
+        if(start!=null){CancelWire();Say("已取消连线");return;}
         int row;var documentBox=HitFileRow(w,out row);
         if(e.Button==MouseButtons.Left&&documentBox!=null){
+            if(e.Clicks>1)return;
             pressedFileOwner=documentBox.Id;pressedFile=row<documentBox.Shown?documentBox.Files[row]:null;Capture=true;return;
         }
         string line=HitEdge(w);if(line!=null){
@@ -476,7 +612,7 @@ public partial class TopologyCanvas : Control {
                 }
             }
             var trace=traces[line];
-            if(!trace.Projected&&CanEditWire!=null&&CanEditWire(trace.Edge.from,trace.Edge.to,line))message+=" 拖动端点可修改连接。";
+            if(!PortSelectionOnly&&!trace.Projected&&CanEditWire!=null&&CanEditWire(trace.Edge.from,trace.Edge.to,line))message+=" 拖动端点可修改连接。";
             lastWire=line;lastWireClick=e.Location;SelectOne(null,line);Say(message);return;
         }
         lastWire=null;
@@ -484,10 +620,14 @@ public partial class TopologyCanvas : Control {
         SelectOne(b.Id,null);
         if(Scope==Model.RootId&&Model.Children(b.Id).Count>0&&w.X>b.R.Right-26&&w.Y<b.R.Y+TitleH){ToggleFold(b.Id);return;}
         if(e.Button!=MouseButtons.Left||b.Id==Scope)return;
-        pressedModule=b.Id;Capture=true;
+        Capture=true;
         if(w.Y<b.R.Y+TitleH){dragging=b.Id;var parent=boxes[Model.Items[b.Id].Parent];dragPos=new PointF(b.R.X-parent.R.X-parent.ChildOffsetX,b.R.Y-parent.R.Y);}
     }
-    void FinishWire(End end){var begin=start;var edge=reconnect;var first=movingStart;CancelGesture();if(OnWire!=null)OnWire(begin,end,edge,first);}
+    void FinishWire(End end){
+        if(start==null||end==null)return;
+        if(CanEditWire!=null&&!CanEditWire(start,end,reconnect)){Say("这个端口不能作为当前连接的目标，请重新选择，或按 Esc 取消。");return;}
+        var begin=start;var edge=reconnect;var first=movingStart;CancelGesture();if(OnWire!=null)OnWire(begin,end,edge,first);
+    }
     protected override void OnMouseMove(MouseEventArgs e){
         base.OnMouseMove(e);if(Model==null)return;cursor=World(e.Location);float dx=e.X-down.X,dy=e.Y-down.Y;
         if(Math.Abs(dx)+Math.Abs(dy)>4)moved=true;
@@ -500,21 +640,27 @@ public partial class TopologyCanvas : Control {
         string hit=box==null&&!onPin?HitEdge(cursor):null;
         if(hoverEdge!=hit){hoverEdge=hit;Invalidate();}
         string tip=box!=null&&row<box.Shown?(box.Files[row].Path??("原件缺失 · "+box.Files[row].FileName)):"";
-        if(onPin){var port=pin.Port;tip=EndpointPath(pin.E)+" / "+PortReference(port)+(pin.ShowId?" ["+pin.E.node+" / "+pin.E.port+"]":"")+(pin.Projected?"  ·  点击进入端口所属对象":"");
+        if(onPin){var port=pin.Port;tip=EndpointPath(pin.E)+" / "+PortReference(port)+(pin.ShowId?" ["+pin.E.node+" / "+pin.E.port+"]":"")+(pin.Projected?"  ·  双击进入端口所属对象":"");
+            string state=StateFor(Model.SuggestionKeysForPort(pin.E));if(state!=null)tip+="\n"+state;
             if(port.sources!=null)tip+="\n"+String.Join("\n",port.sources.Where(s=>s!=null).Select(s=>s.file+" · "+s.location).Distinct());}
         if(hit!=null){var edge=Model.Links.edges.Find(x=>x.id==hit);if(edge!=null){
             tip=edge.MatchesReview()?GraphNames.Caption(edge.name,edge.review.sources,Mode,Model.Registry.dimensions[Mode].types):edge.name;
             if(tip=="—"&&edge.MatchesReview())tip=edge.review.relationType;
+            string state=EdgeState(edge.id);if(state!=null)tip+="\n"+state;
             if(Mode=="示意图"&&edge.OverviewText()!=tip)tip+="\n"+(String.IsNullOrWhiteSpace(edge.sketchNote)?"":"补充说明：")+edge.OverviewText();
             var docs=Inks(edge);if(docs.Length>0)tip+="\n"+String.Join("\n",docs.Select(d=>d.Code+" · "+d.Breakout));}}
-        if(!onPin&&box==null&&hit==null){var body=visible.LastOrDefault(b=>b.R.Contains(cursor));if(body!=null&&cursor.Y<body.R.Y+TitleH)tip=body.Name;}
+        if(!onPin&&box==null&&hit==null){var body=visible.LastOrDefault(b=>b.R.Contains(cursor));if(body!=null&&cursor.Y<body.R.Y+TitleH){
+            Mention mention;string canonical;
+            string identity=Model.displayMentions.TryGetValue(body.Id,out mention)&&!Model.canonicalTargets.ContainsKey(body.Id)?"资料角色 #"+mention.id:
+                "对象 #"+(Model.canonicalTargets.TryGetValue(body.Id,out canonical)?canonical:body.Id);
+            tip=body.Name+"\n"+identity+(body.SuggestionState==null?"":"\n关联建议："+body.SuggestionState);
+        }}
         if(fileTip.GetToolTip(this)!=tip)fileTip.SetToolTip(this,tip);
         Cursor=onPin||box!=null||hit!=null?Cursors.Hand:Cursors.Default;
     }
     protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);if(hoverEdge!=null){hoverEdge=null;Invalidate();}}
     protected override void OnMouseUp(MouseEventArgs e){
-        base.OnMouseUp(e);if(downOnPin&&moved&&start!=null){var p=HitPin(World(e.Location));if(p!=null&&!p.Projected&&!p.E.Same(start))FinishWire(p.E);else CancelGesture();}
-        string open=e.Button==MouseButtons.Left&&Capture&&!moved&&ClientRectangle.Contains(e.Location)?pressedModule:null;
+        base.OnMouseUp(e);if(downOnPin&&moved&&start!=null){var p=HitPin(World(e.Location));if(p!=null&&(!p.Projected||PortSelectionOnly)&&!p.E.Same(start))FinishWire(p.E);else CancelWire();}
         int row=-1;var box=pressedFileOwner!=null&&Capture&&!moved?HitFileRow(World(e.Location),out row):null;
         var file=box!=null&&row<box.Shown?box.Files[row]:null;
         bool activate=box!=null&&box.Id==pressedFileOwner&&file==pressedFile&&e.Button==MouseButtons.Left;
@@ -522,8 +668,7 @@ public partial class TopologyCanvas : Control {
         downOnPin=false;if(dragging!=null&&moved&&dragTarget.HasValue){
             string parent=Model.Items[dragging].Parent;ActiveView(true).positions[parent+"/"+dragging]=new[]{dragTarget.Value.X,dragTarget.Value.Y};
             routeDirty=true;Invalidate();if(OnViewChanged!=null)OnViewChanged();
-        }dragTarget=null;dragging=null;pressedModule=null;panning=false;Capture=false;
-        if(open!=null&&OnOpenModule!=null)OnOpenModule(open);
+        }dragTarget=null;dragging=null;panning=false;Capture=false;
         if(activate){
             if(file==null){if(!expandedFiles.Remove(box.Id))expandedFiles.Add(box.Id);routeDirty=true;Invalidate();}
             else if(OnDocument!=null)OnDocument(box.Id,file,e.Location);

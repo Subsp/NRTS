@@ -406,7 +406,7 @@ def build_locked(root,home,catalog,workers,reread=()):
     oldcache=g.read_json(home/previous["cache"]) if previous else {}
     for i,d in enumerate(docs,1):
         emit("fingerprint","正在核对资料的文件指纹",activity=f"{i} / {len(docs)}　{d['file']}")
-        d["digest"]=digest(d["path"]) if d["readable"] else ""
+        d["digest"]=g.pinned_source_digest(d) if d["readable"] else ""
         for dim in dimensions:
             token=key(["reading-3",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
             keys[d["id"],dim]=token
