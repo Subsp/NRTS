@@ -9,13 +9,13 @@ using System.Windows.Forms;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:System.Reflection.AssemblyTitle(LayerDesk.WorkbenchBrand.FullName)]
 [assembly:System.Reflection.AssemblyProduct(LayerDesk.WorkbenchBrand.FullName)]
-[assembly:System.Reflection.AssemblyFileVersion("1.8.5.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.8.6.0")]
 
 namespace LayerDesk {
 internal static class WorkbenchBrand {
     public const string Name="NRTS";
     public const string FullName=Name+" (NeRd's Terminal System)";
-    public const string Title=FullName+" 1.8.5";
+    public const string Title=FullName+" 1.8.6";
     public static string Example(string name){
         string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);
         return Directory.Exists(local)?local:Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","NRTS 1.8",name));
@@ -273,7 +273,7 @@ public partial class MainForm:WorkbenchForm {
     }
     void SelectItem(string id,string edge,bool sync){SetSelection(id,edge,sync,null);}
     void SetSelection(string id,string edge,bool sync,string file){
-        graphSelectedKey=null;canvas.ClearPortSelection();
+        graphSelectedKey=null;canvas.ClearPortSelection();canvas.HighlightedSuggestionKeys.Clear();
         selected=id;edgeId=edge;selectedFile=file;canvas.Selected=id;canvas.EdgeId=edge;canvas.Invalidate();
         if(id!=null&&sync){var nodes=tree.Nodes.Find(file??id,true);if(nodes.Length>0){rebuilding=true;tree.SelectedNode=nodes[0];rebuilding=false;}}
         if(id==null&&(sync||edge!=null)){rebuilding=true;tree.SelectedNode=null;rebuilding=false;}
@@ -379,7 +379,7 @@ public partial class MainForm:WorkbenchForm {
                 InfoBtn(historical?"打开历史文件":"打开文件",()=>OpenEntry(f));
                 if(!historical)InfoBtn("修正资料…",()=>EditSourceDocument(model,it.Part.id,sourceKey));
                 if(revision!=null)InfoBtn("查看修订历史",()=>ShowSourceHistory(model,revision.documentId));
-                if(!historical&&revision==null&&SourceDocument.Supports(f)){
+                if(!historical&&SourceDocument.Supports(f)){
                     InfoBtn("提取并确认参数",()=>InspectParameters(it,f));
                     FactSet set;if(it.Part.documentParameters!=null&&it.Part.documentParameters.TryGetValue(Project.DocumentKey(it,f),out set)&&set!=null&&set.rows!=null){
                         InfoText("已记录参数 · "+set.rows.Count,32,true);

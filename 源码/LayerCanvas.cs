@@ -35,7 +35,7 @@ public partial class Project {
         return key!=null&&elementsBySuggestion.TryGetValue(key,out elements)?elements.Values.OrderBy(e=>e.Key,StringComparer.Ordinal).ToArray():new CanvasElementRef[0];
     }
     void AssociateElement(CanvasElementRef element,RefinementRow row){
-        if(row==null||String.IsNullOrEmpty(row.key)||String.IsNullOrEmpty(element.id))return;
+        if(row==null||row.projectionReference||String.IsNullOrEmpty(row.key)||String.IsNullOrEmpty(element.id))return;
         HashSet<string> keys;if(!suggestionKeysByElement.TryGetValue(element.Key,out keys))suggestionKeysByElement[element.Key]=keys=new HashSet<string>(StringComparer.Ordinal);
         keys.Add(row.key);
         Dictionary<string,CanvasElementRef> elements;
@@ -43,6 +43,7 @@ public partial class Project {
         elements[element.Key]=element;
     }
     void AssociateNode(string id,RefinementRow row){
+        if(row==null||row.projectionReference)return;
         AssociateElement(new CanvasElementRef("node",id,id),row);
         List<RefinementRow> rows;if(!participatingRows.TryGetValue(id,out rows))participatingRows[id]=rows=new List<RefinementRow>();
         if(!rows.Any(r=>r.key==row.key))rows.Add(row);
@@ -87,7 +88,7 @@ public partial class Project {
                 view.children[parent].Add(id);view.children.Add(id,new List<string>());view.displayRows[id]=row;
             }
             view.AssociateNode(id,row);
-            UnionSources(view.Items[id].Part.literature,row.evidence.Select(p=>p.Citation()));
+            if(!row.projectionReference)UnionSources(view.Items[id].Part.literature,row.evidence.Select(p=>p.Citation()));
             return id;
         };
         Func<string,string,string,string,List<EvidenceSource>,End> terminal=(id,name,side,code,proof)=>{
@@ -104,22 +105,23 @@ public partial class Project {
             if(r.kind=="object"){
                 if(!map.TryGetValue(r.parent,out owner))continue;
                 string stable=ResolvedObjectId(owner,r);
+                if(r.projectionReference&&!view.Items.ContainsKey(stable))continue;
                 if(r.identityMode=="existing"){
                     if(!view.Items.ContainsKey(stable))continue;
                     map[r.key]=stable;
                 }else if(view.Items.ContainsKey(stable)&&view.Items[stable].Part.acceptedCandidate==stable)map[r.key]=stable;
                 else map[r.key]=node(view.Items.ContainsKey(stable)?prefix+stable:stable,owner,r.name,r);
-                UnionSources(view.Items[map[r.key]].Part.literature,refs);
+                if(!r.projectionReference)UnionSources(view.Items[map[r.key]].Part.literature,refs);
                 view.AssociateNode(map[r.key],r);
                 continue;
             }
             if(r.kind=="binding"||r.kind=="port"){
                 if(!map.TryGetValue(r.owner,out owner))continue;
                 var part=view.Items[owner].Part;
-                if(r.kind=="binding"){UnionSources(part.literature,refs);view.AssociateNode(owner,r);continue;}
+                if(r.kind=="binding"){if(!r.projectionReference)UnionSources(part.literature,refs);view.AssociateNode(owner,r);continue;}
                 string portId=ResolvedPortId(owner,r);
-                if(r.identityMode=="existing"&&!part.ports.Any(p=>p.id==portId&&p.dimension==dimension))continue;
-                ends[r.key]=terminal(owner,r.name,r.side,portId,r.referenceOnly?new List<EvidenceSource>():refs);
+                if((r.identityMode=="existing"||r.projectionReference)&&!part.ports.Any(p=>p.id==portId&&p.dimension==dimension))continue;
+                ends[r.key]=terminal(owner,r.name,r.side,portId,r.referenceOnly||r.projectionReference?new List<EvidenceSource>():refs);
                 view.AssociatePort(ends[r.key],r);
                 continue;
             }

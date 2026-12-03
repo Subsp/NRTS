@@ -26,9 +26,9 @@ def run(work):
     def call(operation, root):
         subprocess.run([binary, operation, root], check=True, timeout=30)
 
-    def fixture(name):
+    def fixture(name, legacy=False):
         root = work / name
-        call("init", root)
+        call("init-legacy" if legacy else "init", root)
         return root
 
     def snapshot(root):
@@ -49,9 +49,20 @@ def run(work):
             raise AssertionError("Did not reach " + step)
         return process
 
-    for operation in ["sources", "alias", "roundtrip", "later-edit", "source-pending", "tamper"]:
+    for operation in ["sources", "alias", "roundtrip", "later-edit", "source-pending", "tamper", "parameters", "missing-catalog"]:
         call(operation, fixture(operation))
         results.append(operation)
+
+    call("format", fixture("format", legacy=True))
+    results.append("legacy opens without migration; first revision publishes format gate")
+    root = fixture("kill-format", legacy=True)
+    original = snapshot(root)
+    process = paused(root, "enable", "source-format-written")
+    process.kill()
+    process.wait()
+    call("reopen", root)
+    assert snapshot(root) == original
+    results.append("format gate + source selection crash/reopen")
 
     for step in ["object-written", "version-recorded", "version-index-written"]:
         root = fixture("kill-apply-" + step)

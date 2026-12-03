@@ -195,8 +195,17 @@ public partial class MainForm {
         info.Controls.Add(files);info.Controls.Add(locations);info.Controls.Add(open);info.Controls.Add(edit);info.Controls.Add(history);files.SelectedIndex=0;
     }
     void ShowOriginal(string path,EvidenceSource citation){
+        ShowOriginalNamed(path,citation,null);
+    }
+    void ShowOriginalNamed(string path,EvidenceSource citation,string name){
         if(SourceDocument.Supports(path)||SourceDocument.IsImage(path)||(SourceDocument.HasSourceLines(path)&&(citation!=null||!new[]{".svg",".dxf"}.Contains(Path.GetExtension(path).ToLowerInvariant())))){
-            ShowPage(PageKey("原文",path,citation==null?"":Project.Json(citation)),()=>new OriginalReader(path,citation));
+            string title=name??(citation==null?null:citation.file);
+            if(title==null){
+                try{var current=model.CurrentSourceDocuments().FirstOrDefault(d=>Project.Eq(d.path,path));if(current!=null)title=current.file;}
+                catch(IOException){}catch(InvalidDataException){}
+            }
+            string caption=Path.GetFileName(title??path);
+            ShowPage(PageKey("原文",path,citation==null?"":Project.Json(citation)),()=>new OriginalReader(path,citation){Text=caption});
         }else if(new[]{".doc",".docx",".xls",".xlsx",".ppt",".pptx",".svg",".dxf",".step",".stp"}.Contains(Path.GetExtension(path).ToLowerInvariant()))
             Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
         else OpenFile(path);

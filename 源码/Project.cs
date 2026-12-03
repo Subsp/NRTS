@@ -269,6 +269,7 @@ public partial class Project {
     }
     public void SaveFacts(string id,string file,SourceDocument document,IList<Fact> facts){SaveReviewedFacts(id,file,document,facts,facts);}
     internal void SaveReviewedFacts(string id,string file,SourceDocument document,IList<Fact> facts,IList<Fact> reviewed){using(BeginEdit()){
+        file=CanonicalSourceFile(id,file);
         var owner=Items[id];Check(owner.Files.Contains(file)&&facts.Count>0,"请选择本对象的资料及待写入的参数。");
         var pages=reviewed.Concat(facts).Select(f=>f.page).Distinct().Where(i=>i>=1&&i<=document.Pages.Length).ToDictionary(i=>i,i=>document.Pages[i-1]);
         Check(reviewed.Concat(facts).All(f=>ParameterAgent.Grounded(f,pages)),"资料“"+file+"”中有待保存参数未通过字段、引用位置或原文校验。请核对这些参数，重新提取后再保存。");

@@ -16,13 +16,18 @@ internal sealed class LayerBuildTask:IDisposable {
     internal string ManifestPath {get;private set;}
     internal string DirectoryPath {get;private set;}
     internal string Error {get;private set;}
+    internal string NotificationError {get;private set;}
     internal int Done {get;private set;}
     internal int Total {get;private set;}
     internal TimeSpan Elapsed {get{return clock.Elapsed;}}
     readonly Stopwatch clock=new Stopwatch();
     Process process;OwnedProcess owned;bool disposed;
     internal LayerBuildTask(string root,string scope){Root=root;Scope=scope;Status="尚未生成";}
-    void Notify(){if(!disposed&&Changed!=null)Changed();}
+    void Notify(){
+        if(disposed||Changed==null)return;
+        try{Changed();NotificationError=null;}
+        catch(Exception ex){NotificationError="任务仍在运行，但界面未能更新："+ex.GetBaseException().Message;}
+    }
     internal async Task Run(bool update=false,string reread=null){
         if(Busy||disposed)return;
         Busy=true;Stopping=false;Error=null;ManifestPath=null;DirectoryPath=null;Done=Total=0;

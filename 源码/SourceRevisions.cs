@@ -42,8 +42,14 @@ public partial class Project {
         return HistoryPath(relative);
     }
     internal SourceRevisionCatalog ReadSourceCatalog(out string original){
-        original=Read(Path.Combine(Root,SourceRevisionFile));
-        if(original==null)return new SourceRevisionCatalog{projectId=RootId};
+        original=Read(Within(SourceRevisionFile));
+        if(original==null){
+            var root=Decode<Dictionary<string,object>>(Read(Within(ObjectFile)));object version;
+            Check(!root.TryGetValue("schemaVersion",out version)||!(version is int)||(int)version<2,"资料修订清单已缺失，不能回退为扫描旧文件。请从工程备份恢复清单。");
+            return new SourceRevisionCatalog{projectId=RootId};
+        }
+        var shape=Decode<Dictionary<string,object>>(original);
+        Check(shape!=null&&new[]{"schemaVersion","projectId","generation","current","documents"}.All(shape.ContainsKey),"资料修订清单缺少必要字段，不能使用旧文件替代当前修订。");
         var catalog=Decode<SourceRevisionCatalog>(original);
         Check(catalog!=null&&catalog.schemaVersion==1&&catalog.projectId==RootId&&catalog.generation>=0&&
             catalog.current!=null&&catalog.documents!=null,"资料修订清单不属于当前工程，或格式无法读取。");
@@ -147,15 +153,21 @@ public partial class Project {
         if(document==null)return null;
         var result=RevisionResult(document,document.revisions.First(r=>r.id==catalog.current[id]));result.owner=owner;result.file=file;return result;
     }
+    internal string CanonicalSourceFile(string owner,string file){
+        Item item;Check(Items.TryGetValue(owner,out item),"资料所属对象已不存在。");
+        string absolute=NormalPath(Path.GetFullPath(file));
+        string found=item.Files.FirstOrDefault(path=>Eq(NormalPath(Path.GetFullPath(path)),absolute));
+        Check(found!=null,"资料不属于此对象，或已移动。请刷新工程后重新打开参数提取。");return found;
+    }
     internal string CurrentParameterPath(string owner,string file){
-        Item item;Check(Items.TryGetValue(owner,out item)&&item.Files.Contains(file),"资料不属于此对象，或已移动。请刷新工程后重新打开参数提取。");
+        file=CanonicalSourceFile(owner,file);var item=Items[owner];
         string key=DocumentKey(item,file);Check(!IsHistoricalSource(owner,key),"这份文件已作为历史修订保留，请从当前资料提取参数。");
         var revision=CurrentSource(owner,key);return revision==null?file:revision.path;
     }
     internal SourceDocument OpenParameterSource(string owner,string file,CancellationToken cancel){
         string path;SourceRevisionResult revision;
         using(new ProjectGate(Root)){
-            var current=new Project(Root);path=current.CurrentParameterPath(owner,file);
+            var current=new Project(Root);file=current.CanonicalSourceFile(owner,file);path=current.CurrentParameterPath(owner,file);
             revision=current.CurrentSource(owner,DocumentKey(current.Items[owner],file));
         }
         var document=SourceDocument.Open(path,cancel);

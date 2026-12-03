@@ -20,9 +20,9 @@ internal static class CopyWindowProbe {
     }
     static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
     static void Pump(){Application.DoEvents();Application.DoEvents();}
-    static void Wait(Func<bool> ready){
+    static void Wait(Func<bool> ready,Func<string> detail=null){
         var time=Stopwatch.StartNew();while(!ready()&&time.ElapsedMilliseconds<5000){Pump();Thread.Sleep(5);}
-        Check(ready(),"timed out waiting for window");
+        Check(ready(),"timed out waiting for window"+(detail==null?"":": "+detail()));
     }
     static IEnumerable<Control> Tree(Control c){
         foreach(Control child in c.Controls){yield return child;foreach(var nested in Tree(child))yield return nested;}
@@ -129,7 +129,10 @@ internal static class CopyWindowProbe {
                 draft.LoadManifest(manifest);Layout(draft,"草稿",pct,ButtonNamed(draft,"打开选中原文"),ButtonNamed(draft,"应用勾选项"),ButtonNamed(draft,"勾选全部建议"));
             }
             using(var parameter=new ParameterDialog(p,p.RootId,source)){
-                parameter.Show();Wait(()=>ButtonNamed(parameter,"开始提取").Enabled);
+                var reading=(Label)typeof(ParameterDialog).GetField("status",Private).GetValue(parameter);string opening=reading.Text;
+                parameter.Show();Wait(()=>ButtonNamed(parameter,"开始提取").Enabled||reading.Text!=opening,()=>reading.Text);
+                Log(new{test="parameter-read",pct,status=reading.Text,source,sourceKnown=p.Items[p.RootId].Files.Contains(source)});
+                Check(ButtonNamed(parameter,"开始提取").Enabled,"parameter source did not become readable: "+reading.Text);
                 Layout(parameter,"提取参数",pct,ButtonNamed(parameter,"开始提取"),ButtonNamed(parameter,"导出提取任务"),ButtonNamed(parameter,"导入提取结果…"),ButtonNamed(parameter,"应用勾选项"));
                 ButtonNamed(parameter,"开始提取").Select();Key(parameter,Keys.Tab);Check(parameter.ActiveControl!=ButtonNamed(parameter,"开始提取"),"Tab navigation");
             }

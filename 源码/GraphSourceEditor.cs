@@ -42,11 +42,20 @@ public partial class MainForm {
             var box=new TextBox{Dock=DockStyle.Fill,Multiline=true,AcceptsReturn=true,AcceptsTab=true,WordWrap=false,ScrollBars=ScrollBars.Both,
                 Font=Face(10),Text=text.Replace("\r\n","\n").Replace("\n","\r\n")};
             var label=LabelOf("保存为新修订，原资料和旧引用保留。",Sub,9);label.Dock=DockStyle.Top;label.Height=36;
-            page.Controls.Add(box);page.Controls.Add(label);
-            DialogButtons(page,"保存新修订",()=>{
+            Func<string> edited=()=>{
                 string normalized=box.Text.Replace("\r\n","\n");
-                string next=normalized==original.Replace("\r\n","\n")?original:normalized.Replace("\n",newline);
-                File.WriteAllText(session.workPath,next,encoding);
+                return normalized==original.Replace("\r\n","\n")?original:normalized.Replace("\n",newline);
+            };
+            var tools=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new Padding(6)};
+            tools.Controls.Add(Btn("查看当前修订",()=>Guard(()=>{
+                var latest=new Project(origin.Root).CurrentSource(owner,file);Project.Check(latest!=null,"找不到当前修订。");ShowOriginal(latest.path,null);
+            })));
+            tools.Controls.Add(Btn("另存修改稿…",()=>Browse(PageKey("另存修改稿",origin.Root,documentId),
+                ()=>new SaveFileDialog{Title="另存修改稿",FileName=Path.GetFileName(file),Filter="原格式文件|*"+Path.GetExtension(file)+"|所有文件|*.*",OverwritePrompt=true},
+                path=>File.WriteAllText(path,edited(),encoding))));
+            page.Controls.Add(box);page.Controls.Add(tools);page.Controls.Add(label);
+            DialogButtons(page,"保存新修订",()=>{
+                File.WriteAllText(session.workPath,edited(),encoding);
                 var result=new Project(origin.Root).RegisterSourceEdit(session);FinishSourceRevision(origin,session,result,key);
             });
             ShowPage(PageKey("修改资料",origin.Root,documentId),page);return;
@@ -78,22 +87,26 @@ public partial class MainForm {
     void FinishSourceRevision(Project origin,SourceEditSession session,SourceRevisionResult result,string editKey){
         if(!result.changed){SetStatus("内容没有变化，未创建新修订。");return;}
         sourceEditSessions.Remove(editKey);
-        foreach(var work in graphWorkspaces.Values.Where(w=>Project.Eq(w.Root,origin.Root)))foreach(var draft in work.Drafts.Values)
-            draft.InvalidateSource(session.owner,session.file);
-        if(IsCurrent(origin)){
-            Reload(false);RefreshGraphCanvas();
-            SetStatus("资料已保存为新修订。相关建议需要重新检查；点击“更新建议”读取新内容。");
+        var errors=new List<string>();
+        foreach(var work in graphWorkspaces.Values.Where(w=>Project.Eq(w.Root,origin.Root)))foreach(var draft in work.Drafts.Values){
+            try{draft.InvalidateSource(session.owner,session.file);}catch(Exception ex){errors.Add(ex.GetBaseException().Message);}
         }
+        if(IsCurrent(origin)){
+            try{Reload(false);RefreshGraphCanvas();}catch(Exception ex){errors.Add("工程刷新失败："+ex.GetBaseException().Message);}
+        }
+        SetStatus(errors.Count==0?"资料已保存为新修订。相关建议需要重新检查；点击“更新建议”读取新内容。":
+            "资料已保存；部分建议状态未能保存，请重新打开建议。"+String.Join("；",errors.Distinct()),errors.Count>0);
     }
     void ShowSourceHistory(Project origin,string documentId){
         var current=new Project(origin.Root);var records=current.SourceHistory(documentId);
         var menu=new WorkbenchTheme.Menu{ShowImageMargin=false};
         foreach(var record in records.AsEnumerable().Reverse()){
             var r=record;
-            string caption=r.createdUtc+" · "+r.revisionId.Substring(0,Math.Min(8,r.revisionId.Length));
+            DateTime time;string when=DateTime.TryParse(r.createdUtc,out time)?time.ToLocalTime().ToString("yyyy-MM-dd HH:mm"):r.createdUtc;
+            string caption=when+" · #"+Project.ShortId(r.revisionId);
             menu.Items.Add(caption,null,(s,e)=>Guard(()=>{
                 string path=new Project(origin.Root).ResolveSourceRevision(documentId,r.sha256);
-                Project.Check(path!=null,"找不到此修订的原文。");ShowOriginal(path,null);
+                Project.Check(path!=null,"找不到此修订的原文。");ShowOriginalNamed(path,null,Path.GetFileName(r.file)+" · "+caption);
             }));
         }
         if(menu.Items.Count==0){menu.Dispose();SetStatus("这份资料还没有已登记的修订。");return;}

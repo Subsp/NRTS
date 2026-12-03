@@ -80,6 +80,7 @@ public partial class TopologyCanvas : Control {
     public Action<End,End,string,bool> OnWire; // new endpoints, existing edge, move source
     internal Func<End,End,string,bool> CanEditWire;
     internal Func<string,string> SuggestionState;
+    internal readonly HashSet<string> HighlightedSuggestionKeys=new HashSet<string>(StringComparer.Ordinal);
     internal Func<string,bool> PickableNode;
     internal Func<End,bool> PickablePort;
     public Action OnViewChanged; public Action<string> Message;
@@ -89,7 +90,7 @@ public partial class TopologyCanvas : Control {
     readonly Dictionary<string,GraphicsPath> paths=new Dictionary<string,GraphicsPath>();
     readonly Dictionary<string,RectangleF> suggestionLabels=new Dictionary<string,RectangleF>();
     Point? dragTarget;Point down;PointF dragPos,panStart;string dragging,reconnect;bool movingStart,panning,moved,downOnPin;
-    End start;PointF cursor;bool fit=true;
+    End start;PointF cursor;bool fit=true,suppressNextDoubleClick;
     readonly Font title=new Font("Microsoft YaHei UI",12,FontStyle.Bold,GraphicsUnit.Pixel);
     readonly Font regular=new Font("Microsoft YaHei UI",11,GraphicsUnit.Pixel),small=new Font("Microsoft YaHei UI",10,GraphicsUnit.Pixel);
     readonly Dictionary<Font,Font> displayFonts=new Dictionary<Font,Font>();float fontZoom;
@@ -114,7 +115,7 @@ public partial class TopologyCanvas : Control {
         string next=Scope;
         while(!reset&&next!=null&&!p.Items.ContainsKey(next))next=Model.Items[next].Parent;
         Model=p;sourceKey=new SourceKey(p,sourceKey);captions.Clear();routeDirty=true;CancelGesture();
-        if(reset)expandedFiles.Clear();
+        if(reset){expandedFiles.Clear();HighlightedSuggestionKeys.Clear();}
         if(reset||!p.Dimension(Mode)){
             var preferred=p.Items[p.RootId].Part.preferredDimension;
             Mode=p.Dimension(preferred)?preferred:p.Dimension(Project.Electric)?Project.Electric:p.Registry.dimensions.Keys.First();
@@ -126,10 +127,10 @@ public partial class TopologyCanvas : Control {
     }
     public void SetScope(string id){
         if(id==Scope)return;
-        Scope=id;SelectedPort=null;CancelGesture();boxes.Clear();visible.Clear();pins.Clear();ClearPaths();
+        Scope=id;SelectedPort=null;HighlightedSuggestionKeys.Clear();CancelGesture();boxes.Clear();visible.Clear();pins.Clear();ClearPaths();
         rootBox=null;routeDirty=true;Fit();
     }
-    public void SetMode(string m){Mode=m;captions.Clear();EdgeId=null;SelectedPort=null;routeDirty=true;CancelGesture();Invalidate();}
+    public void SetMode(string m){Mode=m;captions.Clear();EdgeId=null;SelectedPort=null;HighlightedSuggestionKeys.Clear();routeDirty=true;CancelGesture();Invalidate();}
     internal bool IsWiring{get{return start!=null;}}
     public void CancelGesture(){dragTarget=null;lastWire=null;hoverEdge=null;start=null;dragging=null;pressedFileOwner=null;pressedFile=null;fileTip.SetToolTip(this,null);reconnect=null;panning=false;downOnPin=false;Capture=false;Cursor=Cursors.Default;Invalidate();}
     public void CancelWire(){bool active=start!=null;CancelGesture();if(active&&OnWireCancelled!=null)OnWireCancelled();}
@@ -176,6 +177,7 @@ public partial class TopologyCanvas : Control {
         var states=new HashSet<string>(keys.Select(k=>SuggestionState(k)).Where(s=>!String.IsNullOrEmpty(s)));
         return new[]{"需要重新检查","待确认","已确认，待应用","暂不采用"}.FirstOrDefault(states.Contains);
     }
+    bool Highlights(IEnumerable<string> keys){return HighlightedSuggestionKeys.Count>0&&keys.Any(HighlightedSuggestionKeys.Contains);}
     string EdgeState(string id){
         if(SuggestionState!=null&&Model.IsReplacementTargetEdge(id)){
             if(Model.ReplacementKeysForEdge(id).Any(k=>{string s=SuggestionState(k);return s!=null&&s!="暂不采用";}))return "待替换";
@@ -317,7 +319,7 @@ public partial class TopologyCanvas : Control {
         }
     }
     void DrawBox(Graphics g,Box b){
-        var r=b.R;bool group=Model.Children(b.Id).Count>0,selected=Selected==b.Id;
+        var r=b.R;bool group=Model.Children(b.Id).Count>0,selected=Selected==b.Id||Highlights(Model.SuggestionKeysForNode(b.Id));
         using(var fill=new SolidBrush(group?Color.FromArgb(240,242,240):Color.FromArgb(252,252,251)))g.FillRectangle(fill,r);
         using(var pen=new Pen(selected?Color.FromArgb(47,109,96):Color.FromArgb(169,178,174),selected?2:1){DashStyle=StateDash(b.SuggestionState)})g.DrawRectangle(pen,r.X,r.Y,r.Width,r.Height);
         if(PickableNode!=null&&PickableNode(b.Id))using(var pen=new Pen(Color.FromArgb(47,109,96),1.5f){DashStyle=DashStyle.Dot}){
@@ -408,7 +410,7 @@ public partial class TopologyCanvas : Control {
     }
     void PaintWire(Graphics g,Trace trace,bool net){
         var edge=trace.Edge;string state=EdgeState(edge.id);
-        bool selected=edge.id==EdgeId;
+        bool selected=edge.id==EdgeId||Highlights(Model.SuggestionKeysForEdge(edge.id));
         float pixel=DeviceDpi/(96f*Zoom);
         float unit=WireUnit(pixel),width=StrokeWidth(trace,pixel);
         var path=paths[edge.id];var bands=trace.Bands;
@@ -502,7 +504,7 @@ public partial class TopologyCanvas : Control {
         var front=new List<Trace>();
         foreach(var trace in traces.Values){
             var edge=trace.Edge;
-            if(edge==selectedEdge||edge.id==hoverEdge||SameNet(edge,selectedEdge))front.Add(trace);
+            if(edge==selectedEdge||edge.id==hoverEdge||SameNet(edge,selectedEdge)||Highlights(Model.SuggestionKeysForEdge(edge.id)))front.Add(trace);
             else PaintWire(g,trace,false);
         }
         foreach(var t in front.OrderBy(t=>t.Edge==selectedEdge?2:t.Edge.id==hoverEdge?1:0))
@@ -520,7 +522,7 @@ public partial class TopologyCanvas : Control {
                 using(var f=new SolidBrush(Color.White))using(var pen=new Pen(portInk.Length==0?WireColor:portInk[0].Color,1.35f)){
                     g.FillEllipse(f,p.P.X-r,p.P.Y-r,r*2,r*2);g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
             }
-            bool picked=SelectedPort!=null&&SelectedPort.Same(p.E),pickable=PickablePort!=null&&PickablePort(p.E);
+            bool picked=SelectedPort!=null&&SelectedPort.Same(p.E)||Highlights(Model.SuggestionKeysForPort(p.E)),pickable=PickablePort!=null&&PickablePort(p.E);
             if(picked||pickable){float r=shared?8:6;using(var pen=new Pen(Color.FromArgb(47,109,96),1.7f){DashStyle=picked?DashStyle.Solid:DashStyle.Dot})g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
         }
         if(dragTarget.HasValue&&dragging!=null&&boxes.ContainsKey(dragging)){
@@ -549,12 +551,12 @@ public partial class TopologyCanvas : Control {
     void SelectOne(string id,string edge){SelectedPort=null;Selected=id;EdgeId=edge;if(OnSelect!=null)OnSelect(id,edge);Invalidate();}
     public void SelectPort(End end){
         if(Model==null||end==null||!Model.Items.ContainsKey(end.node)||!Model.Items[end.node].Part.ports.Any(p=>p.id==end.port))return;
-        Selected=end.node;EdgeId=null;
+        bool selectingOwner=PickableNode!=null;Selected=end.node;EdgeId=null;
         if(OnSelect!=null)OnSelect(Selected,null);
         SelectedPort=new End{node=end.node,port=end.port};
-        if(OnPortSelect!=null)OnPortSelect(new End{node=end.node,port=end.port});Invalidate();
+        if(!selectingOwner&&OnPortSelect!=null)OnPortSelect(new End{node=end.node,port=end.port});Invalidate();
     }
-    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+    protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg,Keys keyData){
         if(keyData==Keys.Escape&&IsWiring){CancelWire();Say("已取消连线");return true;}
         if(keyData==Keys.Enter&&Model!=null){
             string id=SelectedPort==null?Selected:SelectedPort.node;
@@ -564,6 +566,7 @@ public partial class TopologyCanvas : Control {
     }
     protected override void OnMouseDoubleClick(MouseEventArgs e){
         base.OnMouseDoubleClick(e);if(Model==null||e.Button!=MouseButtons.Left||OnOpenModule==null)return;
+        if(suppressNextDoubleClick){suppressNextDoubleClick=false;return;}
         var world=World(e.Location);int row;if(HitFileRow(world,out row)!=null)return;
         var pin=HitPin(world);
         if(pin!=null){CancelGesture();OnOpenModule(pin.E.node);return;}
@@ -577,6 +580,7 @@ public partial class TopologyCanvas : Control {
         if(e.Button==MouseButtons.Right){CancelWire();Say("已取消连线");return;}
         if(e.Button==MouseButtons.Middle){panning=true;panStart=origin;Capture=true;return;}
         if(e.Button!=MouseButtons.Left)return;
+        if(e.Clicks==1)suppressNextDoubleClick=PickableNode!=null||PickablePort!=null;
         var pin=HitPin(w);
         if(pin!=null){
             if(start!=null){
@@ -613,11 +617,13 @@ public partial class TopologyCanvas : Control {
             }
             var trace=traces[line];
             if(!PortSelectionOnly&&!trace.Projected&&CanEditWire!=null&&CanEditWire(trace.Edge.from,trace.Edge.to,line))message+=" 拖动端点可修改连接。";
-            lastWire=line;lastWireClick=e.Location;SelectOne(null,line);Say(message);return;
+            lastWire=line;lastWireClick=e.Location;var before=Model;SelectOne(null,line);if(Object.ReferenceEquals(before,Model))Say(message);return;
         }
         lastWire=null;
         var b=visible.LastOrDefault(k=>k.R.Contains(w));if(b==null){panning=true;panStart=origin;Capture=true;return;}
+        var beforeSelection=Model;bool choosing=PickableNode!=null||PickablePort!=null;
         SelectOne(b.Id,null);
+        if(choosing||!Object.ReferenceEquals(beforeSelection,Model))return;
         if(Scope==Model.RootId&&Model.Children(b.Id).Count>0&&w.X>b.R.Right-26&&w.Y<b.R.Y+TitleH){ToggleFold(b.Id);return;}
         if(e.Button!=MouseButtons.Left||b.Id==Scope)return;
         Capture=true;

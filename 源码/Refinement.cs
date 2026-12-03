@@ -23,6 +23,7 @@ public sealed class RefinementProof {
         observation=needsVisualReview?observation:null,region=needsVisualReview?region:null};}
 }
 public sealed class RefinementRow {
+    internal bool projectionReference;
     // A graph edit chooses identity explicitly; labels remain the original source names.
     // Null is a legacy archive, not permission to infer identity from a matching label.
     public string identityMode,resolvedId,identityFingerprint;

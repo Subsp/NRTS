@@ -44,6 +44,7 @@ jobs:
           name: windows-validation
           path: ${{ runner.temp }}/nrts-validation
           if-no-files-found: ignore
+          include-hidden-files: true
       - name: Keep the validated Windows build
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

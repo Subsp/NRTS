@@ -45,7 +45,7 @@ internal static class GraphDraftProbe {
         definition=project.Registry.dimensions["示意图"],selectionRows=rows.ToList()};}
     static string Archive(Project project,string name){string folder=Path.Combine(work,Path.GetFileName(project.Root)+"-"+name);Directory.CreateDirectory(folder);return Path.Combine(folder,"待语义复核.json");}
     static RefinementRow Row(GraphDraft draft,string key){return draft.Rows.Single(r=>r.key==key);}
-    static Project Preview(GraphDraft draft){var p=new Project(draft.Origin.Root);return p.CanvasModel("root","示意图",p.Links.layerSketches,draft.VisibleRows,null);}
+    static Project Preview(GraphDraft draft){var p=new Project(draft.Origin.Root);return p.CanvasModel("root","示意图",p.Links.layerSketches,draft.ProjectionRows,null);}
     static void IdentityAndState(){
         var p=Fixture("identity");var plan=Plan(p,Obj("isp","ISP"),Port("output","@new:isp","输出"),Port("input","@id:cnn","输入"),Edge("flow","output","input"),Obj("separate","接口"));
         string original=Project.Json(plan),archive=Archive(p,"draft");
@@ -110,6 +110,38 @@ internal static class GraphDraftProbe {
         Assert(!new Project(p.Root).Items.Values.Any(i=>i.Part.name=="接口"),"source conflict left a partial object");
         Console.WriteLine("PASS new source revision invalidates confirmation and rejects old proof after undo");
     }
+    static void IncrementalProjection(){
+        var p=Fixture("incremental");var plan=Plan(p,Obj("new","接口"),Port("a","@new:new","输出"),Port("b","@id:cnn","输入"),Edge("later-edge","a","b"));
+        var d=new GraphDraft(p,plan,Archive(p,"draft"));d.Confirm("@new:new");d.Apply();string objectVersion=d.LastVersionId;
+        Assert(d.IsApplied("@new:new")&&d.ProjectionRows.Single(r=>r.key=="@new:new").projectionReference,"applied object is not retained as a projection reference");
+        d.PickPort("b","in-1");var view=Preview(d);
+        Assert(view.ElementsForSuggestion("later-edge").Any(e=>e.kind=="edge"),"pending edge disappeared after its object was applied");
+        Assert(!view.ElementsForSuggestion("@new:new").Any(),"applied object dependency is still presented as a suggestion");
+        d.Confirm("later-edge");d.Apply();string edgeVersion=d.LastVersionId;
+        Assert(edgeVersion!=objectVersion,"separate graph applications were not versioned separately");
+        new Project(p.Root).UndoLastTopologyApplication(edgeVersion);d.OnTopologyUndone(edgeVersion);
+        Assert(d.IsApplied("@new:new")&&!d.IsApplied("later-edge")&&Preview(d).ElementsForSuggestion("later-edge").Any(e=>e.kind=="edge"),"undoing the second group lost the first applied object or pending edge");
+        Console.WriteLine("PASS incremental application keeps projection dependencies and version ownership");
+    }
+    static void MissingDependenciesNeverReappear(){
+        var p=Fixture("missing-object");var plan=Plan(p,Obj("new","接口"),Port("a","@new:new","输出"),Port("b","@id:cnn","输入"),Edge("dependent","a","b"));
+        var d=new GraphDraft(p,plan,Archive(p,"draft"));d.PickPort("b","in-1");d.Confirm("@new:new");d.Apply();d.Confirm("dependent");
+        string objectId=Row(d,"@new:new").resolvedId,folder=new Project(p.Root).Items[objectId].Dir;Directory.Delete(folder,true);
+        Reject(()=>d.Apply(),"依赖已被删除或修改","apply silently recreated a deleted applied object");
+        Assert(!Directory.Exists(folder)&&d.State("@new:new")==GraphDraft.Recheck&&!d.IsApplied("@new:new")&&d.State("dependent")==GraphDraft.Recheck,"missing applied object was not reopened for explicit review");
+
+        p=Fixture("missing-port");plan=Plan(p,Port("a","@id:isp","接口"),Port("b","@id:cnn","输入"),Edge("dependent","a","b"));d=new GraphDraft(p,plan,Archive(p,"draft"));
+        d.PickPort("b","in-1");d.Confirm("a");d.Apply();d.Confirm("dependent");string portId=Row(d,"a").resolvedId;
+        var fresh=new Project(p.Root);var item=fresh.Items["isp"];item.Part.ports.RemoveAll(port=>port.id==portId);File.WriteAllText(Path.Combine(item.Dir,Project.ObjectFile),Project.Json(item.Part));
+        Reject(()=>d.Apply(),"依赖已被删除或修改","apply silently recreated a deleted applied port");
+        Assert(!new Project(p.Root).Items["isp"].Part.ports.Any(port=>port.id==portId)&&d.State("a")==GraphDraft.Recheck&&!d.IsApplied("a"),"missing applied port was not reopened for explicit review");
+
+        p=Fixture("deleted-edge-history");plan=Plan(p,Port("a","@id:isp","输出"),Port("b","@id:cnn","输入"),Edge("old","a","b"),Edge("pending","a","b"));d=new GraphDraft(p,plan,Archive(p,"draft"));
+        d.Reconnect("old",true,"isp","out-1");d.Reconnect("old",false,"cnn","in-1");d.Confirm("old");d.Apply();
+        fresh=new Project(p.Root);fresh.SaveEdges(new Edge[0]);d.PickPort("a","out-2");d.PickPort("b","in-1");d.Confirm("pending");d.Apply();fresh=new Project(p.Root);
+        Assert(fresh.Links.edges.Count==1&&fresh.Links.edges[0].from.port=="out-2"&&d.IsApplied("old"),"a manually deleted completed relation was automatically restored");
+        Console.WriteLine("PASS missing applied dependencies require new review; deleted completed edges stay deleted");
+    }
     static void ReplacementAndVersionUndo(){
         var p=Fixture("replacement",true);var plan=Plan(p,Port("a","@id:isp","输出"),Port("b","@id:cnn","输入"),Edge("replace","a","b"));string archive=Archive(p,"draft");
         var d=new GraphDraft(p,plan,archive);d.Reconnect("replace",true,"isp","out-1");d.Reconnect("replace",false,"cnn","in-1");d.ReplaceExisting("replace","old-edge");
@@ -159,7 +191,7 @@ internal static class GraphDraftProbe {
     }
     static void Main(string[] args){
         Console.OutputEncoding=new UTF8Encoding(false);work=Path.GetFullPath(args[0]);Directory.CreateDirectory(work);
-        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();
+        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();IncrementalProjection();MissingDependenciesNeverReappear();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();
         Console.WriteLine("PASS GraphDraft: "+assertions+" assertions against production code");
     }
 }

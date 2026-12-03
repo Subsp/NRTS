@@ -26,8 +26,8 @@ public partial class TopologyCanvas {
             canvas.OnOpenModule=id=>{opened++;openedId=id;};canvas.OnSelect=(id,edge)=>selected++;
             canvas.OnDocument=(id,doc,at)=>documents++;canvas.OnPortSelect=end=>ports++;
             canvas.OnWireCancelled=()=>cancelled++;
-            canvas.OnWire=(a,b,edge,source)=>{wires++;sentA=a;sentB=b;sentEdge=edge;sentSource=source;};
-            canvas.CanEditWire=(a,b,edge)=>true;canvas.PortSelectionOnly=true;
+            canvas.OnWire=(wireFrom,wireTo,edge,source)=>{wires++;sentA=wireFrom;sentB=wireTo;sentEdge=edge;sentSource=source;};
+            canvas.CanEditWire=(fromEnd,toEnd,edge)=>true;canvas.PortSelectionOnly=true;
             canvas.SetModel(project,true);canvas.SetMode(Project.Electric);form.Show();canvas.Update();Application.DoEvents();canvas.ProbePaint();
             var box=canvas.boxes["a"];var titlePoint=new PointF(box.R.Left+30,box.R.Top+9);
             canvas.ProbeClick(titlePoint);
@@ -69,6 +69,14 @@ public partial class TopologyCanvas {
             CanvasWorkflowProbe.Check(canvas.boxes["a"].SuggestionState=="需要重新检查","shared node hid a suggestion requiring recheck");
             canvas.SuggestionState=key=>"已确认，待应用";canvas.RefreshSuggestionStates();canvas.ProbePaint();
             CanvasWorkflowProbe.Check(canvas.boxes["a"].SuggestionState=="已确认，待应用"&&canvas.Zoom==zoom&&canvas.origin==atOrigin,"state refresh lost status or viewport");
+            string selectedNode=canvas.Selected,selectedEdge=canvas.EdgeId;var selectedPort=canvas.SelectedPort;
+            canvas.HighlightedSuggestionKeys.Add("edge-one");canvas.ProbePaint();
+            CanvasWorkflowProbe.Check(canvas.Highlights(project.SuggestionKeysForNode("a"))&&canvas.Highlights(project.SuggestionKeysForNode("b"))&&
+                canvas.Highlights(project.SuggestionKeysForPort(a))&&canvas.Highlights(project.SuggestionKeysForEdge("e0"))&&
+                !canvas.Highlights(project.SuggestionKeysForNode("c")),"dependency highlighting missed participating elements or highlighted an unrelated node");
+            CanvasWorkflowProbe.Check(canvas.Selected==selectedNode&&canvas.EdgeId==selectedEdge&&canvas.SelectedPort==selectedPort&&canvas.Zoom==zoom&&canvas.origin==atOrigin,
+                "dependency highlighting changed the selected element or viewport");
+            canvas.HighlightedSuggestionKeys.Clear();canvas.ProbePaint();
             canvas.PickableNode=id=>{pickNodes++;return id=="a";};canvas.PickablePort=end=>{pickPorts++;return end.Same(c);};canvas.ProbePaint();
             CanvasWorkflowProbe.Check(pickNodes>0&&pickPorts>0,"target highlights were not evaluated");
             canvas.origin=new PointF(-5000,-5000);
@@ -79,7 +87,7 @@ public partial class TopologyCanvas {
             using(var bitmap=new Bitmap(canvas.Width,canvas.Height)){canvas.DrawToBitmap(bitmap,canvas.ClientRectangle);bitmap.Save(Path.Combine(output,"canvas-workflow.png"));}
             form.Close();
         }
-        return new{singleClick="select",doubleClick="enter",enter="enter",documents,ports,wires,cancelled,guard="checked at start and finish",viewport="preserved",focus="pan without zoom",pickNodes,pickPorts};
+        return new{singleClick="select",doubleClick="enter",enter="enter",documents,ports,wires,cancelled,guard="checked at start and finish",viewport="preserved",focus="pan without zoom",dependencyHighlight="selection and viewport unchanged",pickNodes,pickPorts};
     }
 }
 }

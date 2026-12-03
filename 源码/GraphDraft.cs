@@ -24,6 +24,11 @@ internal sealed class GraphDraftDocument {
     public Dictionary<string,string> legacyExclusions=new Dictionary<string,string>();
     public List<string> restoredLegacyKeys=new List<string>();
 }
+internal sealed class GraphDraftReceipt {
+    public int schemaVersion=1;
+    public string projectId,inputFingerprint,workingFile,priorWorkingHash,versionId,appliedVersion,utc;
+    public List<AdoptionResult> results;
+}
 
 // One editable proposal for both projection and adoption. Existing accepted history is
 // deliberately not treated as a fresh confirmation of this working copy.
@@ -42,6 +47,11 @@ internal sealed class GraphDraft {
     internal RefinementPlan Plan {get{return data.workingPlan;}}
     internal IList<RefinementRow> Rows {get{return Plan.selectionRows;}}
     internal List<RefinementRow> VisibleRows {get{return Rows.Where(r=>State(r.key)!=Excluded&&!IsApplied(r.key)).ToList();}}
+    internal List<RefinementRow> ProjectionRows {get{
+        RefreshOrigin();ReconcileAppliedReferences();
+        var visible=VisibleRows;var needed=new HashSet<string>(DependencyClosure(visible.Select(r=>r.key)));
+        return Rows.Where(r=>needed.Contains(r.key)).Select(r=>{if(!IsApplied(r.key))return r;var reference=Copy(r);reference.projectionReference=true;return reference;}).ToList();
+    }}
     internal Dictionary<string,string> Issues {get{return data.issues;}}
     internal IList<GraphDraftAction> Actions {get{return data.actions.AsReadOnly();}}
     internal bool CanUndo {get{return undo.Count>0;}}
@@ -76,7 +86,7 @@ internal sealed class GraphDraft {
             NormalizeIdentities();
             foreach(var row in Rows)data.states[row.key]=data.legacyExclusions.ContainsKey(row.key)?Excluded:Pending;
         }
-        AttachContext();Plan.Index();InvalidateChanged();ReconcileApplications();
+        AttachContext();Plan.Index();RecoverCompletionReceipt();InvalidateChanged();ReconcileApplications();
     }
     internal static GraphDraft Load(Project project,RefinementPlan plan,string archiveOrDecisionFile){return new GraphDraft(project,plan,archiveOrDecisionFile);}
     void AttachContext(){
@@ -176,11 +186,12 @@ internal sealed class GraphDraft {
     }
     internal List<string> Confirm(string key,bool visualChecked=false,string optionalReason=null){return Confirm(new[]{key},visualChecked,optionalReason);}
     internal List<string> Confirm(IEnumerable<string> keys,bool visualChecked=false,string optionalReason=null){
+        RefreshOrigin();var changed=ReconcileAppliedReferences();if(changed.Count>0){Persist();throw new Project.RowConflict(Rows.First(r=>r.key==changed[0]),data.issues[changed[0]]);}
         InvalidateChanged();string[] selected=keys.Distinct().ToArray();var closure=DependencyClosure(selected);var index=Plan.Index();
         Project.Check(closure.All(k=>State(k)!=Excluded),"这组建议包含暂不采用的依赖，请先恢复该项或调整连接。");
         Project.Check(visualChecked||closure.All(k=>!index[k].evidence.Any(p=>p.needsVisualReview)),"这组建议包含图面证据，请先核对图面并勾选确认。");
         var problems=origin.CheckSelection(Plan,closure);
-        if(problems.Count>0){foreach(var p in problems){Revoke(p.Key,Recheck,p.Value);data.issues[p.Key]=p.Value;}Persist();throw new InvalidDataException(problems.First().Value);}
+        if(problems.Count>0){foreach(var p in problems){Revoke(p.Key,Recheck,p.Value);data.issues[p.Key]=p.Value;}Persist();var first=problems.First();throw new Project.RowConflict(index[first.Key],first.Value);}
         string before=Capture();var action=Action("confirm",selected,closure,optionalReason,visualChecked);
         foreach(string key in closure){
             if(IsApplied(key))continue;
@@ -299,6 +310,30 @@ internal sealed class GraphDraft {
         var stale=data.applied.Keys.Where(k=>!data.appliedVersions.ContainsKey(k)||!String.IsNullOrEmpty(data.appliedVersions[k])&&!active.Contains(data.appliedVersions[k])).ToArray();
         foreach(string key in stale){data.applied.Remove(key);data.appliedVersions.Remove(key);}
         if(stale.Length>0)Invalidate(stale,"这组建议对应的拓扑应用已回退，请按当前版本重新检查。");
+        ReconcileAppliedReferences();
+    }
+    List<string> ReconcileAppliedReferences(){
+        // Completed history stays history. Only dependencies still used by pending
+        // proposals are re-opened; a user-deleted old line is never resurrected.
+        var pending=Rows.Where(r=>!IsApplied(r.key)&&State(r.key)!=Excluded).Select(r=>r.key).ToArray();
+        var needed=new HashSet<string>(DependencyClosure(pending));var changed=new List<string>();
+        foreach(var row in Rows.Where(r=>IsApplied(r.key)&&needed.Contains(r.key)&&(r.kind=="object"||r.kind=="port"))){
+            string id=data.applied[row.key].modelId;bool matches;
+            if(row.kind=="object"){
+                Item item;matches=origin.Items.TryGetValue(id,out item);
+                if(matches)matches=row.identityMode=="existing"?origin.ObjectIdentityFingerprint(id)==row.identityFingerprint:
+                    item.Part.acceptedCandidate==id&&item.Parent==ObjectReference(row.parent)&&item.Part.name==row.name;
+            }else{
+                string owner=ObjectReference(row.owner);Item item;
+                var port=owner!=null&&origin.Items.TryGetValue(owner,out item)?item.Part.ports.FirstOrDefault(p=>p.id==Project.ResolvedPortId(owner,row)&&p.dimension==Plan.dimension):null;
+                string expected=row.identityMode=="existing"?row.identityFingerprint:Project.PortIdentityFingerprint(new Port{id=Project.ResolvedPortId(owner,row),name=row.name,dimension=Plan.dimension,terminalKind=row.terminalKind,members=row.members});
+                matches=port!=null&&Project.PortIdentityFingerprint(port)==expected;
+            }
+            if(!matches)changed.Add(row.key);
+        }
+        foreach(string key in changed){data.applied.Remove(key);data.appliedVersions.Remove(key);}
+        if(changed.Count>0){Invalidate(changed,"已应用的依赖已被删除或修改。请先重新确认对象或端口，再确认使用它的建议。");data.actions.Add(Action("reference-changed",changed,DependentClosure(changed)));}
+        return changed;
     }
     internal void OnTopologyUndone(string versionId){
         RefreshOrigin();string before=Capture();
@@ -308,28 +343,60 @@ internal sealed class GraphDraft {
         ReconcileApplications();data.actions.Add(Action("topology-undone",keys,DependentClosure(keys),versionId));
         try{Persist();undo.Clear();}catch{RestoreFrame(before);throw;}
     }
+    string ReceiptFile(){return origin.HistoryPath("graph-receipts/"+Project.IdentityHash(Path.GetFullPath(WorkingFile).ToUpperInvariant())+".json");}
+    void RecordApplied(IEnumerable<AdoptionResult> results,string version){
+        foreach(var result in results){
+            if(!data.applied.ContainsKey(result.key)||result.status!="相同")data.appliedVersions[result.key]=version??"";
+            data.applied[result.key]=result;
+        }
+    }
+    static void Warn(IEnumerable<AdoptionResult> results,string text){foreach(var result in results)result.warning=String.IsNullOrEmpty(result.warning)?text:result.warning+Environment.NewLine+text;}
+    void SaveCompletionReceipt(List<AdoptionResult> results,string appliedVersion,string priorHash){
+        var receipt=new GraphDraftReceipt{projectId=origin.RootId,inputFingerprint=data.inputFingerprint,workingFile=Path.GetFullPath(WorkingFile),
+            priorWorkingHash=priorHash,versionId=LastVersionId,appliedVersion=appliedVersion,utc=DateTime.UtcNow.ToString("o"),results=results};
+        using(Project.AcquireProjectLock(origin.Root)){
+            origin.EnsureHistoryFolder("graph-receipts");string path=ReceiptFile();
+            Project.Write(path,Project.Json(receipt),File.Exists(path)?File.ReadAllText(path):null);
+        }
+    }
+    void RecoverCompletionReceipt(){
+        string path=ReceiptFile();if(!File.Exists(path))return;
+        var receipt=Project.Decode<GraphDraftReceipt>(File.ReadAllText(path));
+        Project.Check(receipt!=null&&receipt.schemaVersion==1&&receipt.projectId==origin.RootId&&receipt.inputFingerprint==data.inputFingerprint&&
+            Project.Eq(receipt.workingFile,Path.GetFullPath(WorkingFile))&&receipt.results!=null&&receipt.results.All(r=>r!=null&&!String.IsNullOrEmpty(r.key)&&!String.IsNullOrEmpty(r.modelId)),"建议应用完成记录不完整，请核对当前工程版本。");
+        if(receipt.priorWorkingHash!=Project.TextHash(savedText))return;
+        Project.Check(receipt.results.All(r=>Rows.Any(row=>row.key==r.key)),"建议应用完成记录与工作副本的条目不匹配。");
+        if(!String.IsNullOrEmpty(receipt.appliedVersion)&&!origin.ActiveTopologyVersionIds().Contains(receipt.appliedVersion)){
+            Invalidate(receipt.results.Select(r=>r.key),"这次应用已经回退，请按当前版本重新检查。");return;
+        }
+        RecordApplied(receipt.results,receipt.appliedVersion);LastVersionId=receipt.versionId;
+        data.actions.Add(Action("recover-application",receipt.results.Select(r=>r.key),receipt.results.Select(r=>r.key),"已从工程完成记录恢复应用状态。"));
+    }
     internal List<AdoptionResult> Apply(){
+        RefreshOrigin();var changed=ReconcileAppliedReferences();if(changed.Count>0){Persist();throw new Project.RowConflict(Rows.First(r=>r.key==changed[0]),data.issues[changed[0]]);}
         InvalidateChanged();var confirmed=ConfirmedKeys;Project.Check(confirmed.Count>0,"请先在主拓扑确认要应用的建议。");var keys=DependencyClosure(confirmed);
         Project.Check(keys.All(k=>State(k)==Confirmed||IsApplied(k)),"确认的建议仍有未确认依赖，请先确认该组。");
-        var problems=origin.CheckSelection(Plan,keys);if(problems.Count>0){foreach(var problem in problems){Revoke(problem.Key,Recheck,problem.Value);data.issues[problem.Key]=problem.Value;}Persist();throw new InvalidDataException(problems.First().Value);}
+        var problems=origin.CheckSelection(Plan,keys);if(problems.Count>0){foreach(var problem in problems){Revoke(problem.Key,Recheck,problem.Value);data.issues[problem.Key]=problem.Value;}Persist();var first=problems.First();throw new Project.RowConflict(Rows.First(r=>r.key==first.Key),first.Value);}
         Persist();
-        var results=LayerReview.Locked(WorkingFile,()=>{
+        return LayerReview.Locked(WorkingFile,()=>{
             Project.Check(File.ReadAllText(WorkingFile)==savedText,"图上建议已被其他窗口修改，请重新打开。");
-            return LayerReview.Locked(decisionFile,()=>{
+            string priorHash=Project.TextHash(savedText);
+            var results=LayerReview.Locked(decisionFile,()=>{
                 var current=LayerReview.Read(decisionFile);var restore=new List<string>();
                 foreach(string key in keys){string reason,originalReason;if(!current.excluded.TryGetValue(key,out reason))continue;
                     Project.Check(data.restoredLegacyKeys.Contains(key)&&data.legacyExclusions.TryGetValue(key,out originalReason)&&reason==originalReason,"这条建议在其他复核记录中已被暂不采用，请先核对并恢复："+key);restore.Add(key);}
                 if(restore.Count>0)LayerReview.Decide(decisionFile,restore,"恢复","在主拓扑恢复并确认所选建议");
                 return LayerReview.Adopt(decisionFile,origin,Plan,keys.ToArray());
             });
+            LastVersionId=origin.LastAppliedVersionId;
+            string appliedVersion=LastVersionId;
+            try{RefreshOrigin();if(appliedVersion==null)appliedVersion=origin.ActiveTopologyVersionIds().FirstOrDefault()??"";}
+            catch(Exception ex){Warn(results,"拓扑应用已完成，但刷新当前工程状态失败："+ex.GetBaseException().Message);}
+            RecordApplied(results,appliedVersion);data.actions.Add(Action("apply",confirmed,keys));undo.Clear();
+            try{SaveCompletionReceipt(results,appliedVersion,priorHash);}catch(Exception ex){Warn(results,"拓扑应用已完成，但应用完成记录未能保存："+ex.GetBaseException().Message);}
+            try{Persist();}catch(Exception ex){Warn(results,"拓扑应用已完成，但图上建议状态未能保存。请保留此窗口并核对当前版本："+ex.GetBaseException().Message);}
+            return results;
         });
-        LastVersionId=origin.LastAppliedVersionId;RefreshOrigin();
-        string appliedVersion=LastVersionId??origin.ActiveTopologyVersionIds().FirstOrDefault()??"";
-        foreach(var result in results){
-            if(!data.applied.ContainsKey(result.key)||result.status!="相同")data.appliedVersions[result.key]=appliedVersion;
-            data.applied[result.key]=result;
-        }
-        data.actions.Add(Action("apply",confirmed,keys));undo.Clear();Persist();return results;
     }
 }
 }

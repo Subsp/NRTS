@@ -36,6 +36,7 @@ internal sealed class GraphWorkspace:IDisposable {
         }
         // Load a complete set before replacing the visible session, so a bad result cannot erase work.
         foreach(var old in Drafts.Values)old.Persist();
+        if(next.Count==0&&Drafts.Count>0)return;
         Drafts.Clear();Notes.Clear();NoteFiles.Clear();foreach(var pair in next)Drafts.Add(pair.Key,pair.Value);
         foreach(var pair in notes)Notes.Add(pair.Key,pair.Value);
         foreach(var dimension in manifest.dimensions.Where(d=>d!=null&&!String.IsNullOrEmpty(d.id)&&next.ContainsKey(d.id)))NoteFiles[dimension.id]=LayerReview.StatePath(dimension.path);
@@ -120,11 +121,12 @@ public partial class MainForm {
         var draft=CurrentDraft();
         if(draft!=displayedDraft){
             CancelGraphPick();graphSelectedKey=null;graphError=null;
-            if(draft!=null){draftRows=draft.VisibleRows.ToList();draftRoot=model.Root;draftScope=canvas.Scope;draftDimension=canvas.Mode;graphManaged=true;}
+            if(draft!=null){draftRows=draft.ProjectionRows.ToList();draftRoot=model.Root;draftScope=canvas.Scope;draftDimension=canvas.Mode;graphManaged=true;}
             else if(graphManaged){draftRows=null;graphManaged=false;}
             displayedDraft=draft;
         }
         canvas.PortSelectionOnly=draft!=null;
+        if(draft==null)canvas.HighlightedSuggestionKeys.Clear();
         canvas.SuggestionState=draft==null?(Func<string,string>)null:key=>draft.Rows.Any(r=>r.key==key&&!draft.IsApplied(key))?draft.State(key):GraphNoteState(key);
     }
     void RefreshGraphCanvas(){
@@ -132,7 +134,7 @@ public partial class MainForm {
         graphRefreshing=true;
         try{
             var draft=CurrentDraft();displayedDraft=draft;
-            if(draft!=null){draftRows=draft.VisibleRows.ToList();draftRoot=model.Root;draftScope=canvas.Scope;draftDimension=canvas.Mode;graphManaged=true;}
+            if(draft!=null){draftRows=draft.ProjectionRows.ToList();draftRoot=model.Root;draftScope=canvas.Scope;draftDimension=canvas.Mode;graphManaged=true;}
             else if(graphManaged){draftRows=null;graphManaged=false;}
             shownRows=null;shownProject=null;UpdateModulePane();canvas.RefreshSuggestionStates();UpdateGraphBar();
             if(!ShowGraphSelection())Details();
@@ -153,6 +155,7 @@ public partial class MainForm {
             "待确认 "+draft.Rows.Count(r=>!draft.IsApplied(r.key)&&draft.State(r.key)==GraphDraft.Pending)+" · 已确认 "+confirmed+" · 需检查 "+draft.Rows.Count(r=>!draft.IsApplied(r.key)&&draft.State(r.key)==GraphDraft.Recheck);
         if(!busy&&draft!=null&&draft.Rows.Count>0&&draft.Rows.All(r=>draft.IsApplied(r.key)||draft.State(r.key)==GraphDraft.Excluded))
             graphStatus.Text="已应用 "+draft.Rows.Count(r=>draft.IsApplied(r.key))+" 项 · 待处理 0 项";
+        if(!busy&&!String.IsNullOrEmpty(work.Task.Error))graphStatus.Text="更新未完成 · 已保留现有建议";
         tips.SetToolTip(graphStatus,graphError??graphStatus.Text);
         graphApply.Enabled=!busy&&draft!=null&&confirmed>0&&work.ShowSuggestions;graphApply.Text="应用已确认项"+(confirmed>0?" ("+confirmed+")":"");
         graphUndo.Enabled=!busy&&draft!=null&&draft.CanUndo&&work.ShowSuggestions;
@@ -184,7 +187,9 @@ public partial class MainForm {
         var draft=CurrentDraft(false);Project.Check(draft!=null,"当前图类型没有可应用的建议。");
         var results=draft.Apply();
         var message=LayerDraftWindow.ApplicationSummary(results,model.Items[canvas.Scope].Part.name);
-        Reload(false);SetStatus(message);graphSelectedKey=null;CancelGraphPick();
+        graphSelectedKey=null;CancelGraphPick();
+        try{Reload(false);}catch(Exception ex){graphError=message+"。工程刷新失败："+ex.GetBaseException().Message;return;}
+        SetStatus(message,results.Any(r=>!String.IsNullOrWhiteSpace(r.warning)));
     }
     bool TrySelectGraphElement(string id,string edge){
         var draft=CurrentDraft();if(draft==null)return false;
@@ -242,7 +247,7 @@ public partial class MainForm {
             string problem;if(draft.Issues.TryGetValue(row.key,out problem))InfoText(problem,64,true);
             if(graphPickingDraft==draft&&graphPickKind!=null){InfoText(graphPickKind=="replacement"?"点击图中要被替换的旧线。":"点击图中的目标对象。",44,true);InfoBtn("取消选择",()=>{CancelGraphPick();ShowGraphSelection();});return true;}
             if(row.kind=="sketch"){
-                InfoText(row.left+" → "+row.right,48);InfoText(String.IsNullOrWhiteSpace(row.condition)?"适用条件：未注明":"适用条件："+row.condition,42);
+                InfoText(row.left+(row.direction=="单向"?" → ":row.direction=="双向"?" ↔ ":" — ")+row.right,48);InfoText(String.IsNullOrWhiteSpace(row.condition)?"适用条件：未注明":"适用条件："+row.condition,42);
                 InfoBtn("对应起点对象",()=>StartGraphObjectPick(row.key,"role",true));
                 InfoBtn("对应终点对象",()=>StartGraphObjectPick(row.key,"role",false));
                 InfoBtn("起点保留为独立角色",()=>GraphAction(()=>draft.ResolveRole(row.key,true,null)));
@@ -271,7 +276,11 @@ public partial class MainForm {
                 }else InfoBtn("替换已有连接",()=>StartGraphReplacement(row.key));
             }
             var dependencyKeys=draft.DependencyClosure(new[]{row.key}).ToList();
-            if(dependencyKeys.Count>1)InfoText("本次确认包含 "+dependencyKeys.Count+" 项（含所需对象和端口）。",48);
+            canvas.HighlightedSuggestionKeys.Clear();canvas.HighlightedSuggestionKeys.UnionWith(dependencyKeys);canvas.Invalidate();
+            if(dependencyKeys.Count>1){
+                InfoText("本次确认包含 "+dependencyKeys.Count+" 项（含所需对象和端口）。",48);
+                InfoBtn("查看本组对象和端口",()=>ShowGraphDependencies(draft,dependencyKeys));
+            }
             bool needsImage=draft.Rows.Where(r=>dependencyKeys.Contains(r.key)).Any(r=>r.evidence.Any(p=>p.needsVisualReview));
             CheckBox visual=null;
             if(needsImage){visual=new CheckBox{Text="已核对本组标记的原图",Width=Px(208),Height=Px(40),AutoSize=false};info.Controls.Add(visual);}
@@ -298,6 +307,18 @@ public partial class MainForm {
         else if(owner!=null&&owner.StartsWith("@id:")&&model.Items.ContainsKey(owner.Substring(4)))owner=model.ObjectPath(owner.Substring(4));
         else{RefinementRow part;if(owner!=null&&index.TryGetValue(owner,out part))owner=part.name;}
         return owner+" / "+port.name;
+    }
+    void ShowGraphDependencies(GraphDraft draft,List<string> keys){
+        var menu=new WorkbenchTheme.Menu{ShowImageMargin=false};
+        foreach(var row in draft.Rows.Where(r=>keys.Contains(r.key))){
+            string key=row.key;
+            string label=row.kind=="port"?GraphEndpointLabel(draft.Plan.Index(),row.key):row.name;
+            string kind=row.kind=="object"?"对象":row.kind=="port"?"端口":row.kind=="binding"?"资料对应":"连接";
+            var entry=menu.Items.Add(kind+" · "+label+(draft.IsApplied(key)?" · 已应用":""),null,(s,e)=>{
+                if(CurrentDraft()!=draft)return;graphSelectedKey=key;FocusGraphSuggestion(key);ShowGraphSelection();
+            });entry.Enabled=!draft.IsApplied(key);
+        }
+        menu.Closed+=(s,e)=>menu.Dispose();menu.Show(info,new Point(0,0));
     }
     void StartGraphObjectPick(string key,string kind,bool left){
         CancelGraphPick();
@@ -375,35 +396,39 @@ public partial class MainForm {
     }
     void ShowUnlocatedGraphItems(){
         var items=UnlocatedGraphItems();var draft=CurrentDraft(false);var work=CurrentWorkspace();
+        string dimension=canvas.Mode;
         var page=Dialog("未定位内容",640,400);var list=new WorkbenchTheme.Rows{Dock=DockStyle.Fill,HorizontalScrollbar=true};
         foreach(var item in items)list.Items.Add(item.Item2);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,WrapContents=true};
-        actions.Controls.Add(Btn("查看相关项",()=>{
+        actions.Controls.Add(Btn("查看相关项",()=>Guard(()=>{
+            Project.Check(CurrentWorkspace()==work&&canvas.Mode==dimension,"当前对象或图类型已切换。请回到打开这个列表时的图，再继续处理。");
             if(list.SelectedIndex<0)return;string key=items[list.SelectedIndex].Item1;
             if(draft!=null&&draft.Rows.Any(r=>r.key==key)){
                 var row=draft.Rows.First(r=>r.key==key);work.ShowSuggestions=true;graphSelectedKey=key;
                 if(!String.IsNullOrWhiteSpace(row.condition))contextsByView[ContextKey()]=row.condition.Trim();
                 RefreshGraphCanvas();FocusGraphSuggestion(key);page.Close();return;
             }
-            List<ReviewNote> notes;if(work.Notes.TryGetValue(canvas.Mode,out notes)){
+            List<ReviewNote> notes;if(work.Notes.TryGetValue(dimension,out notes)){
                 var note=notes.FirstOrDefault(n=>n.key==key);if(note==null)return;
                 work.ShowSuggestions=true;graphSelectedKey=key;RefreshGraphCanvas();page.Close();
             }
-        }));
+        })));
         actions.Controls.Add(Btn("关闭",page.Close));page.Controls.Add(list);page.Controls.Add(actions);
         if(list.Items.Count>0)list.SelectedIndex=0;ShowPage(PageKey("未定位内容",model.Root,canvas.Scope,canvas.Mode),page);
     }
     void ShowExcludedGraphItems(){
         var draft=CurrentDraft(false);var work=CurrentWorkspace();
+        string dimension=canvas.Mode;
         var items=draft==null?new List<Tuple<string,string>>():draft.Rows.Where(r=>draft.State(r.key)==GraphDraft.Excluded).Select(r=>Tuple.Create(r.key,r.name)).ToList();
         items.AddRange(GraphNotes().Where(n=>GraphNoteState(n.key)==GraphDraft.Excluded).Select(n=>Tuple.Create(n.key,n.caption)));
         var page=Dialog("暂不采用的内容",600,360);var list=new WorkbenchTheme.Rows{Dock=DockStyle.Fill,HorizontalScrollbar=true};
         foreach(var item in items)list.Items.Add(item.Item2);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8)};
-        actions.Controls.Add(Btn("查看并恢复",()=>{
+        actions.Controls.Add(Btn("查看并恢复",()=>Guard(()=>{
+            Project.Check(CurrentWorkspace()==work&&canvas.Mode==dimension,"当前对象或图类型已切换。请回到打开这个列表时的图，再继续处理。");
             if(list.SelectedIndex<0)return;work.ShowSuggestions=true;graphSelectedKey=items[list.SelectedIndex].Item1;
             RefreshGraphCanvas();page.Close();
-        }));
+        })));
         actions.Controls.Add(Btn("关闭",page.Close));page.Controls.Add(list);page.Controls.Add(actions);
         if(list.Items.Count>0)list.SelectedIndex=0;ShowPage(PageKey("暂不采用的内容",model.Root,canvas.Scope,canvas.Mode),page);
     }

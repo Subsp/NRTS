@@ -9,7 +9,9 @@ public partial class MainForm {
     void ShowTopologyVersions(){
         var origin=model;var fresh=new Project(origin.Root);var versions=fresh.TopologyVersions();
         var page=Dialog("拓扑版本",700,410);
-        var top=LabelOf(versions.Count==0?"应用图中建议后，会在这里记录拓扑版本。":fresh.CurrentSourcesDifferFromTopology()?"资料已有新修订，当前拓扑尚未更新。可回到主图点击“一键建立”。":"主画布显示当前已应用版本。旧资料和历史记录会保留。",Sub,10);
+        var currentVersion=versions.FirstOrDefault(v=>v.isCurrent);
+        var top=LabelOf(versions.Count==0?"应用图中建议后，会在这里记录拓扑版本。":fresh.CurrentSourcesDifferFromTopology()?"资料已有新修订，当前拓扑尚未更新。可回到主图点击“一键建立”。":
+            currentVersion!=null&&!currentVersion.canUndo?"工程在这次应用后已有修改，请查看下方说明。":"主画布显示当前工程的拓扑。旧资料和历史记录会保留。",Sub,10);
         top.Dock=DockStyle.Top;top.Height=44;top.Padding=new Padding(10,6,6,0);
         var list=new WorkbenchTheme.Rows{Dock=DockStyle.Fill,HorizontalScrollbar=true};
         foreach(var version in versions){
@@ -23,9 +25,12 @@ public partial class MainForm {
             if(list.SelectedIndex<0)return;var version=versions[list.SelectedIndex];
             WorkbenchNotice.Confirm(this,"将恢复到“"+version.title+"”应用前的拓扑。画布位置和资料历史保留。", "撤销这次拓扑应用", "撤销这次应用",()=>{
                 var current=new Project(origin.Root);current.UndoLastTopologyApplication(version.id);
-                foreach(var work in graphWorkspaces.Values.Where(w=>Project.Eq(w.Root,origin.Root)))foreach(var draft in work.Drafts.Values)
-                    draft.OnTopologyUndone(version.id);
-                if(IsCurrent(origin)){Reload(false);RefreshGraphCanvas();SetStatus("已撤销这次应用，相关建议需要重新检查。");}
+                var errors=new List<string>();
+                foreach(var work in graphWorkspaces.Values.Where(w=>Project.Eq(w.Root,origin.Root)))foreach(var draft in work.Drafts.Values){
+                    try{draft.OnTopologyUndone(version.id);}catch(Exception ex){errors.Add(ex.GetBaseException().Message);}
+                }
+                if(IsCurrent(origin)){try{Reload(false);RefreshGraphCanvas();}catch(Exception ex){errors.Add("工程刷新失败："+ex.GetBaseException().Message);}}
+                SetStatus(errors.Count==0?"已撤销这次应用，相关建议需要重新检查。":"已撤销拓扑应用；部分建议未能刷新，请重新打开对应建议。"+String.Join("；",errors.Distinct()),errors.Count>0);
                 page.Close();
             });
         };

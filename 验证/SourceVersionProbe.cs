@@ -10,13 +10,13 @@ public static class Program {
     const string Initial="Alpha Beta\n";
     static void Require(bool condition,string message){if(!condition)throw new Exception(message);}
     static void Rejected(Action action,string message){try{action();}catch(InvalidDataException){return;}throw new Exception(message);}
-    static void Populate(string root){
+    static void Populate(string root,bool freeze=true){
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root,Project.ObjectFile),Project.Json(new Part{id="root",name="Root",ports=new List<Port>()}));
         File.WriteAllText(Path.Combine(root,Project.LinksFile),"{\"edges\":[]}");
         File.WriteAllText(Path.Combine(root,"source.txt"),Initial,new UTF8Encoding(false));
         var project=new Project(root);File.WriteAllText(Path.Combine(root,Project.DimensionFile),Project.Json(project.Registry));
-        new Project(root).BeginSourceEdit("root","source.txt");
+        if(freeze)new Project(root).BeginSourceEdit("root","source.txt");
     }
     static void Apply(Project project){
         var source=project.CurrentSource("root","source.txt");
@@ -31,7 +31,7 @@ public static class Program {
     }
     static void Sources(string root){
         var p=new Project(root);var initial=p.CurrentSource("root","source.txt");
-        var a=p.BeginSourceEdit("root","source.txt"),b=p.BeginSourceEdit("root","source.txt");
+        var a=p.BeginSourceEdit("root","source.txt");var b=p.BeginSourceEdit("root","source.txt");
         File.WriteAllText(a.workPath,"Alpha Beta revised\n",new UTF8Encoding(false));
         var revised=p.RegisterSourceEdit(a);
         Require(revised.changed&&revised.previousRevisionId==initial.revisionId,"Revision did not advance");
@@ -92,17 +92,48 @@ public static class Program {
         Rejected(()=>p.CurrentSource("root","source.txt"),"Corrupted archived bytes were accepted");
         Rejected(()=>Apply(p),"Corrupted revision entered topology application");
     }
+    static void Parameters(string root){
+        var p=new Project(root);string original=Path.Combine(root,"source.txt");
+        var edit=p.BeginSourceEdit("root","source.txt");File.WriteAllText(edit.workPath,"Device supply 5 V.\n");p.RegisterSourceEdit(edit);p=new Project(root);
+        var document=p.OpenParameterSource("root",original,System.Threading.CancellationToken.None);
+        Require(document.FileName=="source.txt"&&document.Pages.Single().Contains("5 V"),"Parameter extraction read old bytes or lost logical file name");
+        var facts=new[]{new Fact{subject="Device",name="supply",value="5 V",page=1,quote="Device supply 5 V."}};
+        p.SaveFacts("root",original,document,facts);p=new Project(root);
+        Require(p.Items["root"].Part.documentParameters.ContainsKey("source.txt")&&p.Items["root"].Part.documentParameters["source.txt"].sha256==document.Digest,"Parameters were stored under blob path instead of document key");
+        edit=p.BeginSourceEdit("root","source.txt");File.WriteAllText(edit.workPath,"Device supply 6 V.\n");p.RegisterSourceEdit(edit);
+        string before=File.ReadAllText(Path.Combine(root,Project.ObjectFile));
+        Rejected(()=>p.SaveFacts("root",original,document,facts),"Parameters from an old selected revision were saved");
+        Require(File.ReadAllText(Path.Combine(root,Project.ObjectFile))==before,"Rejected parameter result changed metadata");
+    }
+    static void Format(string root){
+        string file=Path.Combine(root,Project.ObjectFile),before=File.ReadAllText(file);var p=new Project(root);
+        Require(File.ReadAllText(file)==before&&!File.Exists(Path.Combine(root,".nrts-sources.json")),"Opening legacy project upgraded it automatically");
+        p.BeginSourceEdit("root","source.txt");var raw=Project.Decode<Dictionary<string,object>>(File.ReadAllText(file));
+        Require((int)raw["schemaVersion"]==2&&File.Exists(Path.Combine(root,".nrts-sources.json")),"Source selection was published without the old-version format gate");
+        Require(new Project(root).CurrentSource("root","source.txt")!=null,"New format could not be reopened");
+    }
+    static void MissingCatalog(string root){
+        string path=Path.Combine(root,".nrts-sources.json");File.Delete(path);
+        Rejected(()=>LayerLiterature.Collect(new Project(root),"root"),"Missing source manifest fell back to old visible files");
+        File.WriteAllText(path,"{\"schemaVersion\":1,\"projectId\":\"root\"}");
+        Rejected(()=>LayerLiterature.Collect(new Project(root),"root"),"Incomplete source manifest was accepted as empty");
+    }
     public static int Main(string[] args){
         Console.OutputEncoding=new UTF8Encoding(false);
         try{
             string operation=args[0],root=Path.GetFullPath(args[1]);
             if(operation=="init")Populate(root);
+            else if(operation=="init-legacy")Populate(root,false);
+            else if(operation=="format")Format(root);
+            else if(operation=="enable")new Project(root).BeginSourceEdit("root","source.txt");
             else if(operation=="sources")Sources(root);
             else if(operation=="alias")Alias(root);
             else if(operation=="roundtrip")Roundtrip(root);
             else if(operation=="later-edit")LaterEdit(root);
             else if(operation=="source-pending")SourcePending(root);
             else if(operation=="tamper")Tamper(root);
+            else if(operation=="parameters")Parameters(root);
+            else if(operation=="missing-catalog")MissingCatalog(root);
             else if(operation=="apply")Apply(new Project(root));
             else if(operation=="undo"){var p=new Project(root);p.UndoLastTopologyApplication(p.TopologyVersions().Single(v=>v.isCurrent).id);}
             else if(operation=="reopen")Require(new Project(root).LinkDiagnostic==null,"Invalid graph after recovery");

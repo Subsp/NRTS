@@ -32,7 +32,8 @@ public partial class MainForm {
     }
     bool GraphNoteLocated(string key){
         string id;var review=GraphNoteReview();
-        return review.noteTargets!=null&&review.noteTargets.TryGetValue(key,out id)&&model.Items.ContainsKey(id);
+        return review.noteTargets!=null&&review.noteTargets.TryGetValue(key,out id)&&model.Items.ContainsKey(id)&&
+            (id==canvas.Scope||model.Items[id].Parent==canvas.Scope);
     }
     IEnumerable<ReviewNote> GraphNotesForNode(string node){
         var review=GraphNoteReview();
@@ -57,6 +58,7 @@ public partial class MainForm {
     bool ShowGraphNote(string key){
         var note=GraphNotes().FirstOrDefault(n=>n.key==key);
         if(note==null){graphSelectedKey=null;return false;}
+        canvas.HighlightedSuggestionKeys.Clear();canvas.Invalidate();
         info.SuspendLayout();
         try{
             while(info.Controls.Count>0){var child=info.Controls[0];tips.SetToolTip(child,null);info.Controls.Remove(child);child.Dispose();}

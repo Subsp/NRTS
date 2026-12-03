@@ -18,6 +18,7 @@ internal sealed class ParameterDialog:WorkbenchForm {
     SourceDocument doc;bool working;bool pending;
     readonly Action beforeSave;
     public ParameterDialog(Project project,string owner,string file,Action beforeSave=null){
+        file=project.CanonicalSourceFile(owner,file);
         this.beforeSave=beforeSave;
         this.project=project;this.owner=owner;this.file=file;
         SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Microsoft YaHei UI",9);

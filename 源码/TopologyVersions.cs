@@ -38,11 +38,24 @@ public partial class Project {
     }
     public string LastAppliedVersionId {get;private set;}
     static bool VersionMetadata(string relative){
+        if(Eq(relative,SourceRevisionFile))return true;
+        if(relative.Split('/','\\').Any(part=>part.StartsWith(".",StringComparison.Ordinal)))return false;
         string file=Path.GetFileName(relative);
-        return Eq(file,ObjectFile)||Eq(relative,LinksFile)||Eq(relative,DimensionFile)||Eq(relative,SourceRevisionFile);
+        return Eq(file,ObjectFile)||Eq(relative,LinksFile)||Eq(relative,DimensionFile);
     }
     static string OrderedHash(Dictionary<string,string> values){return TextHash(Json(values.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>new[]{p.Key,p.Value}).ToArray()));}
     static string SnapshotHash(TopologySnapshot value){return TextHash(OrderedHash(value.metadata)+"\n"+OrderedHash(value.documents)+"\n"+value.rules);}
+    static string SnapshotDifference(TopologySnapshot before,TopologySnapshot after){
+        var differences=new List<string>();
+        foreach(string key in before.metadata.Keys.Union(after.metadata.Keys,StringComparer.OrdinalIgnoreCase)){
+            string a,b;before.metadata.TryGetValue(key,out a);after.metadata.TryGetValue(key,out b);if(a!=b)differences.Add(key);
+        }
+        foreach(string key in before.documents.Keys.Union(after.documents.Keys,StringComparer.Ordinal)){
+            string a,b;before.documents.TryGetValue(key,out a);after.documents.TryGetValue(key,out b);if(a!=b)differences.Add("资料 "+key);
+        }
+        if(before.rules!=after.rules)differences.Add("图类型规则");
+        return String.Join("、",differences.Take(8));
+    }
     TopologySnapshot CaptureTopologySnapshot(){
         var current=new Project(Root);Check(String.IsNullOrEmpty(current.LinkDiagnostic),"当前关系尚未修复，不能保存或回退拓扑版本。");
         var result=new TopologySnapshot{rules=Json(current.Registry)};
@@ -74,6 +87,7 @@ public partial class Project {
         var record=Decode<TopologyVersionRecord>(text);
         Check(record!=null&&record.schemaVersion==1&&record.projectId==RootId&&record.version!=null&&record.version.id==id&&
             record.before!=null&&record.after!=null,"拓扑版本不属于当前工程或记录不完整。");
+        Check(record.version.parentId==null||RevisionKey(record.version.parentId)&&record.version.parentId!=id,"拓扑版本的前序记录无效。");
         foreach(var snapshot in new[]{record.before,record.after}){
             Check(snapshot.metadata!=null&&snapshot.documents!=null&&snapshot.rules!=null&&
                 snapshot.metadata.ContainsKey(ObjectFile)&&snapshot.metadata[ObjectFile]!=null,"拓扑版本缺少完整工程快照。");
@@ -91,7 +105,8 @@ public partial class Project {
         using(BeginEdit()){
             Check(topologyApplication==null,"不能嵌套应用拓扑版本。");LastAppliedVersionId=null;
             EnableVersionFormat();
-            FreezeSourceInputs(Order.SelectMany(id=>LayerLiterature.Collect(this,id)).GroupBy(d=>d.Owner+"\n"+d.FileName).Select(g=>g.First()).ToList());
+            var inputProject=new Project(Root);
+            inputProject.FreezeSourceInputs(inputProject.Order.SelectMany(id=>LayerLiterature.Collect(inputProject,id)).GroupBy(d=>d.Owner+"\n"+d.FileName).Select(g=>g.First()).ToList());
             var context=new TopologyApplication{root=Root,title=String.IsNullOrWhiteSpace(title)?"应用图中建议":title,
                 record=new TopologyVersionRecord{projectId=RootId,before=CaptureTopologySnapshot()}};
             topologyApplication=context;
@@ -106,7 +121,8 @@ public partial class Project {
     void PrepareTopologyVersion(List<Change> changes){
         var context=topologyApplication;if(context==null||!Eq(context.root,Root))return;
         Check(!context.prepared,"一次拓扑应用只能提交一个工程事务。");
-        Check(SnapshotHash(CaptureTopologySnapshot())==SnapshotHash(context.record.before),"准备应用时工程已发生变化，请刷新后重新确认。");
+        var current=CaptureTopologySnapshot();
+        Check(SnapshotHash(current)==SnapshotHash(context.record.before),"准备应用时工程已发生变化，请刷新后重新确认。变化位置："+SnapshotDifference(context.record.before,current));
         var ledger=ReadTopologyLedger(out context.ledgerBefore);context.versionId=Key();
         context.record.version=new TopologyVersionInfo{id=context.versionId,parentId=ledger.headId,title=context.title,
             createdUtc=DateTime.UtcNow.ToString("o"),beforeDigest=SnapshotHash(context.record.before)};
@@ -168,6 +184,7 @@ public partial class Project {
             string original;var ledger=ReadTopologyLedger(out original);
             Check(ledger.headId==versionId,"只能撤销当前最近一次拓扑应用，请刷新版本列表。");
             var record=ReadTopologyVersion(versionId);var current=CaptureTopologySnapshot();
+            Check(record.version.parentId==null||ledger.versions.Contains(record.version.parentId),"待恢复的前序版本不在工程索引中。");
             Check(SnapshotHash(current)==record.version.afterDigest,"此后工程模型或资料已更改。为保留后续修改，本次没有执行回退。");
             var target=record.before;var changes=new List<Change>();var writes=new List<Action>();
             var names=current.metadata.Keys.Union(target.metadata.Keys,StringComparer.OrdinalIgnoreCase).ToList();

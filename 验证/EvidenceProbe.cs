@@ -89,7 +89,8 @@ static class EvidenceProbe {
             ||!committed.LinkText.Contains("evidenceHistory")||!committed.LinkText.Contains(oldHash))throw new Exception("025 evidence revision/history/retry");
         Console.WriteLine("PASS 025 revised evidence on disk, history and idempotent retry");
         File.Delete(file);model.evidenceStatus.Refresh(model,CancellationToken.None);
-        if(model.evidenceStatus.Inspect(part.nameSources)!=EvidenceStatus.FileState.Match||LayerLiterature.Resolve(model,part.nameSources.Single())==null)throw new Exception("removing the visible old file lost archived evidence");
+        var archivedState=model.evidenceStatus.Inspect(part.nameSources);string archivedPath=LayerLiterature.Resolve(model,part.nameSources.Single());
+        if(archivedState!=EvidenceStatus.FileState.Match||archivedPath==null)throw new Exception("removing the visible old file lost archived evidence: status="+archivedState+", historyPath="+(archivedPath??"missing")+", revisions="+model.SourceHistory(model.DocumentId(id,"board.txt")).Count);
         Console.WriteLine("PASS evidence files, ROI, visual event, version binding, semantic gate and source status");
     }
 }
