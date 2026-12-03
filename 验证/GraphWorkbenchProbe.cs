@@ -41,6 +41,7 @@ public partial class TopologyCanvas {
 }
 
 public partial class MainForm {
+    internal void ProbeObserveInspector(){info.ControlRemoved+=(s,e)=>GraphWorkbenchProbe.ObserveRemoval(e.Control);}
     GraphWorkspace ProbeOpen(RefinementPlan plan,string path){
         var work=GetWorkspace(model,model.RootId);work.Open(model,plan,path);
         if(canvas.Mode!=plan.dimension)Mode(plan.dimension);RefreshGraphCanvas();GraphWorkbenchProbe.Pump();return work;
@@ -150,8 +151,15 @@ internal static class GraphWorkbenchProbe {
     static string output;
     static readonly object logGate=new object();
     static int heartbeat,diagnosed;
-    static string lastStep;
+    static string lastStep,lastRemovedControl;
     [DllImport("user32.dll")]static extern IntPtr SendMessageW(IntPtr hwnd,uint message,IntPtr keys,IntPtr coordinates);
+    [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+    [DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
+    internal static void ObserveRemoval(Control control){
+        uint process=0,owner=0;IntPtr handle=IntPtr.Zero;
+        if(control.IsHandleCreated){handle=control.Handle;owner=GetWindowThreadProcessId(handle,out process);}
+        lastRemovedControl=control.GetType().FullName+" handle="+handle.ToInt64().ToString("x")+" ownerThread="+owner+" currentThread="+GetCurrentThreadId();
+    }
     internal static void Mouse(Control canvas,uint message,int keys,Point point){SendMessageW(canvas.Handle,message,(IntPtr)keys,(IntPtr)((point.X&65535)|((point.Y&65535)<<16)));}
     internal static void Check(bool ok,string message){
         if(ok)return;
@@ -202,19 +210,32 @@ internal static class GraphWorkbenchProbe {
     }
     static void Log(string phase,object detail){lock(logGate)File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase,detail})+Environment.NewLine);}
     internal static void Trace(string step){lastStep=step;Interlocked.Exchange(ref heartbeat,Environment.TickCount);Log("checkpoint",new{step,time=DateTime.UtcNow.ToString("o")});}
-    static MainForm Open(string project){Trace("window:construct");var form=new MainForm(project);Trace("window:show");form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Trace("window:pump");Pump();Trace("window:ready");return form;}
+    static MainForm Open(string project){Trace("window:construct");var form=new MainForm(project);form.ProbeObserveInspector();Trace("window:show");form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Trace("window:pump");Pump();Trace("window:ready");return form;}
     [STAThread]static int Main(string[] args){
-        output=args[2];string phase="prepare";
+        output=args[2];
+        Control.CheckForIllegalCrossThreadCalls=true;
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        // Match the real workbench host. Repeated DoEvents without an outer
+        // message loop can tear down its synchronization context while async
+        // project/evidence refreshes are still posting their continuations.
+        int result=1;EventHandler start=null;start=(s,e)=>{
+            Application.Idle-=start;
+            try{result=Run(args);}finally{Application.ExitThread();}
+        };
+        Application.Idle+=start;Application.Run();return result;
+    }
+    static int Run(string[] args){
+        string phase="prepare";
         // Report a stalled step without changing its state. The parent can
         // inspect this disposable process before enforcing the outer timeout.
         var uiThread=Thread.CurrentThread;heartbeat=Environment.TickCount;
         using(var watchdog=new System.Threading.Timer(s=>{
             if(unchecked(Environment.TickCount-Interlocked.CompareExchange(ref heartbeat,0,0))>30000&&Interlocked.Exchange(ref diagnosed,1)==0){
-                Log("stalled-operation",new{step=lastStep,managedThread=uiThread.ManagedThreadId});
+                Log("stalled-operation",new{step=lastStep,managedThread=uiThread.ManagedThreadId,lastRemovedControl});
             }
         },null,1000,1000)){
         try{
-            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            Check(Application.MessageLoop,"probe is not running under the application's normal UI message loop");
             using(var first=Open(args[0])){Log(phase,first.ProbePrepare(args[1],output));Trace("window:close-first");first.Close();Trace("window:closed-first");}
             Trace("window:disposed-first");
             using(var reopened=Open(args[0])){
