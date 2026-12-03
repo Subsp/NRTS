@@ -205,14 +205,12 @@ internal static class GraphWorkbenchProbe {
     static MainForm Open(string project){Trace("window:construct");var form=new MainForm(project);Trace("window:show");form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Trace("window:pump");Pump();Trace("window:ready");return form;}
     [STAThread]static int Main(string[] args){
         output=args[2];string phase="prepare";
-        // Diagnostics belong only to this disposable offline process. Abort a
-        // stalled managed UI operation so its first-chance stack is retained
-        // before the outer process timeout removes the temporary fixture.
+        // Report a stalled step without changing its state. The parent can
+        // inspect this disposable process before enforcing the outer timeout.
         var uiThread=Thread.CurrentThread;heartbeat=Environment.TickCount;
-        AppDomain.CurrentDomain.FirstChanceException+=(s,e)=>{if(e.Exception is ThreadAbortException)Log("stalled-stack",new{step=lastStep,error=e.Exception.ToString()});};
         using(var watchdog=new System.Threading.Timer(s=>{
             if(unchecked(Environment.TickCount-Interlocked.CompareExchange(ref heartbeat,0,0))>30000&&Interlocked.Exchange(ref diagnosed,1)==0){
-                Log("stalled-operation",new{step=lastStep});uiThread.Abort();
+                Log("stalled-operation",new{step=lastStep,managedThread=uiThread.ManagedThreadId});
             }
         },null,1000,1000)){
         try{

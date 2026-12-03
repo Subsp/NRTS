@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from workbench_regression import ROOT, HERE, private_run
+from desktop_stack import capture
 
 
 def fixture(root):
@@ -59,7 +60,8 @@ def run(output):
         previous = os.environ.get("LAYERDESK_PYTHON")
         os.environ["LAYERDESK_PYTHON"] = sys.executable
         try:
-            code = private_run(executable, [work / "project", work / "archive", output], 120)
+            code = private_run(executable, [work / "project", work / "archive", output], 120,
+                               on_timeout=lambda pid: capture(pid, output))
         finally:
             if previous is None:
                 os.environ.pop("LAYERDESK_PYTHON", None)
