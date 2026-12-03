@@ -92,8 +92,8 @@ public partial class MainForm {
         try{
             moduleFiles.Items.Clear();externalEdges.Items.Clear();moduleTabs.TabPages.Clear();preview.Clear();
             if(local){
-                var literature=new HashSet<string>(ObjectDocuments(id).Select(d=>d.Path),StringComparer.OrdinalIgnoreCase);
-                foreach(string path in item.Files.Where(f=>!literature.Contains(f))){
+                var literature=new HashSet<string>(ObjectDocuments(id).Where(d=>d.Owner==id).Select(d=>d.FileName),StringComparer.OrdinalIgnoreCase);
+                foreach(string path in item.Files.Where(f=>!literature.Contains(Project.DocumentKey(item,f)))){
                     string key=Project.DocumentKey(item,path);string[] tags;
                     string label=item.Part.documentTags!=null&&item.Part.documentTags.TryGetValue(key,out tags)&&tags!=null?String.Join(" · ",tags):"";
                     moduleFiles.Items.Add(new ListViewItem(new[]{key,label}){Tag=path});

@@ -19,6 +19,11 @@ static class EvidenceProbe {
     public static int Main(string[] args){try{Run(args);return 0;}catch(Exception e){Console.Error.WriteLine(e.GetType().Name+" · "+e.Message);return 1;}}
     static void Run(string[] args){
         string dir=args[0],pdf=Path.Combine(dir,"source.pdf"),png=Path.Combine(dir,"image.png");
+        var encoding=Console.InputEncoding;
+        try{
+            Console.InputEncoding=new System.Text.UTF8Encoding(true);
+            if(System.Text.Encoding.UTF8.GetString(SourceDocument.ImagePage(File.ReadAllBytes(png),true)).Trim()!="60 48")throw new Exception("binary image input changed by console encoding");
+        }finally{Console.InputEncoding=encoding;}
         var p=Proof(pdf,"Board A");Project.ProbeProof(pdf,p);
         p.text="forged";Fail(()=>Project.ProbeProof(pdf,p),"evidence.quote_mismatch");
         p.start=p.end=99999;p.location="第99999页";Fail(()=>Project.ProbeProof(pdf,p),"超出原件范围");
@@ -71,8 +76,10 @@ static class EvidenceProbe {
         model.evidenceStatus.Refresh(model,CancellationToken.None);
         if(model.evidenceStatus.Inspect(part.nameSources)!=EvidenceStatus.FileState.Match)throw new Exception("current source");
         File.AppendAllText(file,".");model.evidenceStatus.Refresh(model,CancellationToken.None);
-        if(!model.evidenceStatus.Stale(part.nameSources))throw new Exception("stale source");
-        string oldHash=neg.sha256;neg.sha256=Digest(file);
+        if(model.evidenceStatus.Stale(part.nameSources))throw new Exception("immutable evidence was replaced by an external edit to the visible old file");
+        string oldHash=neg.sha256;
+        var registered=model.RegisterSourceReplacement(id,"board.txt",file);neg.sha256=registered.sha256;
+        if(!model.CurrentSourcesDifferFromTopology())throw new Exception("source update did not mark topology pending");
         var revised=new SemanticDecision{fingerprint=SemanticReview.Fingerprint(plan,sketch),verdict="支持",reason="修订后原文仍说明该参考构型",utc=DateTime.UtcNow.ToString("o")};
         LayerReview.Edit(decisionPath,s=>s.semanticHistory.Add(revised));plan.approvals["s"]=revised;
         var update=LayerReview.Adopt(decisionPath,model,plan,new[]{"s"});
@@ -82,7 +89,8 @@ static class EvidenceProbe {
             ||!committed.LinkText.Contains("evidenceHistory")||!committed.LinkText.Contains(oldHash))throw new Exception("025 evidence revision/history/retry");
         Console.WriteLine("PASS 025 revised evidence on disk, history and idempotent retry");
         File.Delete(file);model.evidenceStatus.Refresh(model,CancellationToken.None);
-        if(model.evidenceStatus.Inspect(part.nameSources)!=EvidenceStatus.FileState.NotLocated)throw new Exception("missing source");
+        var archivedState=model.evidenceStatus.Inspect(part.nameSources);string archivedPath=LayerLiterature.Resolve(model,part.nameSources.Single());
+        if(archivedState!=EvidenceStatus.FileState.Match||archivedPath==null)throw new Exception("removing the visible old file lost archived evidence: status="+archivedState+", historyPath="+(archivedPath??"missing")+", revisions="+model.SourceHistory(model.DocumentId(id,"board.txt")).Count);
         Console.WriteLine("PASS evidence files, ROI, visual event, version binding, semantic gate and source status");
     }
 }

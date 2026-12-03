@@ -16,6 +16,11 @@ def run(base, office=False):
     jobs=[
         ("copy_contract",[]),("copy_windows",[str(base/"copy-windows")]),("test_language_contract",[]),("identity_regression",[]),("evidence_tests",[]),("generation_failures",[]),
         ("storage_regression",["--work",str(base/"storage")]),
+        ("source_revision_reader",[]),("source_version_regression",["--work",str(base/"source-versions")]),
+        ("native_input_contract",[]),
+        ("canvas_workflow",[str(base/"canvas-workflow")]),
+        ("graph_draft_regression",["--work",str(base/"graph-draft")]),
+        ("graph_workbench",[str(base/"graph-workbench")]),
         ("reader_limits",[]),("large_readers",["--log",str(base/"large-readers.json")]),("environment_contract",[]),("build_trace",[]),("easyeda_regression",[]),("window_lifecycle",["--log",str(base/"window-races.json")]),("interaction_probe",[str(base/"interactions")]),("geometry_regression",["--log",str(base/"geometry.json")]),
         ("workbench_regression",["--work",str(base/"desktop")])]
     if office:jobs.append(("office_regression",["--log",str(base/"office.json")]))
@@ -28,6 +33,9 @@ def run(base, office=False):
         outcomes.append(dict(name=name,passed=completed.returncode==0,seconds=round(time.monotonic()-start,2)))
         (base/"results.json").write_text(json.dumps(outcomes,ensure_ascii=False,indent=2),encoding="utf-8")
         print(outcomes[-1],flush=True)
+        if completed.returncode:
+            details=(base/(name+".log")).read_text(encoding="utf-8-sig",errors="replace")
+            print(details[-14000:],flush=True)
     print(base)
     return int(not all(row["passed"] for row in outcomes))
 

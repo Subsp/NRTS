@@ -18,6 +18,7 @@ internal sealed class ParameterDialog:WorkbenchForm {
     SourceDocument doc;bool working;bool pending;
     readonly Action beforeSave;
     public ParameterDialog(Project project,string owner,string file,Action beforeSave=null){
+        file=project.CanonicalSourceFile(owner,file);
         this.beforeSave=beforeSave;
         this.project=project;this.owner=owner;this.file=file;
         SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Microsoft YaHei UI",9);
@@ -49,7 +50,7 @@ internal sealed class ParameterDialog:WorkbenchForm {
         list.SelectedIndexChanged+=(s,e)=>ShowEvidence();list.ItemChecked+=(s,e)=>{if(!IsDisposed&&IsHandleCreated)PostIfOpen(this,State);};
         EventHandler queryChanged=(s,e)=>{if(pending){Display(null,false);status.Text="提取要求或页码已更改，请重新运行或导入对应结果。";}};
         question.TextChanged+=queryChanged;range.TextChanged+=queryChanged;
-        Shown+=async(s,e)=>{try{doc=await Task.Run(()=>SourceDocument.Open(file,cancel.Token));if(IsDisposed)return;
+        Shown+=async(s,e)=>{try{doc=await Task.Run(()=>project.OpenParameterSource(owner,file,cancel.Token));if(IsDisposed)return;
             rangeHint.Text="留空由程序选择"+(doc.Locator=="页"?"页码":"段号")+"，也可输入 1,3-5。提取时会把选取的文字发送给模型。";
             list.Columns[4].Text=doc.Locator=="页"?"页码":"段号";
             FactSet existing;var it=project.Items[owner];string key=Project.DocumentKey(it,file);

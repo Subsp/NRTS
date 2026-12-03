@@ -10,17 +10,24 @@ using System.Windows.Forms;
 namespace LayerDesk {
 internal static class TopologyTask {
     public static void ExportCatalog(string root,string scope,string destination,bool subtree=false,bool layer=false){
+        using(Project.AcquireProjectLock(root)){
         var project=new Project(root);
         if(scope=="")scope=project.RootId;
         Project.Check(project.Items.ContainsKey(scope),"工程中找不到指定的对象。");
         var objects=project.Order.Where(id=>id==scope||(layer?project.Items[id].Parent==scope:subtree&&project.Below(id,scope))).ToList();
-        var docs=objects.SelectMany(id=>LayerLiterature.Collect(project,id)).GroupBy(d=>d.Owner+"\n"+d.FileName).Select(g=>g.First()).Where(d=>{
+        var inputs=objects.SelectMany(id=>LayerLiterature.Collect(project,id)).GroupBy(d=>d.Owner+"\n"+d.FileName).Select(g=>g.First()).Where(d=>{
             Item owner;string[] tags;
             return !project.Items.TryGetValue(d.Owner,out owner)||owner.Part.documentTags==null||
                 !owner.Part.documentTags.TryGetValue(d.FileName,out tags)||tags==null||
                 (!tags.Contains("历史取证快照")&&(!tags.Contains("建模规范")||tags.Contains("来源原件")));
-        }).OrderBy(d=>d.FileName,StringComparer.OrdinalIgnoreCase).ThenBy(d=>d.Owner).Select((d,i)=>new {
-            id=SourceFormat.FromFile(d.FileName).Letter+(i+1),file=d.FileName,owner=d.Owner,path=d.Path,documentId=project.DocumentId(d.Owner,d.FileName)
+        }).OrderBy(d=>d.FileName,StringComparer.OrdinalIgnoreCase).ThenBy(d=>d.Owner).ToList();
+        project.FreezeSourceInputs(inputs);
+        var docs=inputs.Select((d,i)=>{
+            var revision=d.Path==null?null:project.CurrentSource(d.Owner,d.FileName);
+            return new {
+            id=SourceFormat.FromFile(d.FileName).Letter+(i+1),file=d.FileName,owner=d.Owner,path=revision==null?d.Path:revision.path,documentId=project.DocumentId(d.Owner,d.FileName),
+            documentRevisionId=revision==null?null:revision.revisionId,digest=revision==null?null:revision.sha256
+            };
         }).ToArray();
         var nodes=objects.Select(id=>new {id=id,name=project.Items[id].Part.name,parent=id==scope?null:project.Items[id].Parent,ports=project.Items[id].Part.ports,
             nameSources=project.ObjectVersionSources(id,id==scope), nameEvidence=project.Items[id].Part.nameSources,kind=project.Items[id].Part.kind,category=project.Items[id].Part.category}).ToArray();
@@ -34,6 +41,7 @@ internal static class TopologyTask {
             variant=e.MatchesReview()?e.review.variant:null,pathKind=e.MatchesReview()?e.review.pathKind:null,claimLevel=e.MatchesReview()?e.review.claimLevel:null,
             via=e.MatchesReview()?e.review.via:null,basis=e.MatchesReview()?e.review.basis:null,review=e.review,reviewApplies=e.MatchesReview(),sketchNote=e.sketchNote}).ToArray();
         File.WriteAllText(destination,Project.Json(new {schemaVersion=2,identityDecisions=project.Links.identityHistory,layerSketches=(project.Links.layerSketches??new System.Collections.Generic.List<RefinementRow>()).Where(s=>inside.Contains(s.scope)).ToArray(),projectRoot=project.Root,projectId=project.RootId,scope=scope,name=project.Items[scope].Part.name,documents=docs,objects=nodes,connections=connections}),new UTF8Encoding(false));
+        }
     }
     public static string Quote(string value){
         var result=new StringBuilder("\"");int slashes=0;
@@ -49,11 +57,11 @@ internal static class TopologyTask {
 
 public partial class MainForm {
     internal void OpenArchive(string file){
-        Guard(()=>ReadTopology(canvas.Scope,canvas.Mode,file));
+        Guard(()=>OpenGraphArchive(file));
     }
     void PickArchive(){
         var origin=model;string scope=canvas.Scope,dimension=canvas.Mode;
-        RefinementArchive.Pick(this,origin,scope,dimension,file=>ReadTopology(scope,dimension,file,false,origin));
+        RefinementArchive.Pick(this,origin,scope,dimension,file=>OpenGraphArchive(file));
     }
     void ReadTopology(string id,string dimension,string archive=null,bool boardLevel=false,Project origin=null){
         origin=origin??model;

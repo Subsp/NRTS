@@ -172,7 +172,7 @@ public partial class Project {
         }
     }
     public Project(string root,bool repairLinks=false){
-        string absolute=NormalPath(Path.GetFullPath(root));Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
+        string absolute=CanonicalFilePath(root);Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
         using(new ProjectGate(Root)){
         RecoverPending();LoadDimensions();
         Scan(Root,null); RootId=Order[0]; LinkText=Read(Path.Combine(Root,LinksFile)); try{Links=ReadLinks(repairLinks?null:LinkText);}catch(Exception ex){LinkDiagnostic=ex.Message;Links=ReadLinks(null);}
@@ -250,7 +250,7 @@ public partial class Project {
     public void EditPart(string id,string name,string note,List<EvidenceSource> nameProofs,string category=null){using(BeginEdit()){
         Check(!String.IsNullOrWhiteSpace(name),"请输入对象名称。");
         var item=Items[id];
-        if(item.Parent!=null)Check(!Children(item.Parent).Any(k=>k!=id&&Eq(Items[k].Part.name,name.Trim())),"同一父对象下已经有子对象叫“"+name+"”。请核对是否为同一对象，或使用资料中的实例位号区分。");
+        if(item.Parent!=null&&!Eq(item.Part.name,name.Trim()))Check(!Children(item.Parent).Any(k=>k!=id&&Eq(Items[k].Part.name,name.Trim())),"同一父对象下已经有子对象叫“"+name+"”。请核对是否为同一对象，或使用资料中的实例位号区分。");
         var obj=Decode<Dictionary<string,object>>(item.Original);obj["name"]=name.Trim();obj["note"]=(note??"").Trim();
         if(nameProofs!=null)obj["nameSources"]=nameProofs;
         if(category!=null){Check(Categories.Contains(category),"对象类别无效。");obj["category"]=category;}
@@ -269,10 +269,12 @@ public partial class Project {
     }
     public void SaveFacts(string id,string file,SourceDocument document,IList<Fact> facts){SaveReviewedFacts(id,file,document,facts,facts);}
     internal void SaveReviewedFacts(string id,string file,SourceDocument document,IList<Fact> facts,IList<Fact> reviewed){using(BeginEdit()){
+        file=CanonicalSourceFile(id,file);
         var owner=Items[id];Check(owner.Files.Contains(file)&&facts.Count>0,"请选择本对象的资料及待写入的参数。");
         var pages=reviewed.Concat(facts).Select(f=>f.page).Distinct().Where(i=>i>=1&&i<=document.Pages.Length).ToDictionary(i=>i,i=>document.Pages[i-1]);
         Check(reviewed.Concat(facts).All(f=>ParameterAgent.Grounded(f,pages)),"资料“"+file+"”中有待保存参数未通过字段、引用位置或原文校验。请核对这些参数，重新提取后再保存。");
-        using(var stream=new FileStream(DiskPath(file),FileMode.Open,FileAccess.Read,FileShare.Read)){
+        string currentFile=new Project(Root).CurrentParameterPath(id,file);
+        using(var stream=new FileStream(DiskPath(currentFile),FileMode.Open,FileAccess.Read,FileShare.Read)){
             Check(SourceDocument.Hash(stream)==document.Digest,"资料“"+file+"”的内容与提取参数时不同。请重新提取，并核对参数后再保存。");
             string key=DocumentKey(owner,file);var data=Decode<Dictionary<string,object>>(owner.Original);var map=DocumentMap(data,"documentParameters");
             FactSet prev;var rows=new List<Fact>();
