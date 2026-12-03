@@ -32,10 +32,10 @@ jobs:
       - name: Install document and validation dependencies
         run: python -m pip install -r "验证/requirements.txt"
       - name: Build the Windows desktop application
-        shell: powershell
+        shell: pwsh
         run: ./构建发行.ps1 -Destination "$env:RUNNER_TEMP\nrts-release"
       - name: Run offline regression checks
-        shell: powershell
+        shell: pwsh
         run: python "验证/run_all.py" --work "$env:RUNNER_TEMP\nrts-validation"
       - name: Keep validation results
         if: always()
