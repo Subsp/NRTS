@@ -36,6 +36,12 @@ internal static class WindowRaceProbe {
         File.WriteAllText(FileAt("ready"),"");
         var timer=Stopwatch.StartNew();while(!File.Exists(FileAt("go"))&&timer.ElapsedMilliseconds<10000)Thread.Sleep(4);
         if(mode=="error"){Console.Error.WriteLine("fixture failure");return 7;}
+        if(mode.StartsWith("stage-")){
+            string stage=mode.Substring(6);
+            var progress=new LayerProgress{stage=stage=="missing"?"complete":stage,text="各阶段共用说明",done=1,total=1,
+                errorCode=stage=="failed"?"layer.failed":null,result=stage=="missing"?null:FileAt("manifest.json")};
+            Console.WriteLine(Project.Json(progress).Replace("\\r","").Replace("\\n",""));return 0;
+        }
         Console.WriteLine(Project.Json(new LayerProgress{text="done",done=1,total=1,result=FileAt("manifest.json")}).Replace("\r","").Replace("\n",""));return 0;
     }
     static LayerDraftWindow Draft(Project p){return new LayerDraftWindow(p,p.RootId,(path,refdoc)=>{},()=>{},(d,rows,focus)=>{});}
@@ -43,6 +49,23 @@ internal static class WindowRaceProbe {
         folder=Path.Combine(root,"session"+(++runs));Directory.CreateDirectory(folder);
         Environment.SetEnvironmentVariable("NRTS_TEST_SESSION",folder);Environment.SetEnvironmentVariable("NRTS_TEST_MODE",mode);
         File.WriteAllText(FileAt("manifest.json"),Project.Json(new LayerManifest{scope=project.RootId,skipped=new string[0],errors=new string[0],dimensions=new List<LayerDimension>()}));
+    }
+    static void ProgressProtocol(string root,Project project){
+        foreach(string kind in new[]{"complete","reuse","partial","failed","missing"}){
+            StartCase(root,"stage-"+kind,project);
+            if(kind=="failed")File.WriteAllText(FileAt("manifest.json"),Project.Json(new LayerManifest{scope=project.RootId,failed=true,
+                skipped=new string[0],errors=new[]{"fixture failure detail"},dimensions=new List<LayerDimension>()}));
+            using(var draft=Draft(project)){
+                draft.Show();draft.Generate();Pump(()=>File.Exists(FileAt("ready")));File.WriteAllText(FileAt("go"),"");Pump(()=>!(bool)Field(draft,"busy"));
+                string status=((Label)Field(draft,"status")).Text,activity=((TextBox)Field(draft,"activity")).Text;
+                bool opened=Field(draft,"manifest")!=null;
+                Check(opened==(kind!="missing"),kind+" result presence");
+                if(kind=="missing")Check(status.Contains("未完成")&&activity.Contains("没有返回"),"missing result marked as complete");
+                else if(kind=="partial")Check(status.Contains("部分草稿"),"partial result marked as complete");
+                else if(kind=="failed")Check(status.Contains("未完成")&&status.Contains("layer.failed")&&activity.Contains("fixture failure detail"),"failure details were lost");
+                else Check(status.Contains("各阶段共用说明"),"success text lost");
+            }
+        }
     }
     static void GenerateRace(string root,Project p,string mode,bool closeParent,bool cancel){
         StartCase(root,mode,p);
@@ -108,8 +131,8 @@ internal static class WindowRaceProbe {
             string work=args[0];var project=new Project(work);string tmp=Path.GetDirectoryName(work);
             Environment.SetEnvironmentVariable("TOPOLOGY_CODEX",exe);Environment.SetEnvironmentVariable("LAYERDESK_PYTHON",exe);
             for(int i=0;i<12;i++)GenerateRace(tmp,project,i%2==0?"done":"error",i%4>=2,i>=4&&i<8);
-            Malformed(tmp,project);Reviews(tmp,project);
-            Check(errors.Count==0,String.Join("\n",errors));File.WriteAllText(args[1],Project.Json(new{generationCloseRaces=12,validationCloseRaces=12,
+            ProgressProtocol(tmp,project);Malformed(tmp,project);Reviews(tmp,project);
+            Check(errors.Count==0,String.Join("\n",errors));File.WriteAllText(args[1],Project.Json(new{progressProtocols=5,generationCloseRaces=12,validationCloseRaces=12,
                 malformedProgress="helper and heartbeat child exited",parentClose="nested review disposed",cancelledClose="generation and parameter reader stayed usable",unhandledUiErrors=errors.Count}));return 0;
         }catch(Exception e){File.WriteAllText(args[1],e.ToString());return 1;}
     }

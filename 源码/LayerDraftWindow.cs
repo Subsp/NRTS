@@ -126,14 +126,16 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
             await Task.Run(()=>process.WaitForExit());string errors=await stderr;if(stopping)return;
             Project.Check(process.ExitCode==0,"生成中断（退出代码 "+process.ExitCode+"）。"+Environment.NewLine+
                 (String.IsNullOrWhiteSpace(errors)?"最后阶段："+stage:errors.Trim()));
-            Project.Check(!failed,stage);
-            Project.Check(path!=null,"生成任务已结束，但没有返回可打开的草稿。最后阶段："+stage);
+            Project.Check(!String.IsNullOrWhiteSpace(path),failed?stage:"生成任务已结束，但没有返回可打开的草稿。最后阶段："+stage);
             LoadManifest(path);runDirectory=Path.GetDirectoryName(path);actions.Visible=records.Visible=true;
-            bool issues=partial||manifest.failed||manifest.errors.Length>0;
-            ShowActivity(manifest.failed);retry.Visible=true;
+            bool unsuccessful=failed||manifest.failed;
+            var reasons=(manifest.errors??new string[0]).Where(x=>!String.IsNullOrWhiteSpace(x)).ToList();
+            if(reasons.Count==0&&manifest.errorNotes!=null)reasons.AddRange(manifest.errorNotes.Where(n=>n!=null&&n.ContainsKey("reason")).Select(n=>Convert.ToString(n["reason"])));
+            bool issues=unsuccessful||partial||reasons.Count>0;
+            ShowActivity(unsuccessful);retry.Visible=true;
             if(issues){
-                status.Text=manifest.failed?"本次生成未完成。可点击“更新草稿”重试。":"已打开部分草稿。可点击“更新草稿”继续尝试。";
-                if(manifest.failed)SetActivity(String.Join(Environment.NewLine,manifest.errors));
+                status.Text=unsuccessful?"本次生成未完成。可点击“更新草稿”重试。":"已打开部分草稿。可点击“更新草稿”继续尝试。";
+                if(unsuccessful)SetActivity(reasons.Count>0?String.Join(Environment.NewLine,reasons):stage);
                 if(!String.IsNullOrEmpty(failureCode))status.Text+=" 记录代码："+failureCode;
             }else status.Text=manifest.documentCount==0?"本次没有找到可用于生成的资料。":stage+"　·　"+project.Items[scope].Part.name;
         }catch(Exception ex){if(!stopping){status.Text="草稿生成未完成，请查看下方原因后重试。";ShowActivity(true);SetActivity(ex.GetBaseException().Message+(String.IsNullOrEmpty(failureCode)?"":Environment.NewLine+"记录代码："+failureCode));actions.Visible=retry.Visible=true;}}
