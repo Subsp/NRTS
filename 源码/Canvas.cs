@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace LayerDesk {
 public partial class TopologyCanvas : Control {
-    const int PreviewFiles=3,FileRowHeight=17,TitleH=23,PinPitch=16,Rail=112;
+    const int PreviewFiles=3,FileRowHeight=17,TitleH=39,PinPitch=16,Rail=112;
     class Box {
         public string Id,Name; public RectangleF R; public List<Box> Kids=new List<Box>();public int LeftPorts,RightPorts;public bool Rails;
         public IList<LayerLiterature> Files; public int Shown,FileLimit;public float ChildOffsetX;
@@ -79,7 +79,7 @@ public partial class TopologyCanvas : Control {
     readonly Dictionary<string,Box> boxes=new Dictionary<string,Box>();
     readonly List<Box> visible=new List<Box>();readonly List<Pin> pins=new List<Pin>();
     readonly Dictionary<string,GraphicsPath> paths=new Dictionary<string,GraphicsPath>();
-    Point down;PointF dragPos,panStart;string dragging,reconnect;bool movingStart,panning,moved,downOnPin;
+    Point? dragTarget;Point down;PointF dragPos,panStart;string dragging,reconnect;bool movingStart,panning,moved,downOnPin;
     End start;PointF cursor;bool fit=true;string pressedModule;
     readonly Font title=new Font("Microsoft YaHei UI",12,FontStyle.Bold,GraphicsUnit.Pixel);
     readonly Font regular=new Font("Microsoft YaHei UI",11,GraphicsUnit.Pixel),small=new Font("Microsoft YaHei UI",10,GraphicsUnit.Pixel);
@@ -120,16 +120,22 @@ public partial class TopologyCanvas : Control {
     }
     public void SetMode(string m){Mode=m;captions.Clear();EdgeId=null;routeDirty=true;CancelGesture();Invalidate();}
     internal bool IsWiring{get{return start!=null;}}
-    public void CancelGesture(){lastWire=null;hoverEdge=null;start=null;dragging=null;pressedModule=null;pressedFileOwner=null;pressedFile=null;fileTip.SetToolTip(this,null);reconnect=null;panning=false;Capture=false;Cursor=Cursors.Default;Invalidate();}
+    public void CancelGesture(){dragTarget=null;lastWire=null;hoverEdge=null;start=null;dragging=null;pressedModule=null;pressedFileOwner=null;pressedFile=null;fileTip.SetToolTip(this,null);reconnect=null;panning=false;Capture=false;Cursor=Cursors.Default;Invalidate();}
     public void Fit(){fit=true;Invalidate();}
     public void ScaleBy(float factor,Point p){
         PointF w=World(p);Zoom=Math.Max(.01f,Math.Min(2.8f,Zoom*factor));origin=new PointF(p.X-w.X*Zoom,p.Y-w.Y*Zoom);fit=false;Invalidate();
     }
     PointF World(Point p){return new PointF((p.X-origin.X)/Zoom,(p.Y-origin.Y)/Zoom);}
-    bool Folded(string id){return Model.Layout.folded.Contains(id);}
+    ScopedLayout ActiveView(bool edit=false){return Model.Layout.View(Mode,Scope,Model.viewContext,edit);}
+    bool SavedPosition(string parent,string id,out int[] position){
+        var positions=ActiveView().positions;string old;
+        if(positions.TryGetValue(parent+"/"+id,out position))return true;
+        return Model.legacyDisplayIds.TryGetValue(id,out old)&&positions.TryGetValue(parent+"/"+old,out position);
+    }
+    bool Folded(string id){return ActiveView().folded.Contains(id);}
     public void ToggleFold(string id){
         if(Model.Children(id).Count==0)return;
-        if(Folded(id))Model.Layout.folded.Remove(id);else Model.Layout.folded.Add(id);
+        var folded=ActiveView(true).folded;if(folded.Contains(id))folded.Remove(id);else folded.Add(id);
         routeDirty=true;if(OnViewChanged!=null)OnViewChanged();Invalidate();
     }
     IList<string> OrderedChildren(string parent){
@@ -191,13 +197,13 @@ public partial class TopologyCanvas : Control {
                 if(b.Rails&&b.LeftPorts>0){
                     foreach(var child in sizes){
                         int[] saved;
-                        if(Model.Layout.positions.TryGetValue(id+"/"+child.Id,out saved))
+                        if(SavedPosition(id,child.Id,out saved))
                             b.ChildOffsetX=Math.Max(b.ChildOffsetX,left+MarginFor(child.Id,false)-saved[0]);
                     }
                 }
                 for(int i=0;i<sizes.Count;i++){
                     var child=sizes[i];PointF at=chosen[i];int[] pos;
-                    if(Model.Layout.positions.TryGetValue(id+"/"+child.Id,out pos))
+                    if(SavedPosition(id,child.Id,out pos))
                         at=new PointF(pos[0]+b.ChildOffsetX,Math.Max((b.Rails?header:head)+5,pos[1]));
                     child.R=new RectangleF(at,child.R.Size);b.Kids.Add(child);
                     width=Math.Max(width,child.R.Right+MarginFor(child.Id,true)+right);height=Math.Max(height,child.R.Bottom+18);
@@ -251,25 +257,40 @@ public partial class TopologyCanvas : Control {
         using(var pen=new Pen(selected?Color.FromArgb(47,109,96):Color.FromArgb(169,178,174),selected?2:1))g.DrawRectangle(pen,r.X,r.Y,r.Width,r.Height);
         using(var fill=new SolidBrush(group?Color.FromArgb(226,231,227):Color.FromArgb(235,238,236)))g.FillRectangle(fill,r.X+1,r.Y+1,r.Width-2,TitleH-1);
         var inks=Inks(Model.Items[b.Id].Part);int strip=StripWidth(inks);
-        var header=new RectangleF(r.X+8,r.Y+1,r.Width-(group?34:14),TitleH-1);
-        DrawText(g,b.Name,title,Ink,new RectangleF(header.X,header.Y,header.Width-strip,header.Height));
-        DrawBadges(g,inks,new RectangleF(header.Right-strip,header.Y,strip,header.Height),false,0);
+        var header=new RectangleF(r.X+8,r.Y+1,r.Width-(group?34:14),21);
+        DrawText(g,b.Name,title,Ink,header);
+        Mention occurrence;bool role=Model.displayMentions.TryGetValue(b.Id,out occurrence);
+        var decision=role?Model.Decision(occurrence.id):null;
+        string category=Model.Items[b.Id].Part.category;
+        string identity=(role?Model.IdentityStatus(occurrence,decision):"对象")+" #"+Project.ShortId(role?occurrence.id:b.Id);
+        string canonical;if(Model.canonicalTargets.TryGetValue(b.Id,out canonical))identity="对象 #"+Project.ShortId(canonical)+" · 层外";
+        if(!String.IsNullOrWhiteSpace(category)&&category!="未指定")identity+=" · "+category;
+        if(Model.evidenceStatus.Stale(Model.Items[b.Id].Part.literature))identity="原件过期 · "+identity;
+        DrawText(g,identity,small,Muted,new RectangleF(header.X,header.Bottom,Math.Max(1,header.Width-strip),16));
+        DrawBadges(g,inks,new RectangleF(header.Right-strip,header.Bottom,strip,16),false,0);
         DrawFiles(g,b);
         if(group&&Scope==Model.RootId)DrawText(g,Folded(b.Id)?"＋":"－",regular,Muted,new RectangleF(r.Right-23,r.Y+1,19,TitleH-1));
         else if(group&&b.Id!=Scope)DrawText(g,"›",regular,Muted,new RectangleF(r.Right-23,r.Y+1,19,TitleH-1));
         int left=0,right=0;foreach(var pin in portRows[b.Id]){
             bool side=pin.OnRight;int row=side?right++:left++;
             float col=b.Rails?rails[side?1:0].TextWidth:b.LeftPorts*b.RightPorts>0?r.Width/2:r.Width;
-            TaggedLabel(g,PinCaption(pin),Inks(pin.Port),regular,Muted,new RectangleF(side?r.Right-col+8:r.Left+8,r.Y+TitleH+b.FileHeight+2+row*PinPitch,col-16,PinPitch),side);
+            TaggedLabel(g,(Model.evidenceStatus.Stale(pin.Port.sources)?"! ":"")+PinCaption(pin),Inks(pin.Port),regular,Muted,new RectangleF(side?r.Right-col+8:r.Left+8,r.Y+TitleH+b.FileHeight+2+row*PinPitch,col-16,PinPitch),side);
         }
         if(!group&&left+right==0&&b.Files.Count==0)DrawText(g,"此维度暂无端口",small,Muted,new RectangleF(r.X+8,r.Y+TitleH,r.Width-16,13));
     }
-    PointF[] Route(Pin a,Pin b){
+    PointF[] Route(Pin a,Pin b){bool resolved;return Route(a,b,out resolved);}
+    PointF[] Route(Pin a,Pin b,out bool resolved){
         var obstacles=new List<RectangleF>();
         foreach(var box in visible){
             // Paths enter enclosing groups through the body; the title strip stays clear.
             bool ancestor=(a.Host!=null&&a.Host!=box.Id&&Model.Below(a.Host,box.Id))||(b.Host!=null&&b.Host!=box.Id&&Model.Below(b.Host,box.Id));
             var r=box.R;if(ancestor||box.Rails)r.Height=TitleH+box.FileHeight+(box.Rails?0:5+PinPitch*Math.Max(box.LeftPorts,box.RightPorts));
+            var aExit=new PointF(a.P.X+(a.Right?PortLead(a):-PortLead(a)),a.P.Y);
+            var bExit=new PointF(b.P.X+(b.Right?PortLead(b):-PortLead(b)),b.P.Y);
+            if(box.Id!=a.Host&&OrthogonalRouter.TouchesBody(new[]{a.P,aExit},r)||
+               box.Id!=b.Host&&OrthogonalRouter.TouchesBody(new[]{b.P,bExit},r)){
+                resolved=false;return new[]{a.P,aExit,bExit,b.P};
+            }
             r.Inflate(6,6);obstacles.Add(r);
             if(box.Rails){
                 for(int side=0;side<2;side++){
@@ -280,7 +301,7 @@ public partial class TopologyCanvas : Control {
             }
         }
         obstacles.AddRange(labelAreas);
-        return OrthogonalRouter.Find(a.P,a.Right,b.P,b.Right,obstacles,tracks,PortLead(a),PortLead(b));
+        return OrthogonalRouter.FindChecked(a.P,a.Right,b.P,b.Right,obstacles,tracks,out resolved,PortLead(a),PortLead(b));
     }
     float PortLead(Pin pin){
         if(!rootBox.Rails||pin.E==null||pin.Host!=Scope)return 12;
@@ -321,6 +342,17 @@ public partial class TopologyCanvas : Control {
         float pixel=DeviceDpi/(96f*Zoom);
         float unit=WireUnit(pixel),width=StrokeWidth(trace,pixel);
         var path=paths[edge.id];var bands=trace.Bands;
+        if(trace.Unresolved){
+            using(var pen=new Pen(selected?SelectionShadow:Ink,1.5f*pixel)){
+                foreach(var end in new[]{edge.from,edge.to}){
+                    var pin=Locate(end);float size=3*pixel;
+                    float x=pin.P.X+(pin.Right?1:-1)*(size+5*pixel),y=pin.P.Y;
+                    g.DrawLine(pen,x-size,y-size,x+size,y+size);g.DrawLine(pen,x-size,y+size,x+size,y-size);
+                    DrawText(g,"待布线",small,Ink,new RectangleF(pin.P.X+(pin.Right?6:-64),pin.P.Y-16,60,14));
+                }
+            }
+            return;
+        }
         bool dim=EdgeId!=null&&!selected&&!net&&edge.id!=hoverEdge;
         Color baseInk=bands.Length==0?WireColor:bands[0];
         Color ink=edge.id==hoverEdge&&!selected?Color.Blue:net||selected&&appearance!=0?TraceStyle.Focus[appearance]:baseInk;
@@ -342,6 +374,7 @@ public partial class TopologyCanvas : Control {
                 if(edge.review.direction=="双向")DrawArrow(g,pen,line[1],line[0]);
             }
         }
+        if(edge.review!=null&&Model.evidenceStatus.Stale(edge.review.sources)&&trace.Line.Length>0){var p=trace.Line[0];DrawText(g,"!",small,Ink,new RectangleF(p.X+4,p.Y-14,12,14));}
         if(trace.Label!=null)DrawText(g,trace.Label,small,ink,trace.LabelArea,!trace.Local.Right);
     }
     static void DrawArrow(Graphics g,Pen pen,PointF previous,PointF end){
@@ -377,12 +410,16 @@ public partial class TopologyCanvas : Control {
         routeDirty=false;lastLinks=Model.Links;
         foreach(var dot in junctions)DrawJunction(g,dot);
         foreach(var p in pins){
-            int degree;bool shared=uses.TryGetValue(p,out degree)&&degree>1;
+            int degree;bool shared=!p.Projected&&uses.TryGetValue(p,out degree)&&degree>1;
             if(shared){DrawJunction(g,p.P);continue;}
             float r=start!=null&&start.Same(p.E)?5:2.6f;
             var portInk=Inks(p.Port);
             using(var f=new SolidBrush(Color.White))using(var pen=new Pen(portInk.Length==0?WireColor:portInk[0].Color,1.35f)){
                 g.FillEllipse(f,p.P.X-r,p.P.Y-r,r*2,r*2);g.DrawEllipse(pen,p.P.X-r,p.P.Y-r,r*2,r*2);}
+        }
+        if(dragTarget.HasValue&&dragging!=null&&boxes.ContainsKey(dragging)){
+            var bounds=boxes[dragging].R;bounds.Offset(dragTarget.Value.X-dragPos.X,dragTarget.Value.Y-dragPos.Y);
+            using(var pen=new Pen(Ink,Math.Max(1f,1f/Zoom)){DashStyle=DashStyle.Dash})g.DrawRectangle(pen,bounds.X,bounds.Y,bounds.Width,bounds.Height);
         }
         if(start!=null){var a=Locate(start);var b=HitPin(cursor)??new Pin{P=cursor,Right=a!=null&&!a.Right};if(a!=null)using(var path=OrthogonalRouter.Chamfered(Route(a,b)))using(var pen=new Pen(WireColor,2){DashStyle=DashStyle.Dash})g.DrawPath(pen,path);}
     }
@@ -449,8 +486,8 @@ public partial class TopologyCanvas : Control {
         base.OnMouseMove(e);if(Model==null)return;cursor=World(e.Location);float dx=e.X-down.X,dy=e.Y-down.Y;
         if(Math.Abs(dx)+Math.Abs(dy)>4)moved=true;
         if(panning){origin=new PointF(panStart.X+dx,panStart.Y+dy);Invalidate();return;}
-        if(dragging!=null&&moved){string parent=Model.Items[dragging].Parent;Model.Layout.positions[parent+"/"+dragging]=new[]{
-            Math.Max(8,8*(int)Math.Round((dragPos.X+dx/Zoom)/8)),Math.Max(8,8*(int)Math.Round((dragPos.Y+dy/Zoom)/8))};routeDirty=true;Invalidate();return;}
+        if(dragging!=null&&moved){dragTarget=new Point(Math.Max(8,8*(int)Math.Round((dragPos.X+dx/Zoom)/8)),
+            Math.Max(8,8*(int)Math.Round((dragPos.Y+dy/Zoom)/8)));Invalidate();return;}
         if(start!=null){Invalidate();return;}
         int row;var box=HitFileRow(cursor,out row);
         var pin=HitPin(cursor);bool onPin=pin!=null;
@@ -476,7 +513,10 @@ public partial class TopologyCanvas : Control {
         var file=box!=null&&row<box.Shown?box.Files[row]:null;
         bool activate=box!=null&&box.Id==pressedFileOwner&&file==pressedFile&&e.Button==MouseButtons.Left;
         pressedFileOwner=null;pressedFile=null;
-        downOnPin=false;if(dragging!=null&&moved&&OnViewChanged!=null)OnViewChanged();dragging=null;pressedModule=null;panning=false;Capture=false;
+        downOnPin=false;if(dragging!=null&&moved&&dragTarget.HasValue){
+            string parent=Model.Items[dragging].Parent;ActiveView(true).positions[parent+"/"+dragging]=new[]{dragTarget.Value.X,dragTarget.Value.Y};
+            routeDirty=true;Invalidate();if(OnViewChanged!=null)OnViewChanged();
+        }dragTarget=null;dragging=null;pressedModule=null;panning=false;Capture=false;
         if(open!=null&&OnOpenModule!=null)OnOpenModule(open);
         if(activate){
             if(file==null){if(!expandedFiles.Remove(box.Id))expandedFiles.Add(box.Id);routeDirty=true;Invalidate();}

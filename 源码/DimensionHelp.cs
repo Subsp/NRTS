@@ -20,6 +20,17 @@ public partial class MainForm {
         manage.Click+=(s,e)=>menu.Show(manage,new Point(0,manage.Height));
         menu.Items.Add("新建维度…",null,(s,e)=>Guard(()=>EditDimension(null)));
         menu.Items.Add("编辑当前维度…",null,(s,e)=>Guard(()=>EditDimension(canvas.Mode)));
+        menu.Items.Add("预览当前维度的默认规则…",null,(s,e)=>Guard(()=>{
+            RequireFormalEdit();string id=canvas.Mode;var original=model;var value=model.CurrentDefault(id);
+            Project.Check(value!=null,"此自定义维度没有随软件发布的默认规则。");
+            var dialog=Dialog("预览并采用默认规则",660,510);
+            var body=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Text=
+                "工程当前规则\r\n"+Describe(model.Registry.dimensions[id])+"\r\n\r\n软件默认规则\r\n"+Describe(value)+
+                "\r\n\r\n采用后记录变更。已采纳关系保留，可按新规则复核。"};
+            dialog.Controls.Add(body);
+            DialogButtons(dialog,"采用此规则",()=>{RequireFormalEdit();original.SaveDimension(id,value,"采用软件默认规则");RefreshAfter(original,"已保存规则决定");});
+            ShowPage(PageKey("规则预览",original.Root,id),dialog);
+        }));
         menu.Items.Add("查看变更记录…",null,(s,e)=>ShowDimensionHistory());
         toolbar.Controls.Add(manage);Disposed+=(s,e)=>menu.Dispose();
     }
@@ -51,14 +62,14 @@ public partial class MainForm {
         foreach(var h in model.Registry.history.AsEnumerable().Reverse()){
             DateTimeOffset time;
             var stamp=DateTimeOffset.TryParse(h.utc,out time)?time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"):h.utc;
-            lines.Add(stamp+"  ·  "+(h.before==null?"新建":"编辑")+"  ·  "+h.after.name);
+            lines.Add(stamp+"  ·  "+(h.decision??(h.before==null?"新建":"编辑"))+"  ·  "+h.after.name+" · 适用关系 "+h.affectedRelations);
             if(h.before!=null)lines.Add("修改前\r\n"+Describe(h.before));
             lines.Add((h.before==null?"":"修改后\r\n")+Describe(h.after));
             lines.Add("");
         }
         TextDialog("工程维度 · 变更记录",lines.Count>0?String.Join("\r\n",lines):"本工程尚无维度变更记录。",false,null);
     }
-    void EditDimension(string id){
+    void EditDimension(string id){RequireFormalEdit();
         var original=model;var d=id==null?new DimensionDefinition():original.Registry.dimensions[id];string saved=null;
         var f=Dialog(id==null?"新建工程维度":"编辑维度 · "+d.name,620,510);
             f.FormBorderStyle=FormBorderStyle.Sizable;f.MaximizeBox=true;f.MinimumSize=new Size(420,320);
@@ -77,7 +88,7 @@ public partial class MainForm {
             table.Controls.Add(hint,0,6);table.SetColumnSpan(hint,2);f.Controls.Add(table);
             Func<string,string[]> split=t=>t.Split(new[]{'、','，',',','\r','\n'},StringSplitOptions.RemoveEmptyEntries);
             string openedMode=canvas.Mode;
-            DialogButtons(f,"保存",()=>{saved=original.SaveDimension(id,new DimensionDefinition{name=fields[0].Text,question=fields[1].Text,endpoints=fields[2].Text,types=split(fields[3].Text),basis=split(fields[4].Text),exclude=fields[5].Text});
+            DialogButtons(f,"保存",()=>{RequireFormalEdit();saved=original.SaveDimension(id,new DimensionDefinition{name=fields[0].Text,question=fields[1].Text,endpoints=fields[2].Text,types=split(fields[3].Text),basis=split(fields[4].Text),exclude=fields[5].Text});
                 if(IsCurrent(original)){bool follow=canvas.Mode==openedMode;Reload(false);if(follow)Mode(saved);SetStatus("已保存工程维度及变更记录");}});
             ShowPage(PageKey("维度",original.Root,id),f);
     }

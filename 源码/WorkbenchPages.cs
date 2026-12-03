@@ -13,6 +13,11 @@ public partial class WorkbenchForm {
     readonly Dictionary<string,PickerWindow> pickers=new Dictionary<string,PickerWindow>();
     bool ending;
     internal static string PageKey(params string[] parts){return String.Join("\0",parts);}
+    internal static void PostIfOpen(Control control,Action action){
+        if(control.IsDisposed||control.Disposing||!control.IsHandleCreated)return;
+        try{control.BeginInvoke(new Action(()=>{if(!control.IsDisposed&&!control.Disposing)action();}));}
+        catch(InvalidOperationException){if(!control.IsDisposed&&!control.Disposing&&control.IsHandleCreated)throw;}
+    }
     internal void Complete(DialogResult result){DialogResult=result;if(!Modal)Close();}
     internal void ShowPage(string key,WorkbenchForm page){
         if(pagesByKey.ContainsKey(key))page.Dispose();
@@ -21,11 +26,11 @@ public partial class WorkbenchForm {
     internal WorkbenchForm ShowPage(string key,Func<WorkbenchForm> create,Action<WorkbenchForm> accepted=null){
         WorkbenchForm existing;
         if(pagesByKey.TryGetValue(key,out existing)){
-            existing.BeginInvoke(new Action(()=>{
+            PostIfOpen(existing,()=>{
                 if(existing.IsDisposed)return;
                 if(existing.WindowState==FormWindowState.Minimized)SendMessage(existing.Handle,0x112,(IntPtr)0xf120,IntPtr.Zero);
                 existing.Activate();existing.BringToFront();
-            }));return existing;
+            });return existing;
         }
         var page=create();
         try{
@@ -58,7 +63,10 @@ public partial class WorkbenchForm {
     void ClosePages(){
         if(ending)return;ending=true;
         foreach(var picker in pickers.Values)picker.Cancel();
-        foreach(var page in pagesByKey.Values.ToArray())if(!page.IsDisposed)page.Close();
+        foreach(var page in pagesByKey.Values.ToArray())if(!page.IsDisposed){
+            page.Close();
+            if(!page.IsDisposed)page.Dispose();
+        }
     }
     protected override void OnFormClosed(FormClosedEventArgs e){ClosePages();base.OnFormClosed(e);}
     protected override void Dispose(bool disposing){if(disposing)ClosePages();base.Dispose(disposing);}

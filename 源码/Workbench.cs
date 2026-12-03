@@ -9,13 +9,13 @@ using System.Windows.Forms;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:System.Reflection.AssemblyTitle(LayerDesk.WorkbenchBrand.FullName)]
 [assembly:System.Reflection.AssemblyProduct(LayerDesk.WorkbenchBrand.FullName)]
-[assembly:System.Reflection.AssemblyFileVersion("1.8.4.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.8.5.0")]
 
 namespace LayerDesk {
 internal static class WorkbenchBrand {
     public const string Name="NRTS";
     public const string FullName=Name+" (NeRd's Terminal System)";
-    public const string Title=FullName+" 1.8.4";
+    public const string Title=FullName+" 1.8.5";
     public static string Example(string name){
         string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);
         return Directory.Exists(local)?local:Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","NRTS 1.8",name));
@@ -28,7 +28,9 @@ public partial class MainForm:WorkbenchForm {
     Project model;string selected,edgeId,selectedFile;bool rebuilding;
     readonly Timer timer=new Timer{Interval=420};FileSystemWatcher watch;int refreshFailures;
     readonly ToolTip tips=new ToolTip();
-    static Font Face(float size,bool bold=false){return new Font("Microsoft YaHei UI",Math.Max(8,size*.90f),bold?FontStyle.Bold:FontStyle.Regular);}
+    static readonly Dictionary<Tuple<float,bool>,Font> faces=new Dictionary<Tuple<float,bool>,Font>();
+    static Font Face(float size,bool bold=false){var key=Tuple.Create(size,bold);Font f;
+        if(!faces.TryGetValue(key,out f))faces[key]=f=new Font("Microsoft YaHei UI",Math.Max(8,size*.90f),bold?FontStyle.Bold:FontStyle.Regular);return f;}
     static Label LabelOf(string text,Color color,float size,bool bold=false){
         return new Label{Text=text,ForeColor=color,Font=Face(size,bold),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
     }
@@ -83,7 +85,8 @@ public partial class MainForm:WorkbenchForm {
         var scopeHeader=new Panel{Dock=DockStyle.Top,Height=33,Padding=new Padding(8,2,4,1)};
         back=Btn("‹ 上一级",GoUp);back.Dock=DockStyle.Left;modeTitle.Dock=DockStyle.Fill;modeTitle.Font=Face(12,true);modeTitle.ForeColor=TextInk;modeTitle.Padding=new Padding(6,0,0,0);modeTitle.TextAlign=ContentAlignment.MiddleLeft;modeTitle.AutoEllipsis=true;
         exitPreview=Btn("退出草稿预览",()=>{draftRows=null;SetSelection(canvas.Scope,null,true,null);UpdateModulePane();});exitPreview.Dock=DockStyle.Right;exitPreview.Visible=false;
-        scopeHeader.Controls.Add(modeTitle);scopeHeader.Controls.Add(exitPreview);scopeHeader.Controls.Add(back);
+        contextButton=Btn("场景 ▾",ShowContexts);contextButton.Dock=DockStyle.Right;contextButton.Visible=false;
+        scopeHeader.Controls.Add(modeTitle);scopeHeader.Controls.Add(contextButton);scopeHeader.Controls.Add(exitPreview);scopeHeader.Controls.Add(back);
         var modes=Row(DockStyle.Fill,38);modes.Padding=new Padding(10,2,0,0);
         BuildDimensionPicker(modes);modes.AutoScroll=true;
         modes.Controls.Add(Btn("＋ 连线",()=>Guard(()=>LinkDialog(null))));modes.Controls.Add(Btn("关系文件",()=>Guard(RawEditor)));modes.Controls.Add(Btn("适配",canvas.Fit));
@@ -118,15 +121,12 @@ public partial class MainForm:WorkbenchForm {
         tree.AfterSelect+=(s,e)=>{if(rebuilding||model==null||tree.PointerSelecting)return;OpenTreeRow(e.Node);};
         tree.NodeMouseDoubleClick+=(s,e)=>{var t=(Entry)e.Node.Tag;if(t.File!=null&&!t.Folder)Guard(()=>OpenEntry(t.File));};
         tree.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&selectedFile!=null){e.Handled=true;Guard(()=>OpenEntry(selectedFile));}};
-        tree.MayDrag=n=>{var a=(Entry)n.Tag;return a.File==null?a.Id!=model.RootId:!a.Folder&&!Project.Reserved(Path.GetFileName(a.File));};
+        tree.MayDrag=n=>{if(draftRows!=null)return false;var a=(Entry)n.Tag;return a.File==null?a.Id!=model.RootId:!a.Folder&&!Project.Reserved(Path.GetFileName(a.File));};
         tree.MayDrop=CanDrop;tree.Status=s=>SetStatus(s);
         tree.MoveEntry=(a,b)=>Guard(()=>MoveEntry((Entry)a.Tag,(Entry)b.Tag));
         timer.Tick+=(s,e)=>{
             if(tree.DragActive||canvas.Capture||activeSourceMenu!=null)return;
-            try{RefreshProject();}catch(Exception ex){
-                if(++refreshFailures<=4){timer.Interval=420*refreshFailures;timer.Start();}
-                SetStatus("工程同步待重试 · "+ex.Message+"（可按 F5 刷新）",true);
-            }
+            RefreshProject();
         };
         KeyDown+=(s,e)=>{if(Shortcut(e.KeyData))e.SuppressKeyPress=true;};
         FormClosed+=(s,e)=>{StopWatch();timer.Dispose();tips.Dispose();};
@@ -147,7 +147,7 @@ public partial class MainForm:WorkbenchForm {
         string path=Path.Combine(dest.File??model.Items[dest.Id].Dir,name);
         return !File.Exists(path)&&!Directory.Exists(path);
     }
-    void MoveEntry(Entry src,Entry dest){
+    void MoveEntry(Entry src,Entry dest){RequireFormalEdit();
         if(src.File==null){MovePart(src.Id,dest.Id);return;}
         selectedFile=model.MoveDocument(src.Id,src.File,dest.Id,dest.File??model.Items[dest.Id].Dir);
         selected=dest.Id;edgeId=null;Reload(false);if(canvas.Scope!=model.RootId&&canvas.Scope!=dest.Id)Navigate(dest.Id,selectedFile,true);
@@ -178,14 +178,19 @@ public partial class MainForm:WorkbenchForm {
         try{WatchDirectory();}catch(Exception ex){SetStatus("目录监听待重试 · "+ex.Message,true);}
         QueueRefresh();
     }
-    void RefreshProject(){
+    bool scanBusy,scanQueued;
+    async void RefreshProject(){
         timer.Stop();
-        // Arm the watcher before scanning so files created during the scan are included on the next pass.
-        Exception watchError=null;
-        if(watch==null||!watch.EnableRaisingEvents)try{StopWatch();WatchDirectory();}catch(Exception ex){watchError=ex;}
-        Reload(false);
-        if(watchError!=null)throw new IOException("已读取目录，自动监听暂不可用。",watchError);
-        refreshFailures=0;
+        if(scanBusy){scanQueued=true;return;}
+        scanBusy=true;var origin=model;
+        try{
+            if(watch==null||!watch.EnableRaisingEvents){StopWatch();WatchDirectory();}
+            var snapshot=await System.Threading.Tasks.Task.Run(()=>new Project(origin.Root));
+            if(!IsDisposed&&!Disposing&&Object.ReferenceEquals(model,origin)&&!scanQueued)Bind(snapshot,false);
+            refreshFailures=0;
+        }catch(Exception ex){if(!IsDisposed&&!Disposing){SetStatus("工程同步待重试 · "+ex.GetBaseException().Message,true);
+            if(++refreshFailures<=4){timer.Interval=420*refreshFailures;timer.Start();}}}
+        finally{scanBusy=false;if(scanQueued&&!IsDisposed&&!Disposing){scanQueued=false;QueueRefresh();}}
     }
     void Reload(bool reset){Bind(new Project(model.Root),reset);}
     void Bind(Project p,bool reset){
@@ -204,9 +209,10 @@ public partial class MainForm:WorkbenchForm {
             int index=inspectorDocumentFiles.Items.IndexOf(keepDoc);if(index>=0)inspectorDocumentFiles.SelectedIndex=index;
         }
         if(top!=null){var n=tree.Nodes.Find(top,true).FirstOrDefault();if(n!=null&&n.IsVisible)tree.TopNode=n;}
+        RefreshProofStatus(p);
         location.Text=p.Items[p.RootId].Part.name+"    /    本地工程";tips.SetToolTip(location,p.Root);
         Text=WorkbenchBrand.Title+" · "+p.Items[p.RootId].Part.name;
-        counts.Text=p.Items.Count+" 个对象    "+p.Links.edges.Count+" 条关系";SetModeButtons();UpdateModulePane();SetStatus("已同步到工程目录");
+        counts.Text=p.Items.Count+" 个对象    "+p.Links.edges.Count+" 条关系";SetModeButtons();UpdateModulePane();SetStatus(p.LinkDiagnostic!=null?"关系已隔离，使用「编辑关系文件」修复 · "+p.LinkDiagnostic:p.StorageNotice??"已同步到工程目录",p.LinkDiagnostic!=null);
     }
     void Remember(TreeNode n,HashSet<string> set){if(n.IsExpanded)set.Add(n.Name);foreach(TreeNode ch in n.Nodes)Remember(ch,set);}
     void Restore(TreeNode n,HashSet<string> set,bool reset){if(reset&&model.Layout.folded.Contains(n.Name))return;if(set.Contains(n.Name)||(reset&&n.Nodes.Cast<TreeNode>().Any(x=>((Entry)x.Tag).File==null)))n.Expand();foreach(TreeNode ch in n.Nodes)Restore(ch,set,reset);}
@@ -289,7 +295,7 @@ public partial class MainForm:WorkbenchForm {
         TextDialog("连线详情",edge.name+"\r\n"+model.DimensionName(edge.dimension)+"\r\n"+ends,false,null);
     }
     void Details(){
-        info.SuspendLayout();try{while(info.Controls.Count>0){var c=info.Controls[0];info.Controls.Remove(c);c.Dispose();}
+        info.SuspendLayout();try{while(info.Controls.Count>0){var c=info.Controls[0];tips.SetToolTip(c,null);info.Controls.Remove(c);c.Dispose();}
             if(edgeId!=null){
                 var e=model.Links.edges.FirstOrDefault(x=>x.id==edgeId);if(e==null)return;
                 InfoText("选中连线",25);InfoText(String.IsNullOrEmpty(e.name)?model.DimensionName(e.dimension)+"连接":e.name,38,true);
@@ -298,7 +304,7 @@ public partial class MainForm:WorkbenchForm {
                 bool directed=e.MatchesReview()&&e.review.direction=="单向";
                 InfoText(directed?"源端":"端点一",23);InfoText(EndLabel(e.from),55,true);InfoText(directed?"目的端":"端点二",23);InfoText(EndLabel(e.to),55,true);
                 if(e.review!=null){
-                    if(e.MatchesReview())InfoText(model.DimensionName(e.dimension)+" · "+e.review.direction+" · 已核对来源",32,true);
+                    if(e.MatchesReview())InfoText(model.DimensionName(e.dimension)+" · "+e.review.direction+" · "+model.evidenceStatus.Describe(e.review.sources)+" · "+(e.review.semanticReview==null?"语义无独立记录":"人工结论 "+e.review.semanticReview.verdict),58,true);
                     else InfoText("当前端点、名称或维度与复核时不同。",44,true);
                     InfoBtn("查看归档依据",()=>ShowReview(e.review));
                     if(e.review.sources!=null&&e.review.sources.Count>0)InfoBtn("打开引用原文",()=>OpenEdgeSource(e.review));
@@ -322,8 +328,24 @@ public partial class MainForm:WorkbenchForm {
                 }return;
             }
             InfoText(it.Parent==null?"工程根对象":String.IsNullOrWhiteSpace(it.Part.kind)?"物理对象":it.Part.kind,23);InfoText(it.Part.name,36,true);
+            InfoText((it.Part.category??"未指定类别")+" · 对象 "+it.Part.id,39);
+            List<RefinementRow> associated;
+            if(canvas.Model!=null&&canvas.Model.participatingRows.TryGetValue(selected,out associated)){
+                foreach(var row in associated.Where(r=>r.kind=="sketch").OrderBy(r=>r.key)){
+                    InfoText("示意 · "+row.left+"　"+row.name+"　"+row.right,38);
+                    foreach(bool left in new[]{true,false}){
+                        var m=Project.MentionOf(row,left);var d=model.Decision(m.id);
+                        if(draftRows==null&&Project.Confirmed(m,d)&&d.targetId==selected)InfoBtn(m.label+" · 对应判断",()=>IdentityDialog(m,null));
+                    }
+                }
+                foreach(var citation in canvas.Model.Items[selected].Part.literature){
+                    string path=LayerLiterature.Resolve(model,citation);
+                    if(path!=null)InfoBtn(citation.file+" · "+citation.location,()=>ShowOriginal(path,citation));
+                }
+            }
             AddObjectLiterature(selected);
             if(ObjectDocuments(selected).Count>0||model.Children(selected).Count>0)InfoBtn(RefinementDialog.ActionTitle,()=>ReadTopology(it.Part.id,canvas.Mode));
+            var proofState=model.evidenceStatus.Describe(it.Part.literature);if(proofState!="")InfoText(proofState,28,true);
             if(!String.IsNullOrWhiteSpace(it.Part.note))InfoText(it.Part.note,63);
             if(it.Part.documentParameters!=null){
                 foreach(string path in it.Files){FactSet set;
@@ -333,7 +355,7 @@ public partial class MainForm:WorkbenchForm {
             }
             InfoBtn("编辑属性",EditPart);
             if(model.Dimension(it.Part.preferredDimension))InfoText("默认维度  ·  "+model.DimensionName(it.Part.preferredDimension));
-            if(it.Part.preferredDimension!=canvas.Mode)InfoBtn("将当前维度设为对象默认",()=>{model.SetPreferredDimension(it.Part.id,canvas.Mode);Reload(false);SetStatus("已保存对象的默认维度");});
+            if(it.Part.preferredDimension!=canvas.Mode)InfoBtn("将当前维度设为对象默认",()=>{RequireFormalEdit();model.SetPreferredDimension(it.Part.id,canvas.Mode);Reload(false);SetStatus("已保存对象的默认维度");});
             InfoText("所属目录",27,true);InfoText(it.Dir==model.Root?"工程根目录":it.Dir.Substring(model.Root.Length+1),34);
             if(it.Parent!=null)InfoBtn("移动到…",MoveDialog);
             var ports=it.Part.ports.Where(p=>p.dimension==canvas.Mode).ToList();InfoText(ModeName+"端口  ·  "+ports.Count,34,true);
@@ -357,13 +379,13 @@ public partial class MainForm:WorkbenchForm {
     }
     bool IsCurrent(Project origin){return String.Equals(model.Root,origin.Root,StringComparison.OrdinalIgnoreCase);}
     void RefreshAfter(Project origin,string message){if(IsCurrent(origin)){Reload(false);SetStatus(message);}}
-    void InspectParameters(Item item,string path){
-        var origin=model;ShowPage(PageKey("参数",origin.Root,item.Part.id,path),()=>new ParameterDialog(origin,item.Part.id,path),
+    void InspectParameters(Item item,string path){RequireFormalEdit();
+        var origin=model;ShowPage(PageKey("参数",origin.Root,item.Part.id,path),()=>new ParameterDialog(origin,item.Part.id,path,RequireFormalEdit),
             f=>RefreshAfter(origin,"所选参数及原文页码已写入对象"));
     }
     void Mode(string m){canvas.SetMode(m);edgeId=null;SetSelection(selected??canvas.Scope,null,true,selectedFile);SetModeButtons();UpdateModulePane();}
     void ShowReview(EdgeReview r,string header=null){
-        var lines=new List<string>{r.name,model.DimensionName(r.dimension)+" · "+r.direction,r.note??""};
+        var lines=new List<string>{r.name,model.DimensionName(r.dimension)+" · "+r.direction,r.note??"",model.evidenceStatus.Describe(r.sources),r.semanticReview==null?"语义无独立记录":"人工结论 · "+r.semanticReview.verdict+" · "+r.semanticReview.reason+" · "+r.semanticReview.utc};
         if(!String.IsNullOrWhiteSpace(r.relationType))lines.Add(String.Join(" · ",new[]{r.relationType,r.carrier,r.claimLevel,r.pathKind,r.variant,r.condition}.Where(x=>!String.IsNullOrWhiteSpace(x))));
         foreach(var source in r.sources??new List<EvidenceSource>()){
             if(source==null)continue;
@@ -384,59 +406,65 @@ public partial class MainForm:WorkbenchForm {
         path=>{Bind(new Project(path),true);StartWatch();});}
     void NewProject(){Ask("工程","新建工程","工程名称","",name=>Browse(PageKey("新工程目录",name),
         ()=>new FolderBrowserDialog{Description="选择新工程的上级目录"},path=>{Bind(new Project(Project.Create(path,name)),true);StartWatch();}));}
+    void RequireFormalEdit(){
+        Project.Check(draftRows==null,"当前为只读草稿。请先点击「退出草稿预览」再编辑正式工程。");
+        Project.Check(canvas.Model==null||!(new[]{canvas.Selected,canvas.EdgeId}).Any(k=>k!=null&&canvas.Model.displayRows.ContainsKey(k)),
+            "当前选中示意角色。请在工程树选择具体对象后编辑。");
+    }
     string Current{get{return selected??canvas.Scope;}}
-    void EditPart(){
+    void EditPart(){RequireFormalEdit();
         var origin=model;string id=Current,mode=canvas.Mode;var initial=origin.Items[id];
-        var d=Dialog("对象属性",475,238);var name=Field(d,"显示名称",13,initial.Part.name);var note=Field(d,"说明",75,initial.Part.note??"");
+        var d=Dialog("对象属性",475,300);var name=Field(d,"显示名称",13,initial.Part.name);var note=Field(d,"说明",75,initial.Part.note??"");
+        var category=SelectField(d,"对象类别",137,Project.Categories);category.SelectedIndex=Math.Max(0,Array.IndexOf(Project.Categories,initial.Part.category));
         DialogButtons(d,"保存",()=>{
-            var fresh=new Project(origin.Root);
+            RequireFormalEdit();var fresh=new Project(origin.Root);
             Project.Check(fresh.Items.ContainsKey(id)&&fresh.Items[id].Original==initial.Original,"对象已变更，请重新打开。");
             var proof=name.Text.Trim()==initial.Part.name?null:GraphNames.CheckManual(fresh,id,mode,name.Text.Trim());
-            fresh.EditPart(id,name.Text,note.Text,proof);RefreshAfter(origin,"对象属性已保存");
+            fresh.EditPart(id,name.Text,note.Text,proof,category.Text);RefreshAfter(origin,"对象属性已保存");
         });ShowPage(PageKey("属性",origin.Root,id),d);
     }
-    void DocumentTags(){
+    void DocumentTags(){RequireFormalEdit();
         var origin=model;string id=Current;var item=origin.Items[id];var files=item.Files;
         Pick(PageKey(origin.Root,id),"资料标签","选择资料",files.Select(f=>Project.DocumentKey(item,f)).ToArray(),files,choice=>{
             var d=Dialog("资料标签",450,180);string[] tags=null;if(item.Part.documentTags!=null)item.Part.documentTags.TryGetValue(Project.DocumentKey(item,choice),out tags);
             var field=Field(d,"标签（多个标签用逗号分隔）",15,String.Join("，",tags??new string[0]));
-            DialogButtons(d,"保存",()=>{var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id)&&fresh.Items[id].Original==item.Original,"对象已变更，请重新打开。");
+            DialogButtons(d,"保存",()=>{RequireFormalEdit();var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id)&&fresh.Items[id].Original==item.Original,"对象已变更，请重新打开。");
                 fresh.TagDocument(id,choice,field.Text.Split(new[]{',','，'},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()).Where(x=>x.Length>0).Distinct().ToArray());
                 RefreshAfter(origin,"资料标签已保存");});ShowPage(PageKey("标签",origin.Root,id,choice),d);
         });
     }
-    void NewPart(){var origin=model;string parent=Current,mode=canvas.Mode;
+    void NewPart(){RequireFormalEdit();var origin=model;string parent=Current,mode=canvas.Mode;
         Ask(PageKey(origin.Root,parent,mode),"新建子对象","加入「"+origin.Items[parent].Part.name+"」的原文名称或常规名称","",s=>{
-            var fresh=new Project(origin.Root);var proof=GraphNames.CheckManual(fresh,parent,mode,s);string added=fresh.AddPart(parent,s,proof);
+            RequireFormalEdit();var fresh=new Project(origin.Root);var proof=GraphNames.CheckManual(fresh,parent,mode,s);string added=fresh.AddPart(parent,s,proof);
             if(IsCurrent(origin)&&Current==parent){selected=added;edgeId=null;selectedFile=null;Reload(false);canvas.Fit();}
             else RefreshAfter(origin,"子对象已添加");
         });}
-    void NewPort(){var origin=model;string id=Current,mode=canvas.Mode;
+    void NewPort(){RequireFormalEdit();var origin=model;string id=Current,mode=canvas.Mode;
         Ask(PageKey(origin.Root,id,mode),"添加"+ModeName+"端口","端口原文名称或常规名称","",s=>{
-            var fresh=new Project(origin.Root);var proof=GraphNames.CheckManual(fresh,id,mode,s);fresh.AddPort(id,s,mode,proof);RefreshAfter(origin,"端口已添加");
+            RequireFormalEdit();var fresh=new Project(origin.Root);var proof=GraphNames.CheckManual(fresh,id,mode,s);fresh.AddPort(id,s,mode,proof);RefreshAfter(origin,"端口已添加");
         });}
-    void AddDocument(){var origin=model;string id=Current,title="将资料复制到 "+origin.Items[id].Part.name;
+    void AddDocument(){RequireFormalEdit();var origin=model;string id=Current,title="将资料复制到 "+origin.Items[id].Part.name;
         Browse(PageKey("添加资料",origin.Root,id),()=>new OpenFileDialog{Title=title,CheckFileExists=true},file=>{
-            var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id),"目标对象已移除。");
+            RequireFormalEdit();var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id),"目标对象已移除。");
             string name=Path.GetFileName(file);Project.Check(!Project.Reserved(name),"此名称由工程格式使用，请先更名。");
             File.Copy(file,Path.Combine(fresh.Items[id].Dir,name),false);RefreshAfter(origin,"资料已添加");
         });}
     void MovePart(string id,string to){model.Move(id,to);selected=id;edgeId=null;selectedFile=null;Reload(false);
         if(!model.Below(id,canvas.Scope))Navigate(to,null,true);canvas.Fit();SetStatus("已移动对象目录，端口连接按标识保留");}
-    void MoveDialog(){var origin=model;var id=Current;var list=origin.Order.Where(x=>!origin.Below(x,id)&&x!=origin.Items[id].Parent).ToList();
+    void MoveDialog(){RequireFormalEdit();var origin=model;var id=Current;var list=origin.Order.Where(x=>!origin.Below(x,id)&&x!=origin.Items[id].Parent).ToList();
         Project.Check(list.Count>0,"没有其他可用的目标对象。");
         Pick(PageKey(origin.Root,id),"移动对象","移入哪个对象？",list.Select(x=>x==origin.RootId?origin.Items[x].Part.name:origin.Items[x].Dir.Substring(origin.Root.Length+1)).ToArray(),list,
-            target=>{var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id)&&fresh.Items[id].Parent==origin.Items[id].Parent,"对象已移动，请重新选择。");
+            target=>{RequireFormalEdit();var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id)&&fresh.Items[id].Parent==origin.Items[id].Parent,"对象已移动，请重新选择。");
                 fresh.Move(id,target);RefreshAfter(origin,"已移动对象目录，端口连接按标识保留");});}
     string EndpointPort(End e){return canvas.PortReference(model.Items[e.node].Part.ports.First(p=>p.id==e.port));}
-    string EndLabel(End e){return model.Items[e.node].Part.name+" / "+EndpointPort(e);}
-    void Wire(End a,End b,string existing,bool moveFirst){
+    string EndLabel(End e){return model.EndpointText(e);}
+    void Wire(End a,End b,string existing,bool moveFirst){RequireFormalEdit();
         if(a.Same(b))return;var list=model.Links.edges.ToList();var old=list.Find(x=>x.id==existing);
         var next=new Edge{id=old==null?Project.Key():old.id,dimension=canvas.Mode,name=old==null?"连接":old.name,sketchNote=old==null?null:old.sketchNote,from=moveFirst&&old!=null?b:a,to=moveFirst&&old!=null?a:b};
         SaveEdge(list,next);
     }
     void SaveEdge(List<Edge> list,Edge e){SaveEdge(model,canvas.Scope,list,e);}
-    void SaveEdge(Project target,string scope,List<Edge> list,Edge e){
+    void SaveEdge(Project target,string scope,List<Edge> list,Edge e){RequireFormalEdit();
         Project.Check(!e.from.Same(e.to),"请选择两个不同的端口。");
         int i=list.FindIndex(v=>v.id==e.id);
         if(i<0||list[i].name!=e.name)GraphNames.CheckManual(target,scope,e.dimension,e.name,true);
@@ -449,30 +477,59 @@ public partial class MainForm:WorkbenchForm {
         if(canvas.Scope==scope&&canvas.Mode==e.dimension)SelectItem(null,e.id,false);
         UpdateModulePane();counts.Text=model.Items.Count+" 个对象    "+list.Count+" 条关系";SetStatus("已保存到 关系.json");
     }
-    void DeleteLink(Edge e){
+    void DeleteLink(Edge e){RequireFormalEdit();
         var origin=model;string version=origin.LinkText,id=e.id;
         WorkbenchNotice.Show(this,"移除「"+e.name+"」的连接？","移除连线",()=>{
-            var fresh=new Project(origin.Root);
+            RequireFormalEdit();var fresh=new Project(origin.Root);
             Project.Check(fresh.LinkText==version&&fresh.Links.edges.Any(x=>x.id==id),"关系文件已更改，请重新选择。");
             fresh.SaveEdges(fresh.Links.edges.Where(x=>x.id!=id));RefreshAfter(origin,"已移除连线");
         },PageKey(origin.Root,id));
     }
-    void LinkDialog(Edge edit){
+    Func<End> EndpointPicker(Form dialog,Project origin,string scope,string caption,int top,List<End> choices,End initial){
+        var sorted=choices.OrderByDescending(e=>origin.Below(e.node,scope)).ThenBy(origin.EndpointText,StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e=>e.node,StringComparer.Ordinal).ThenBy(e=>e.port,StringComparer.Ordinal).ToList();
+        var search=Field(dialog,caption+" · 搜索名称、路径或标识",top,"");
+        var pick=new WorkbenchTheme.Choices{Left=16,Top=top+54,Width=dialog.ClientSize.Width-138,DropDownStyle=ComboBoxStyle.DropDownList};
+        var jump=Btn("定位对象",()=>{});jump.Left=pick.Right+4;jump.Top=pick.Top;jump.Width=96;
+        var filtered=new List<End>();
+        Func<End> current=()=>pick.SelectedIndex<0?null:filtered[pick.SelectedIndex];
+        Action<End> filter=keep=>{
+            string query=search.Text.Trim();pick.BeginUpdate();
+            try{pick.Items.Clear();filtered.Clear();
+                foreach(var e in sorted){
+                    string label=(origin.Below(e.node,scope)?"本层":"外部")+" · "+origin.EndpointText(e);
+                    if(query.Length>0&&(label+" "+e.node+" "+e.port).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0)continue;
+                    filtered.Add(e);pick.Items.Add(label);
+                }
+                pick.SelectedIndex=keep==null?-1:filtered.FindIndex(e=>e.Same(keep));
+                if(pick.SelectedIndex<0&&filtered.Count==1)pick.SelectedIndex=0;
+            }finally{pick.EndUpdate();}
+        };
+        search.TextChanged+=(s,e)=>filter(current());jump.Click+=(s,e)=>Guard(()=>{
+            var end=current();Project.Check(end!=null&&IsCurrent(origin)&&model.Items.ContainsKey(end.node),"请选择有效的端点。");Navigate(end.node,null,true);Activate();
+        });
+        dialog.Controls.Add(pick);dialog.Controls.Add(jump);filter(initial);return current;
+    }
+    void LinkDialog(Edge edit){RequireFormalEdit();
         var origin=model;string mode=canvas.Mode,scope=canvas.Scope,version=origin.LinkText;var options=(from id in model.Order from port in model.Items[id].Part.ports where port.dimension==mode select new End{node=id,port=port.id}).ToList();
         var sources=edit==null?options.Where(e=>model.Below(e.node,canvas.Scope)).ToList():options;
         Project.Check(sources.Count>0,"请先在当前模块或子模块中添加此维度的端口。");
-        Project.Check(options.Count>=2,"请先在此维度添加两个端口。");var d=Dialog(edit==null?"创建连线":"编辑连线",510,mode=="示意图"?377:315);
-            var name=Field(d,"名称",18,edit==null?"连接":edit.name);var a=SelectField(d,"端点一",79,sources.Select(EndLabel).ToArray());var b=SelectField(d,"端点二",141,options.Select(EndLabel).ToArray());
-            var left=edit==null?sources.FindIndex(e=>e.node==selected):sources.FindIndex(e=>e.Same(edit.from));a.SelectedIndex=Math.Max(0,left);b.SelectedIndex=edit==null?(options.IndexOf(sources[a.SelectedIndex])+1)%options.Count:options.FindIndex(e=>e.Same(edit.to));
-            var note=mode=="示意图"?Field(d,"手工说明（可选）",203,edit==null?"":edit.sketchNote??""):null;
-            DialogButtons(d,"保存",()=>{var fresh=new Project(origin.Root);
+        Project.Check(options.Count>=2,"请先在此维度添加两个端口。");var d=Dialog(edit==null?"创建连线":"编辑连线",705,mode=="示意图"?459:401);
+            var name=Field(d,"名称",18,edit==null?"连接":edit.name);
+            var initial=edit==null?sources.FirstOrDefault(e=>e.node==selected)??sources[0]:edit.from;
+            var a=EndpointPicker(d,origin,scope,"端点一",78,sources,initial);
+            var b=EndpointPicker(d,origin,scope,"端点二",175,options,edit==null?options.First(e=>!e.Same(initial)):edit.to);
+            var note=mode=="示意图"?Field(d,"手工说明（可选）",270,edit==null?"":edit.sketchNote??""):null;
+            DialogButtons(d,"保存",()=>{RequireFormalEdit();var fresh=new Project(origin.Root);
                 if(edit!=null)Project.Check(fresh.LinkText==version,"连线已更改，请重新打开。");
-                var next=new Edge{id=edit==null?Project.Key():edit.id,dimension=mode,name=name.Text.Trim(),sketchNote=note==null?null:note.Text.Trim(),from=sources[a.SelectedIndex],to=options[b.SelectedIndex]};
+                var from=a();var to=b();Project.Check(from!=null&&to!=null,"请为两端选择具体端口。");
+                Project.Check(origin.EndpointText(from)==fresh.EndpointText(from)&&origin.EndpointText(to)==fresh.EndpointText(to),"对象路径或端口已更改，请重新核对。");
+                var next=new Edge{id=edit==null?Project.Key():edit.id,dimension=mode,name=name.Text.Trim(),sketchNote=note==null?null:note.Text.Trim(),from=from,to=to};
                 SaveEdge(fresh,scope,fresh.Links.edges.ToList(),next);});
             ShowPage(PageKey("连线",origin.Root,scope,mode,edit==null?"":edit.id),d);
     }
-    void RawEditor(){var initial=model;string scope=canvas.Scope;string s=File.Exists(Path.Combine(model.Root,Project.LinksFile))?File.ReadAllText(Path.Combine(model.Root,Project.LinksFile)):Project.Json(model.Links);
-        TextDialog("编辑关系文件 · 关系.json",s,true,t=>{var fresh=new Project(initial.Root,true);Project.Check((fresh.LinkText??Project.Json(fresh.Links))==s,"磁盘文件已更新，请重新打开。");
+    void RawEditor(){RequireFormalEdit();var initial=model;string scope=canvas.Scope;string s=File.Exists(Path.Combine(model.Root,Project.LinksFile))?File.ReadAllText(Path.Combine(model.Root,Project.LinksFile)):Project.Json(model.Links);
+        TextDialog("编辑关系文件 · 关系.json",s,true,t=>{RequireFormalEdit();var fresh=new Project(initial.Root,true);Project.Check((fresh.LinkText??Project.Json(fresh.Links))==s,"磁盘文件已更新，请重新打开。");
             foreach(var e in fresh.ReadLinks(t).edges)if(!initial.Links.edges.Any(old=>old.id==e.id&&old.name==e.name)&&!String.IsNullOrEmpty(e.name))
                 GraphNames.CheckManual(fresh,scope,e.dimension,e.name,true);
             fresh.SetLinks(t);RefreshAfter(initial,"关系文件已保存");});}
@@ -508,6 +565,18 @@ public partial class MainForm:WorkbenchForm {
 }
 public static class EntryPoint {
     [STAThread] public static void Main(string[] args){
+        if(args.Length==3&&args[0]=="--check-project-copy"){
+            try{var project=new Project(args[1]);File.WriteAllText(args[2],Project.Json(new{objects=project.Items.Count,
+                edges=project.Links.edges.Count,sketches=(project.Links.layerSketches??new List<RefinementRow>()).Count,
+                diagnostic=project.LinkDiagnostic,objectIds=project.Order,dimensions=project.Registry.dimensions.Keys.ToArray()}));
+                if(!String.IsNullOrEmpty(project.LinkDiagnostic))Environment.ExitCode=1;
+            }catch(Exception ex){File.WriteAllText(args[2],Project.Json(new{diagnostic=ex.GetBaseException().Message}));Environment.ExitCode=1;}return;
+        }
+        if(args.Length==2&&args[0]=="--agent-tools"){
+            try{string cli=null;try{cli=ParameterAgent.FindCli(Environment.GetEnvironmentVariable("TOPOLOGY_CODEX"));}catch(InvalidDataException){}
+                File.WriteAllText(args[1],Project.Json(new{python=SourceDocument.PythonRuntime(),codex=cli}));}
+            catch(Exception ex){File.WriteAllText(args[1],Project.Json(new{error=ex.Message}));Environment.ExitCode=1;}return;
+        }
         if(args.Length==3&&args[0]=="--render-presentation"){
             try{SlideExport.WritePdf(args[1],args[2]);}
             catch(Exception ex){Console.OutputEncoding=Encoding.UTF8;Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
@@ -525,7 +594,14 @@ public static class EntryPoint {
                 var owner=RefinementArchive.Resolve(null,candidate,file);var form=new MainForm(owner.Root);
                 form.Shown+=(s,e)=>form.BeginInvoke(new Action(()=>form.OpenArchive(file)));Application.Run(form);
             }else{
-                string path=args.Length>0?args[0]:WorkbenchBrand.Example("Rainlily 示例工程");Application.Run(new MainForm(path));
+                var missing=StartWindow.Missing(AppDomain.CurrentDomain.BaseDirectory);
+                string path=args.Length>0?args[0]:null;
+                if(path==null||missing.Length>0||!File.Exists(Path.Combine(path,Project.ObjectFile))){
+                    string hint=missing.Length>0?"发行包缺少："+String.Join("、",missing)+"。请从完整发行包补齐。":
+                        path!=null?"未找到工程："+path:null;
+                    using(var welcome=new StartWindow(hint)){Application.Run(welcome);path=welcome.SelectedProject;}
+                }
+                if(path!=null)Application.Run(new MainForm(path));
             }
         }
         catch(Exception ex){WorkbenchNotice.Show(null,ex.Message,"无法打开 "+WorkbenchBrand.Name);}

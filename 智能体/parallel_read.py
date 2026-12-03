@@ -1,8 +1,9 @@
 """Isolated model readers followed by a single cross-document synthesis."""
 import json
-import shutil
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from proposal_io import model_rows
 from reader import board_event, read_json, save
 
 
@@ -17,7 +18,22 @@ def journal(folder):
     path = folder / "阅读记录.jsonl"
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    rows = []
+    with path.open("rb") as stream:
+        for n, raw in enumerate(stream, 1):
+            if not raw.strip():
+                continue
+            try:
+                event = json.loads(raw)
+                if not isinstance(event, dict):
+                    raise ValueError("记录不是对象")
+                rows.append(event)
+            except (UnicodeError, ValueError) as exc:
+                error = f"阅读日志第 {n} 行损坏：{exc}"
+                if stream.peek(1) or raw.endswith(b"\n"):
+                    raise ValueError(error) from exc
+                rows.append({"tool":"journal", "error":error+"；已恢复此前完整记录，请重读中断部分。"})
+    return rows
 
 
 def collect(run_dir, catalog, task, instructions, groups, workers, schema, invoke, check):
@@ -39,16 +55,20 @@ def collect(run_dir, catalog, task, instructions, groups, workers, schema, invok
                   "只输出 evidence 和 gaps。gaps 简述待跨组核对之处。每份优先保留与任务最相关的短引文。\n"
                   + json.dumps(assignment, ensure_ascii=False))
         invoke(folder, prompt, schema)
-        report = read_json(folder / "proposal.json")
+        report, structural = model_rows(folder,schema)
         events = journal(folder)
         reads = {e["read_id"]: e for e in events if "read_id" in e and e.get("doc") in allowed}
         if not reads:
             raise ValueError("未取得本组原文阅读记录")
         facts, gaps, rejected, seen = [], list(report["gaps"]), [], set()
+        gaps.extend(structural)
+        gaps.extend(e["error"] for e in events if e.get("tool")=="journal")
+        from collections import Counter
+        counts=Counter(item["id"] for item in report["evidence"])
         for item in report["evidence"]:
             key = item["id"]
-            if not key.strip() or key in seen:
-                raise ValueError("组内证据编号为空或重复")
+            if not key.strip() or counts[key]!=1:
+                rejected.append({"evidence":item,"reason":"组内证据编号为空或重复"});continue
             seen.add(key)
             try:
                 proof = check(item, reads, allowed)
@@ -91,8 +111,8 @@ def collect(run_dir, catalog, task, instructions, groups, workers, schema, invok
         for index, docs in enumerate(groups, 1):
             rows, gaps, read_docs = results.get(index, ([], [], []))
             if index in results:
-                with (base / f"{index:03}" / "阅读记录.jsonl").open("rb") as source:
-                    shutil.copyfileobj(source, combined)
+                for event in journal(base / f"{index:03}"):
+                    combined.write((json.dumps(event, ensure_ascii=False)+"\n").encode("utf-8"))
             facts.extend(row for row, _, _ in rows)
             handoff.append({"documents": [d["id"] for d in docs], "gaps": gaps,
                             "read": read_docs,

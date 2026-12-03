@@ -7,10 +7,17 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
-import pypdfium2 as pdf
+# Text and native design reading remain available without the optional image stack.
+def pdf_document(data):
+    try:
+        from pypdfium2 import PdfDocument
+    except ImportError as error:
+        raise ValueError("缺少文档渲染依赖，请运行发行目录的 环境检查.ps1") from error
+    return PdfDocument(data)
+
 from easyeda import EXTENSIONS as EASYEDA, design_lines
 import slides
-from PIL import Image, ImageOps
+
 
 TEXT = {".txt", ".md", ".csv", ".tsv", ".svg", ".dxf", ".net", ".kicad_sch",
         ".c", ".h", ".cpp", ".hpp", ".cs", ".py", ".rs", ".js", ".ts",
@@ -42,13 +49,27 @@ class Source:
         self.ext = path.suffix.lower()
         if self.ext not in SUPPORTED:
             raise ValueError("当前阅读器无法解码此格式")
-        self.data = path.read_bytes()
+        limit = 64 * 1024 * 1024
+        with path.open("rb") as stream:
+            if path.stat().st_size > limit:
+                raise ValueError("单份文献超过 64 MiB，请按图页或章节拆分后阅读。")
+            self.data = stream.read(limit+1)
+        if len(self.data) > limit:
+            raise ValueError("读取中的文献变大，请拆分后重试。")
+        self.byte_length = len(self.data)
         self.digest = sha256(self.data).hexdigest()
-        self.pdf = pdf.PdfDocument(self.data) if self.ext == ".pdf" else None
+        self.pdf = pdf_document(self.data) if self.ext == ".pdf" else None
         self.slide_pages = slides.pages(self.data) if self.ext == ".pptx" else None
         if self.ext in TEXT:
             encoding = "utf-16" if self.data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-            self.lines = self.data.decode(encoding).splitlines()
+            if encoding == "utf-8-sig" and b"\x00" in self.data[:256]:
+                raise ValueError("文本含空字符，请以带字节顺序标记的 UTF-16 或 UTF-8 重新保存。")
+            try:
+                content = self.data.decode(encoding)
+            except UnicodeDecodeError as error:
+                raise ValueError("无法识别文本编码，请转换为 UTF-8 或带字节顺序标记的 UTF-16。") from error
+            self.lines = content.splitlines()
+            self.data = None
         elif self.ext in EASYEDA:
             self.lines = list(design_lines(self.data))
             self.data = None
@@ -75,7 +96,7 @@ class Source:
 
     def image(self, n, region):
         if self.slide_pages is not None and self.pdf is None:
-            document = pdf.PdfDocument(slides.render(self.data))
+            document = pdf_document(slides.render(self.data))
             if len(document) != self.count:
                 document.close()
                 raise ValueError("渲染页数与演示文稿不一致，无法核对图面页码")
@@ -97,6 +118,7 @@ class Source:
                 page.close()
         if self.ext not in IMAGES:
             raise ValueError("此文献没有图页")
+        from PIL import Image, ImageOps
         with Image.open(io.BytesIO(self.data)) as raw:
             im = ImageOps.exif_transpose(raw)
             w, h = im.size
@@ -122,9 +144,13 @@ class Reader:
             path = self.sources[key]["path"]
             if not path:
                 raise ValueError("原件缺失")
+            while self.cache and (len(self.cache) >= 3 or sum(s.byte_length for s in self.cache.values()) + Path(path).stat().st_size > 64*1024*1024):
+                old = self.cache.pop(next(iter(self.cache)))
+                if old.pdf is not None:
+                    old.pdf.close()
             self.cache[key] = Source(Path(path))
         src = self.cache[key]
-        event = {"tool":name, "doc":key, "sha256":src.digest, "unit":src.unit}
+        event = {"tool":name, "doc":key, "sha256":src.digest, "unit":src.unit, "count":src.count}
         blocks = []
         if name == "inspect_document":
             event.update(count=src.count)
@@ -143,7 +169,7 @@ class Reader:
                     hits.append({"position":i,"preview":line[max(0,pos-45):pos+100]})
                     if len(hits)==12:
                         break
-            event.update(query=args["query"], hits=hits)
+            event.update(query=args["query"], start=start, end=i, hits=hits)
         elif name == "read_text":
             start = integer(args["start"],1,src.count,"起点")
             if src.ext in IMAGES:
@@ -159,7 +185,7 @@ class Reader:
             # Store the true first line even when continuing a long window.
             first = start+body[:offset].count("\n") if src.unit=="行" else start
             last = first+fragment.count("\n") if src.unit=="行" else end
-            event.update(start=first,end=last,text=fragment,offset=offset,
+            event.update(start=first,end=last,requestedStart=start,requestedEnd=end,text=fragment,offset=offset,
                          nextOffset=offset+len(fragment) if offset+len(fragment)<len(body) else None)
         elif name == "view_page":
             page = integer(args["page"],1,src.count,"页码")
@@ -173,7 +199,7 @@ class Reader:
             event.update(start=page,end=page,region=region)
         else:
             raise ValueError("未知读取工具")
-        if name in ("read_text","view_page"):
+        if name in ("read_text","view_page") or name=="inspect_document" and src.count==0:
             event["read_id"] = uuid4().hex[:16]
         with (self.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
             stream.write(json.dumps(event,ensure_ascii=False)+"\n")

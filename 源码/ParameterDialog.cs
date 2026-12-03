@@ -16,7 +16,9 @@ internal sealed class ParameterDialog:WorkbenchForm {
     readonly Button run=new Button(),export=new Button(),import=new Button(),save=new Button();
     readonly CancellationTokenSource cancel=new CancellationTokenSource();readonly Project project;readonly string owner,file;
     SourceDocument doc;bool working;bool pending;
-    public ParameterDialog(Project project,string owner,string file){
+    readonly Action beforeSave;
+    public ParameterDialog(Project project,string owner,string file,Action beforeSave=null){
+        this.beforeSave=beforeSave;
         this.project=project;this.owner=owner;this.file=file;
         SuspendLayout();AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Microsoft YaHei UI",9);
         Text="文档参数 · "+Path.GetFileName(file);StartPosition=FormStartPosition.CenterParent;Size=new Size(880,650);MinimumSize=new Size(650,480);
@@ -41,21 +43,23 @@ internal sealed class ParameterDialog:WorkbenchForm {
         run.Text="运行提取";export.Text="导出提取任务";import.Text="导入模型结果";save.Text="采纳勾选项";
         WorkbenchTheme.Primary(save);
         run.Click+=async(s,e)=>await Generate();export.Click+=(s,e)=>Guard(Export);import.Click+=(s,e)=>Guard(Import);save.Click+=(s,e)=>Guard(Save);
-        list.SelectedIndexChanged+=(s,e)=>ShowEvidence();list.ItemChecked+=(s,e)=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)State);};
+        list.SelectedIndexChanged+=(s,e)=>ShowEvidence();list.ItemChecked+=(s,e)=>{if(!IsDisposed&&IsHandleCreated)PostIfOpen(this,State);};
         EventHandler queryChanged=(s,e)=>{if(pending){Display(null,false);status.Text="提取要求或页码已更改，请重新运行或导入对应结果。";}};
         question.TextChanged+=queryChanged;range.TextChanged+=queryChanged;
-        Shown+=async(s,e)=>{try{doc=await Task.Run(()=>SourceDocument.Open(file));if(IsDisposed)return;
+        Shown+=async(s,e)=>{try{doc=await Task.Run(()=>SourceDocument.Open(file,cancel.Token));if(IsDisposed)return;
             FactSet existing;var it=project.Items[owner];string key=Project.DocumentKey(it,file);
             if(it.Part.documentParameters!=null&&it.Part.documentParameters.TryGetValue(key,out existing)&&existing!=null){
                 if(existing.sha256==doc.Digest){Display(existing.rows,false);status.Text="已采纳的参数 · "+doc.Pages.Length+" "+doc.Locator;}
                 else status.Text="来源文件版本已变化。请重新提取，采纳后替换旧版记录。";
             }else status.Text="共 "+doc.Pages.Length+" "+doc.Locator+" · GPT-6.2-Sol · 中等推理强度";
         }catch(Exception x){if(!IsDisposed)status.Text=x.Message;}if(!IsDisposed)State();};
-        FormClosing+=(s,e)=>cancel.Cancel();
+        Disposed+=(s,e)=>cancel.Cancel();
         Controls.Add(layout);status.Text="正在读取文档文本…";State();ResumeLayout(true);
     }
     void State(){bool ready=doc!=null&&!working;run.Enabled=export.Enabled=import.Enabled=range.Enabled=question.Enabled=ready;
-        save.Enabled=ready&&pending&&list.CheckedItems.Count>0;}
+        var chosen=list.CheckedItems.Cast<ListViewItem>().Select(x=>(Fact)x.Tag).ToArray();
+        save.Enabled=ready&&pending&&chosen.Length>0&&chosen.GroupBy(ParameterAgent.Identity).All(g=>g.Count()==1);
+        if(ready&&pending&&chosen.GroupBy(ParameterAgent.Identity).Any(g=>g.Count()>1))status.Text="同一参数勾选了多个值，请核对原文后只选一个。";}
     void Guard(Action a){try{a();}catch(Exception ex){status.Text=ex.Message;}}
     SortedDictionary<int,string> Pages(){Project.Check(!String.IsNullOrWhiteSpace(question.Text),"请填写提取要求。");return doc.Excerpts(range.Text,question.Text);}
     async Task Generate(){
@@ -72,18 +76,33 @@ internal sealed class ParameterDialog:WorkbenchForm {
             Project.Check(!working&&asked==question.Text&&selected==range.Text,"当前任务已改变，请重新选择要导入的结果。");
             Review(File.ReadAllText(path),pages);});}
     void Review(string raw,IDictionary<int,string> pages){
-        var result=ParameterAgent.Validate(raw,pages);Display(result.rows,true);
+        var result=ParameterAgent.Validate(raw,pages);FactSet prior;
+        var ownerItem=project.Items[owner];var known=ownerItem.Part.documentParameters;
+        if(known!=null&&known.TryGetValue(Project.DocumentKey(ownerItem,file),out prior)&&prior!=null&&prior.sha256==doc.Digest&&prior.rows!=null){
+            var keys=new HashSet<string>(result.rows.Select(ParameterAgent.Identity));
+            result.rows=ParameterAgent.Combine(result.rows.Concat(prior.rows.Where(f=>keys.Contains(ParameterAgent.Identity(f)))));
+        }
+        Display(result.rows,true);
         var missing=String.Join("；",result.missing);status.Text=result.rows.Count+" 项通过引文校验"+(missing.Length==0?"":" · 待核或缺失："+missing);
         if(result.rows.Count==0)evidence.Text=status.Text;
     }
     void Display(IEnumerable<Fact> rows,bool review){pending=review;list.BeginUpdate();list.Items.Clear();evidence.Clear();
-        foreach(var f in rows??Enumerable.Empty<Fact>()){var row=new ListViewItem(new[]{f.subject,f.name,f.value,f.condition,f.page.ToString()}){Tag=f};list.Items.Add(row);}
+        var data=(rows??Enumerable.Empty<Fact>()).ToList();var conflicts=new HashSet<string>(data.GroupBy(ParameterAgent.Identity).Where(g=>g.Select(x=>x.value).Distinct().Count()>1).Select(g=>g.Key));
+        foreach(var f in data){var row=new ListViewItem(new[]{f.subject,(conflicts.Contains(ParameterAgent.Identity(f))?"[值冲突] ":"")+f.name,f.value,f.condition,f.page.ToString()}){Tag=f};list.Items.Add(row);}
         list.EndUpdate();if(list.Items.Count>0)list.Items[0].Selected=true;State();}
     void ShowEvidence(){if(list.SelectedItems.Count==0||doc==null)return;var f=(Fact)list.SelectedItems[0].Tag;
         if(f.page<1||f.page>doc.Pages.Length)return;
         evidence.Text=f.subject+" · "+f.name+" · "+f.value+"  "+f.condition+"\r\n"+Path.GetFileName(file)+" · 第 "+f.page+" "+doc.Locator+"\r\n"+f.quote+"\r\n\r\n来源文本\r\n"+doc.Pages[f.page-1];
+        if(f.citations!=null&&f.citations.Count>1)evidence.AppendText("\r\n\r\n全部引文\r\n"+String.Join("\r\n",f.citations.Select(c=>"第 "+c.page+" "+doc.Locator+" · "+c.quote)));
+        var it=project.Items[owner];FactSet saved;
+        if(it.Part.documentParameters!=null&&it.Part.documentParameters.TryGetValue(Project.DocumentKey(it,file),out saved)&&saved!=null&&saved.decisions!=null){
+            foreach(var decision in saved.decisions.Where(d=>d.key==ParameterAgent.Identity(f)&&d.sha256==doc.Digest)){
+                evidence.AppendText(Environment.NewLine+decision.utc+" · 人工选择 "+decision.selected);
+                foreach(var alternative in decision.alternatives)evidence.AppendText(Environment.NewLine+alternative.value+" · 第 "+alternative.page+" "+doc.Locator+" · "+alternative.quote);
+            }
+        }
         evidence.SelectionStart=0;evidence.ScrollToCaret();}
     void Save(){var rows=list.CheckedItems.Cast<ListViewItem>().Select(x=>(Fact)x.Tag).ToList();
-        project.SaveFacts(owner,file,doc,rows);Complete(DialogResult.OK);}
+        if(beforeSave!=null)beforeSave();project.SaveReviewedFacts(owner,file,doc,rows,list.Items.Cast<ListViewItem>().Select(i=>(Fact)i.Tag).ToList());Complete(DialogResult.OK);}
 }
 }

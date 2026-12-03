@@ -26,13 +26,16 @@ internal sealed class ReviewNote {
         key=LayerReview.NoteId(Project.Json(entry));
     }
 }
-internal sealed class LayerReview {
+internal sealed partial class LayerReview {
     public Dictionary<string,string> excluded=new Dictionary<string,string>();
     public List<string> accepted=new List<string>();
     internal static LayerReview Read(string file){
         return File.Exists(file)?Project.Decode<LayerReview>(File.ReadAllText(file)):new LayerReview();
     }
     internal static LayerReview Edit(string file,Action<LayerReview> change){
+        return Locked(file,()=>EditLocked(file,change));
+    }
+    static LayerReview EditLocked(string file,Action<LayerReview> change){
         for(int attempt=0;;attempt++){
             string old=File.Exists(file)?File.ReadAllText(file):null;
             var state=old==null?new LayerReview():Project.Decode<LayerReview>(old);

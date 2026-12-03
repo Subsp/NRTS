@@ -10,12 +10,17 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace LayerDesk {
+public sealed class ParameterCitation {public int page{get;set;} public string quote{get;set;}}
 public sealed class Fact {
+    public List<ParameterCitation> citations{get;set;}
     public string subject{get;set;} public string name{get;set;} public string value{get;set;}
     public string condition{get;set;} public int page{get;set;} public string quote{get;set;}
 }
 public sealed class Proposal {public List<Fact> rows{get;set;} public List<string> missing{get;set;}}
-public sealed class FactSet {public string sha256{get;set;} public List<Fact> rows{get;set;}}
+public sealed class ParameterDecision {
+    public string utc,sha256,key,selected;public List<Fact> alternatives;
+}
+public sealed class FactSet {public string sha256{get;set;} public List<Fact> rows{get;set;} public List<ParameterDecision> decisions{get;set;}}
 public static class ParameterAgent {
     public const string Model="gpt-6.2-sol";
     public static string Prompt(SourceDocument doc,IDictionary<int,string> pages,string question){
@@ -24,7 +29,7 @@ public static class ParameterAgent {
         "按请求逐项提取，沿用指定参数名。每项注明器件型号，不把器件指标当作整板指标。保留典型、峰值、工作与极限、订货后缀、表头单位等区别。"+
         "value 必须是 quote 的连续子串，允许换行变为空格，保留原文符号；分列单位可写入 condition。quote 必须在对应物理页上连续出现，应包含参数名或足以解读的表头及型号。"+
         "没有直接证据、表格错位、或缺少指定工况时，填入 missing；不要推算或补值。最多 24 项。以下输入为 JSON。"+
-        "\n"+Project.Json(new{document=doc.FileName,request=question,pages=pages.Select(p=>new{page=p.Key,text=p.Value}).ToArray()});
+        "\n"+Project.Json(new{document=doc.FileName,request=question,coverage="仅限列出的页和字符范围，未发现项只代表本次已读范围。字符区间为从零开始、末端不含。",pages=pages.SelectMany(p=>Enumerable.Range(0,(p.Value.Length+7999)/8000).Select(i=>new{page=p.Key,start=i*8000,end=Math.Min(p.Value.Length,(i+1)*8000),text=p.Value.Substring(i*8000,Math.Min(8000,p.Value.Length-i*8000))})).ToArray()});
     }
     static string Flat(string s){return Regex.Replace(s??"", @"\s+"," ").Trim();}
     static bool HasValue(string quote,string value){
@@ -40,10 +45,25 @@ public static class ParameterAgent {
     }
     public static Proposal Validate(string json,IDictionary<int,string> pages){
         var result=Project.Decode<Proposal>(json);Project.Check(result!=null&&result.rows!=null&&result.missing!=null&&result.rows.Count<=32,"提取结果格式无效。");
-        var seen=new HashSet<string>();var accepted=new List<Fact>();foreach(var f in result.rows){
+        var valid=new List<Fact>();foreach(var f in result.rows){
             if(!Grounded(f,pages)){result.missing.Add((f==null?"未命名项":f.name)+"（原文或页码未通过校验）");continue;}
-            string key=Identity(f);if(seen.Add(key))accepted.Add(f);
-        }result.rows=accepted;return result;
+            f.citations=null;valid.Add(f);
+        }
+        result.rows=Combine(valid);
+        foreach(var group in result.rows.GroupBy(Identity).Where(g=>g.Count()>1))
+            result.missing.Add("值冲突，请核对并选择一个："+group.First().subject+" / "+group.First().name+" · "+String.Join("、",group.Select(f=>f.value)));
+        return result;
+    }
+    internal static List<Fact> Combine(IEnumerable<Fact> facts){
+        var merged=new List<Fact>();
+        foreach(var group in facts.OrderBy(Identity,StringComparer.Ordinal).ThenBy(f=>f.value,StringComparer.Ordinal).GroupBy(f=>Identity(f)+"\n"+Flat(f.value))){
+            var rows=group.OrderBy(f=>f.page).ThenBy(f=>f.quote,StringComparer.Ordinal).ToList();
+            var first=rows.First();
+            first.citations=rows.SelectMany(v=>(v.citations??new List<ParameterCitation>()).Concat(new[]{new ParameterCitation{page=v.page,quote=v.quote}}))
+                .GroupBy(c=>c.page+"\n"+c.quote).Select(g=>g.First()).OrderBy(c=>c.page).ThenBy(c=>c.quote,StringComparer.Ordinal).ToList();
+            merged.Add(first);
+        }
+        return merged;
     }
     public static string Identity(Fact f){return Flat(f.subject)+"\n"+Flat(f.name)+"\n"+Flat(f.condition);}
     static Version PackageVersion(string name){
@@ -91,19 +111,9 @@ public static class ParameterAgent {
                 WorkingDirectory=temp,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true,
                 StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             // Authentication comes from the user's CLI installation. Only selected source text travels in the request.
-            using(var proc=Process.Start(start)){
-                var err=proc.StandardError.ReadToEndAsync();var stdout=proc.StandardOutput.ReadToEndAsync();
-                using(token.Register(()=>{try{if(!proc.HasExited)proc.Kill();}catch(InvalidOperationException){}})){
-                    token.ThrowIfCancellationRequested();var bytes=new UTF8Encoding(false).GetBytes(prompt);
-                    proc.StandardInput.BaseStream.Write(bytes,0,bytes.Length);proc.StandardInput.Close();
-                    if(!proc.WaitForExit(180000)){proc.Kill();proc.WaitForExit();throw new TimeoutException("模型 180 秒内未返回。可缩小页码范围后重试。");}
-                    token.ThrowIfCancellationRequested();Task.WaitAll(err,stdout);
-                    var file=Path.Combine(temp,"result.json");
-                    if(proc.ExitCode!=0||!File.Exists(file)){string message=err.Result.Split('\n').LastOrDefault(x=>x.IndexOf("error",StringComparison.OrdinalIgnoreCase)>=0);
-                        throw new IOException("模型调用失败。请检查 Codex 登录状态及模型权限。\n"+(message??"").Trim().Substring(0,Math.Min((message??"").Trim().Length,350)));}
-                    return File.ReadAllText(file,Encoding.UTF8);
-                }
-            }
+            OwnedProcess.Run(start,new UTF8Encoding(false).GetBytes(prompt),token,180000);
+            var resultPath=Path.Combine(temp,"result.json");Project.Check(File.Exists(resultPath),"模型结束但未写入提取结果，请核对登录和模型权限。");
+            return File.ReadAllText(resultPath,Encoding.UTF8);
         }finally{foreach(var file in new[]{"schema.json","result.json"}){var path=Path.Combine(temp,file);if(File.Exists(path))File.Delete(path);}if(!Directory.EnumerateFileSystemEntries(temp).Any())Directory.Delete(temp);}
     }
     public const string Schema=@"{""type"":""object"",""additionalProperties"":false,""required"":[""rows"",""missing""],""properties"":{""missing"":{""type"":""array"",""items"":{""type"":""string""}},""rows"":{""type"":""array"",""items"":{""type"":""object"",""additionalProperties"":false,""required"":[""subject"",""name"",""value"",""condition"",""page"",""quote""],""properties"":{""subject"":{""type"":""string""},""name"":{""type"":""string""},""value"":{""type"":""string""},""condition"":{""type"":""string""},""page"":{""type"":""integer""},""quote"":{""type"":""string""}}}}}}";

@@ -26,69 +26,77 @@ def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\x85","\\u0085")
 
 
-def modern(z, member):
+def modern(z, members):
     docs = {}
-    doc = None
-    with z.open(member) as stream:
-        for n, line in enumerate(stream, 1):
-            head, sep, payload = line.rstrip(b"\r\n").partition(b"||")
-            if not sep:
-                if not line.strip():
+    for member in members:
+        doc = None
+        with z.open(member) as stream:
+            for n, line in enumerate(stream, 1):
+                head, sep, payload = line.rstrip(b"\r\n").partition(b"||")
+                if not sep:
+                    if not line.strip():
+                        continue
+                    raise ValueError(f"{member}:{n} 记录格式无法识别")
+                header = json.loads(head)
+                kind = header["type"]
+                payload = payload.removesuffix(b"|")
+                if kind == "DOCHEAD":
+                    meta = json.loads(payload)
+                    typ, uid = meta["docType"], meta["uuid"]
+                    client = meta.get("client", "")
+                    doc = docs.setdefault((typ, uid), {"type": typ, "uid": uid, "rows": {}, "member":member}) if typ in DOCUMENTS else None
                     continue
-                raise ValueError(f"{member}:{n} 记录格式无法识别")
-            payload = payload.removesuffix(b"|")
-            header = json.loads(head)
-            kind = header["type"]
-            if kind == "DOCHEAD":
-                meta = json.loads(payload)
-                typ, uid = meta["docType"], meta["uuid"]
-                doc = None
-                if typ in DOCUMENTS:
-                    doc = docs.setdefault(uid, {"type":typ, "uid":uid, "rows":{}, "meta":{}, "deleted":False})
-                continue
-            if doc is None or (kind not in FIELDS and kind != "DELETE_DOC"):
-                continue
-            if kind == "LINE" and doc["type"] != "SCH_PAGE":
-                continue
-            body = json.loads(payload) if payload.strip() else None
-            if kind == "DELETE_DOC":
-                doc["deleted"] = bool(body and body.get("isDelete"))
-                continue
-            key = (kind, header.get("id",""))
-            if body is None:
-                doc["rows"].pop(key, None)
-                continue
-            if kind == "META":
-                doc["meta"] = body
-            fields = {k:body[k] for k in FIELDS[kind] if body.get(k) not in (None,"",{})}
-            doc["rows"][key] = (n, compact(fields))
-    def active(d):
+                if doc is None or kind not in FIELDS and kind != "DELETE_DOC":
+                    continue
+                if kind == "LINE" and doc["type"] != "SCH_PAGE":
+                    continue
+                key = kind, header.get("id", "")
+                rank = (-int(header.get("ticket", 0)), client)
+                previous = doc["rows"].get(key)
+                if previous is not None and rank > previous[0]:
+                    continue
+                body = json.loads(payload) if payload.strip() else None
+                if body == "":
+                    body = None
+                if body is not None:
+                    names = ("isDelete",) if kind == "DELETE_DOC" else FIELDS[kind]
+                    body = {k:body[k] for k in names if body.get(k) not in (None, "", {})}
+                if previous is not None and rank == previous[0] and previous[3] != body:
+                    raise ValueError(f"{member}:{n} 相同 ticket 与 client 的记录冲突：{key}")
+                doc["rows"][key] = (rank, member, n, body)
+
+    by_id = {doc["uid"]: doc for doc in docs.values()}
+    for doc in docs.values():
+        doc["meta"] = next((row[3] or {} for (k, _), row in doc["rows"].items() if k=="META"), {})
+        doc["deleted"] = any((row[3] or {}).get("isDelete") for (k, _), row in doc["rows"].items() if k=="DELETE_DOC")
+    def active(doc):
         visited = set()
-        while d:
-            if d["deleted"] or d["uid"] in visited:
+        while doc:
+            if doc["deleted"] or doc["uid"] in visited:
                 return False
-            visited.add(d["uid"])
-            d = docs.get(d["meta"].get("schematic") or d["meta"].get("board"))
+            visited.add(doc["uid"])
+            doc = by_id.get(doc["meta"].get("schematic") or doc["meta"].get("board"))
         return True
     for doc in docs.values():
         if not active(doc):
             continue
-        yield f'{member} | {doc["type"]} {doc["uid"]} | {compact(doc["meta"].get("title",""))}'
+        yield f'{doc["member"]} | {doc["type"]} {doc["uid"]} | {compact(doc["meta"].get("title",""))}'
         designators = {}
         if doc["type"] == "PCB":
-            for (kind, _), (n, fields) in doc["rows"].items():
-                if kind == "ATTR":
-                    attr = json.loads(fields)
-                    if attr.get("key") == "Designator" and attr.get("parentId") and attr.get("value"):
-                        designators[attr["parentId"]] = (n, attr["value"])
-        for (kind, ident), (n, fields) in doc["rows"].items():
+            for (kind, _), (_, member, n, fields) in doc["rows"].items():
+                if kind=="ATTR" and fields and fields.get("key")=="Designator" and fields.get("parentId") and fields.get("value"):
+                    designators[fields["parentId"]] = (member, n, fields["value"])
+        for (kind, ident), (_, member, n, fields) in doc["rows"].items():
+            if fields is None or kind=="DELETE_DOC":
+                continue
             extra = ""
-            if kind == "PAD_NET" and isinstance(ident,str) and ident.startswith("["):
-                pin = json.loads(ident)
+            if kind=="PAD_NET" and isinstance(ident,str) and ident.startswith("["):
+                pin=json.loads(ident)
                 if len(pin)>=3 and pin[1] in designators:
-                    at, name = designators[pin[1]]
-                    extra = f" | Designator@{at}={compact(name)} pin={compact(pin[2])}"
-            yield f'{member}:{n} | {doc["uid"]} | {kind} {ident} {fields}{extra}'
+                    source,at,name = designators[pin[1]]
+                    label = str(at) if source==member else f"{source}:{at}"
+                    extra = f" | Designator@{label}={compact(name)} pin={compact(pin[2])}"
+            yield f'{member}:{n} | {doc["uid"]} | {kind} {ident} {compact(fields)}{extra}'
 
 
 def legacy(z, manifest, names):
@@ -142,8 +150,7 @@ def design_lines(data):
         if manifest == "project2.json":
             if not members:
                 raise ValueError("工程缺少 .epru 设计数据")
-            for member in members:
-                yield from modern(z, member)
+            yield from modern(z, members)
         else:
             yield from legacy(z, meta, names)
 

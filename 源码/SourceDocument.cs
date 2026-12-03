@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -13,48 +14,75 @@ public sealed class SourceDocument {
     public string[] Pages;
     public string Locator {get{return IsPresentation(FileName)||Path.GetExtension(FileName).Equals(".pdf",StringComparison.OrdinalIgnoreCase)?"页":"段";}}
     internal static bool IsPresentation(string file){return String.Equals(Path.GetExtension(file),".pptx",StringComparison.OrdinalIgnoreCase);}
+    internal static bool IsImage(string file){return new[]{".png",".jpg",".jpeg",".webp"}.Contains(Path.GetExtension(file).ToLowerInvariant());}
+    internal static byte[] ImagePage(byte[] bytes,bool check=false,CancellationToken cancel=default(CancellationToken)){return ReadNative("image_page.py",check?"check":"render",bytes,cancel);}
     public static bool Supports(string path){return IsPresentation(path)||new[]{".pdf",".txt",".md"}.Contains(Path.GetExtension(path).ToLowerInvariant());}
     internal static bool IsEasyEda(string path){string ext=Path.GetExtension(path).ToLowerInvariant();return ext==".epro"||ext==".epro2";}
     internal static string PythonRuntime(){
         string runtime=Environment.GetEnvironmentVariable("LAYERDESK_PYTHON");
-        if(!String.IsNullOrWhiteSpace(runtime))return runtime;
+        if(!String.IsNullOrWhiteSpace(runtime)){Project.Check(File.Exists(runtime),"LAYERDESK_PYTHON 指定的解释器不存在："+runtime+"。请修正路径或运行 环境检查.ps1。");return runtime;}
         var bundled=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe");
         return File.Exists(bundled)?bundled:"python.exe";
     }
-    internal static string[] DesignLines(byte[] archive){
-        return Encoding.UTF8.GetString(ReadNative("easyeda.py","",archive)).TrimEnd('\n').Split('\n');
+    internal static string[] DesignLines(byte[] archive,CancellationToken cancel=default(CancellationToken)){
+        return Encoding.UTF8.GetString(ReadNative("easyeda.py","",archive,cancel)).TrimEnd('\n').Split('\n');
     }
-    internal static string[] SlideText(byte[] bytes){
-        return Project.Decode<string[]>(Encoding.UTF8.GetString(ReadNative("slides.py","text",bytes)));
+    internal static string[] SlideText(byte[] bytes,CancellationToken cancel=default(CancellationToken)){
+        return Project.Decode<string[]>(Encoding.UTF8.GetString(ReadNative("slides.py","text",bytes,cancel)));
     }
-    internal static byte[] SlidePdf(byte[] bytes){return ReadNative("slides.py","render",bytes);}
-    static byte[] ReadNative(string script,string mode,byte[] bytes){
+    internal static void ValidateSlidePackage(byte[] data){ReadNative("slides.py","validate",data,CancellationToken.None);}
+    internal static byte[] SlidePdf(byte[] bytes,CancellationToken cancel=default(CancellationToken)){
+        cancel.ThrowIfCancellationRequested();
+        string marker=Path.Combine(Path.GetTempPath(),"nrts-slide-cancel-"+Guid.NewGuid().ToString("N"));
+        using(var deadline=new CancellationTokenSource())
+        using(cancel.Register(()=>{
+            try{File.WriteAllText(marker,"cancel");}catch(IOException){}
+            // Give the automation worker time to close only its own document.
+            deadline.CancelAfter(12000);
+        })){
+            try{return ReadNative("slides.py","render",bytes,deadline.Token,marker);}
+            finally{if(File.Exists(marker))File.Delete(marker);cancel.ThrowIfCancellationRequested();}
+        }
+    }
+    static byte[] ReadNative(string script,string mode,byte[] bytes,CancellationToken cancel,string cancelMarker=null){
         var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体",script);
         var start=new System.Diagnostics.ProcessStartInfo(PythonRuntime(),"-B "+TopologyTask.Quote(path)+" "+mode){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
-        using(var proc=System.Diagnostics.Process.Start(start))using(var buffer=new MemoryStream()){
-            var output=proc.StandardOutput.BaseStream.CopyToAsync(buffer);var errors=proc.StandardError.ReadToEndAsync();
-            using(var input=proc.StandardInput.BaseStream)input.Write(bytes,0,bytes.Length);
-            proc.WaitForExit();
-            output.GetAwaiter().GetResult();Project.Check(proc.ExitCode==0,"无法读取原件："+errors.Result.Trim());
-            return buffer.ToArray();
-        }
+        if(cancelMarker!=null)start.EnvironmentVariables["NRTS_SLIDE_CANCEL"]=cancelMarker;
+        return OwnedProcess.Run(start,bytes,cancel,180000);
     }
     static readonly HashSet<string> lineExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
         ".txt",".md",".csv",".tsv",".svg",".dxf",".net",".kicad_sch",".c",".h",".cpp",".hpp",".cs",".py",".rs",".js",".ts",
         ".json",".jsonl",".yaml",".yml",".toml",".ini",".cfg",".xml",".log"};
     public static bool HasSourceLines(string path){return IsEasyEda(path)||lineExtensions.Contains(Path.GetExtension(path));}
     public static string Hash(Stream stream){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();}
-    public static SourceDocument Open(string file){
+    public static SourceDocument Open(string file){return Open(file,CancellationToken.None);}
+    internal static SourceDocument Open(string file,CancellationToken cancel){
+        cancel.ThrowIfCancellationRequested();
         Project.Check(Supports(file),"支持演示文稿（.pptx）、有文本层的 PDF、Markdown 和纯文本。");
-        var data=File.ReadAllBytes(file);string[] pages;
-        if(IsPresentation(file))pages=SlideText(data);
-        else if(Path.GetExtension(file).Equals(".pdf",StringComparison.OrdinalIgnoreCase))pages=PdfPages.Read(data);
-        else using(var reader=new StreamReader(new MemoryStream(data),Encoding.UTF8,true))pages=TextSections(reader.ReadToEnd()).ToArray();
+        byte[] data=ReadSnapshot(file,cancel);string[] pages;
+        if(IsPresentation(file))pages=SlideText(data,cancel);
+        else if(Path.GetExtension(file).Equals(".pdf",StringComparison.OrdinalIgnoreCase))pages=PdfPages.Read(data,cancel);
+        else pages=TextSections(DecodeText(data)).ToArray();
         Project.Check(pages.Any(s=>!String.IsNullOrWhiteSpace(s)),"文档未发现可提取的文字。扫描件需要先做文字识别。");
         using(var stream=new MemoryStream(data))return new SourceDocument{FileName=Path.GetFileName(file),Digest=Hash(stream),Pages=pages};
+    }
+    internal static string DecodeText(byte[] data){
+        if(data.Length>=2&&data[0]==0xff&&data[1]==0xfe)return new UnicodeEncoding(false,true,true).GetString(data,2,data.Length-2);
+        if(data.Length>=2&&data[0]==0xfe&&data[1]==0xff)return new UnicodeEncoding(true,true,true).GetString(data,2,data.Length-2);
+        int offset=data.Length>=3&&data[0]==0xef&&data[1]==0xbb&&data[2]==0xbf?3:0;
+        try{var text=new UTF8Encoding(false,true).GetString(data,offset,data.Length-offset);
+            if(text.IndexOf((char)0)>=0)throw new DecoderFallbackException();return text;
+        }catch(DecoderFallbackException){throw new InvalidDataException("无法识别文本编码，请转换为 UTF-8 或带字节顺序标记的 UTF-16。");}
+    }
+    internal static byte[] ReadSnapshot(string file,CancellationToken cancel){
+        byte[] data;
+        using(var stream=File.OpenRead(file))using(var buffer=new MemoryStream()){
+            Project.Check(stream.Length<=64L*1024*1024,"单份原文超过 64 MiB，请按章节拆分后提取。");var chunk=new byte[81920];int n;
+            while((n=stream.Read(chunk,0,chunk.Length))>0){cancel.ThrowIfCancellationRequested();buffer.Write(chunk,0,n);}data=buffer.ToArray();
+        }return data;
     }
     static IEnumerable<string> TextSections(string text){
         foreach(string part in text.Split('\f')){
@@ -86,8 +114,8 @@ public sealed class SourceDocument {
                 for(int i=a;i<=b;i++)selected.Add(i);
             }Project.Check(selected.Count<=12,"一次最多选取 12 页。");
         }
-        var pages=new SortedDictionary<int,string>();foreach(int i in selected){string s=Pages[i-1].Trim();
-            if(s.Length>10000)s=s.Substring(0,10000);if(s.Length>0)pages.Add(i,s);}
+        var pages=new SortedDictionary<int,string>();foreach(int i in selected){string s=Pages[i-1];
+            if(!String.IsNullOrWhiteSpace(s))pages.Add(i,s);}
         Project.Check(pages.Count>0,"所选页没有文本层。");return pages;
     }
 }
@@ -101,16 +129,17 @@ internal static partial class PdfPages {
     [DllImport(Native)]static extern void FPDF_ClosePage(IntPtr page);
     [DllImport(Native)]static extern IntPtr FPDFText_LoadPage(IntPtr page);
     [DllImport(Native)]static extern void FPDFText_ClosePage(IntPtr text);
-    [DllImport(Native)]static extern int FPDFText_CountChars(IntPtr text);
-    [DllImport(Native)]static extern int FPDFText_GetText(IntPtr text,int start,int count,[Out] ushort[] buffer);
+    [StructLayout(LayoutKind.Sequential)]struct PageBox {public float left,top,right,bottom;}
+    [DllImport(Native)]static extern int FPDF_GetPageBoundingBox(IntPtr page,out PageBox box);
+    [DllImport(Native)]static extern int FPDFText_GetBoundedText(IntPtr text,double left,double top,double right,double bottom,[Out] ushort[] buffer,int size);
     static readonly object Gate=new object();static bool ready;
-    public static string[] Read(byte[] bytes){
+    public static string[] Read(byte[] bytes,CancellationToken cancel=default(CancellationToken)){
         lock(Gate){
             if(!ready){FPDF_InitLibrary();ready=true;}
             var pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);
             try{var doc=FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(),new UIntPtr((uint)bytes.Length),IntPtr.Zero);
                 Project.Check(doc!=IntPtr.Zero,"无法读取文档，文件可能损坏或需要密码。");
-                try{return Enumerable.Range(0,FPDF_GetPageCount(doc)).Select(i=>ReadPage(doc,i)).ToArray();}
+                try{return Enumerable.Range(0,FPDF_GetPageCount(doc)).Select(i=>{cancel.ThrowIfCancellationRequested();return ReadPage(doc,i);}).ToArray();}
                 finally{FPDF_CloseDocument(doc);}
             }finally{pin.Free();}
         }
@@ -118,9 +147,12 @@ internal static partial class PdfPages {
     static string ReadPage(IntPtr doc,int index){
         var page=FPDF_LoadPage(doc,index);Project.Check(page!=IntPtr.Zero,"无法读取第 "+(index+1)+" 页。");
         try{var text=FPDFText_LoadPage(page);if(text==IntPtr.Zero)return "";
-            try{int count=FPDFText_CountChars(text);if(count<=0)return "";
-                var buffer=new ushort[count+1];int read=FPDFText_GetText(text,0,count,buffer);
-                return new string(Array.ConvertAll(buffer,u=>(char)u),0,Math.Max(0,Math.Min(count,read-1)));
+            try{PageBox box;Project.Check(FPDF_GetPageBoundingBox(page,out box)!=0,"无法读取页面可见范围。");
+                int count=FPDFText_GetBoundedText(text,box.left,box.top,box.right,box.bottom,null,0);
+                if(count<=0)return "";
+                var buffer=new ushort[count];
+                int n=FPDFText_GetBoundedText(text,box.left,box.top,box.right,box.bottom,buffer,count);
+                return new string(Array.ConvertAll(buffer,u=>(char)u),0,Math.Min(count,Math.Max(0,n)));
             }finally{FPDFText_ClosePage(text);}
         }finally{FPDF_ClosePage(page);}
     }

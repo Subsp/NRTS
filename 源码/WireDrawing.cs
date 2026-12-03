@@ -19,7 +19,7 @@ public partial class TopologyCanvas {
     internal int Appearance{get{return appearance;}}
     internal void ToggleFullWires(){FullWires=!FullWires;routeDirty=true;Invalidate();}
     class Trace {
-        public Edge Edge; public PointF[] Line;public bool Projected;
+        public Edge Edge; public PointF[] Line;public bool Projected,Unresolved;
         public Color[] Bands=Array.Empty<Color>();
         public Pin Local; public string Label; public RectangleF LabelArea;
         public string Summary; public RectangleF SummaryArea;
@@ -135,7 +135,7 @@ public partial class TopologyCanvas {
                     t.Label=null;t.Local=null;t.Line=null;
                 }else{labelAreas.Add(t.LabelArea);tracks.Add(t.Line);}
             }
-            traces.Add(edge.id,t);CountTerminal(a);CountTerminal(b);
+            traces.Add(edge.id,t);
         }
         var all=traces.Values.ToList();
         foreach(var t in all.Where(item=>item.Line==null).OrderByDescending(item=>returnLanes.ContainsKey(item.Edge.id))){
@@ -143,10 +143,17 @@ public partial class TopologyCanvas {
             if(rootBox.Rails&&returnLanes.TryGetValue(t.Edge.id,out lane)){
                 float x=a.P.X+(a.Right?lane:-lane);
                 t.Line=new[]{a.P,new PointF(x,a.P.Y),new PointF(x,b.P.Y),b.P};
-            }else t.Line=Route(a,b);
-            tracks.Add(t.Line);
+                if(visible.Any(box=>box.Id!=Scope&&OrthogonalRouter.TouchesBody(t.Line,box.R)))t.Line=null;
+            }
+            if(t.Line==null){bool resolved;t.Line=Route(a,b,out resolved);t.Unresolved=!resolved;}
+            if(!t.Unresolved)tracks.Add(t.Line);
         }
-        if(Mode=="示意图")PlaceSummaries(all);
+        foreach(var trace in all.Where(t=>!t.Unresolved)){
+            CountTerminal(Locate(trace.Edge.from));CountTerminal(Locate(trace.Edge.to));
+        }
+        if(Mode=="示意图")PlaceSummaries(all.Where(t=>!t.Unresolved).ToList());
+        int failed=all.Count(t=>t.Unresolved);
+        if(failed>0&&Message!=null)Message(failed+" 条关系缺少避障通路，端点处标记「待布线」。可移动对象后重试。");
     }
     void PlaceSummaries(List<Trace> all){
         var occupied=new List<RectangleF>();
@@ -188,10 +195,15 @@ public partial class TopologyCanvas {
         ClearPaths();junctions.Clear();
         var stems=new Dictionary<Pin,List<KeyValuePair<Edge,PointF[]>>>();
         foreach(var t in traces.Values){
+            if(t.Unresolved){
+                var stubs=new GraphicsPath();
+                foreach(var end in new[]{t.Edge.from,t.Edge.to}){var p=Locate(end);stubs.StartFigure();stubs.AddLine(p.P,new PointF(p.P.X+(p.Right?6:-6),p.P.Y));}
+                paths.Add(t.Edge.id,stubs);continue;
+            }
             var path=OrthogonalRouter.Chamfered(t.Line);paths.Add(t.Edge.id,path);
             if(Mode!=Project.Electric||t.Projected||t.Local!=null)continue;
             foreach(var end in new[]{t.Edge.from,t.Edge.to}){
-                var pin=pins.Find(p=>p.E.Same(end));if(pin==null||uses[pin]<2)continue;
+                var pin=pins.Find(p=>p.E.Same(end));int degree;if(pin==null||!uses.TryGetValue(pin,out degree)||degree<2)continue;
                 var points=path.PathPoints;if(end==t.Edge.to)Array.Reverse(points);
                 List<KeyValuePair<Edge,PointF[]>> earlier;
                 if(!stems.TryGetValue(pin,out earlier))stems[pin]=earlier=new List<KeyValuePair<Edge,PointF[]>>();

@@ -99,6 +99,7 @@ public partial class MainForm {
                     moduleFiles.Items.Add(new ListViewItem(new[]{key,label}){Tag=path});
                 }
                 foreach(var edge in model.Links.edges.Where(x=>x.dimension==canvas.Mode)){
+                    if(edge.MatchesReview()&&!Project.InContext(edge.review.condition,canvas.Model.viewContext))continue;
                     bool fromHere=model.Below(edge.from.node,id),toHere=model.Below(edge.to.node,id);
                     if(fromHere==toHere)continue;
                     var inside=fromHere?edge.from:edge.to;var outside=fromHere?edge.to:edge.from;

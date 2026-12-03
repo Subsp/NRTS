@@ -26,8 +26,10 @@ internal sealed class RefinementDialog:WorkbenchForm {
     readonly Label status=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
     readonly Button generate=Button("生成候选"),load=Button("打开已有候选"),apply=Button("采纳勾选项"),all=Button("全选"),none=Button("清空"),open=Button("打开选中依据"),records=Button("打开取证记录");
     readonly Dictionary<string,TreeNode> nodes=new Dictionary<string,TreeNode>();
+    readonly CheckBox showExcluded=new CheckBox{Text="显示已排除",AutoSize=true};
+    LayerReview review=new LayerReview(); string decisionPath,archivePath;
     RefinementPlan plan; bool checking,running,closing;
-    string directory; Process process;
+    string directory; Process process; OwnedProcess owned;
     bool boardLevel;
     readonly BoardProgress progress=new BoardProgress();
     readonly RowStyle progressRow=new RowStyle(SizeType.Absolute,0);
@@ -51,6 +53,13 @@ internal sealed class RefinementDialog:WorkbenchForm {
         var toolbar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
         toolbar.Controls.AddRange(new Control[]{generate,load,records});layout.Controls.Add(toolbar,0,2);
         var boards=Button("仅建板间配接");toolbar.Controls.Add(boards);
+        var decision=Button("排除 / 恢复选中项");toolbar.Controls.Add(decision);toolbar.Controls.Add(showExcluded);
+        showExcluded.CheckedChanged+=(s,e)=>{if(archivePath!=null)Guard(()=>Preview(archivePath));};
+        decision.Click+=(s,e)=>Guard(()=>{var row=tree.SelectedNode==null?null:tree.SelectedNode.Tag as RefinementRow;
+            Project.Check(row!=null,"请先选择一个候选项。");bool restore=!review.Eligible(row.key);
+            var keys=restore?new HashSet<string>{row.key}:Project.Dependents(plan,new HashSet<string>{row.key});
+            if(restore)foreach(var r in plan.selectionRows.AsEnumerable().Reverse())if(keys.Contains(r.key))keys.UnionWith(r.Dependencies().Where(nodes.ContainsKey).Where(k=>nodes[k].Tag is RefinementRow));
+            LayerReview.Decide(decisionPath,keys,restore?"恢复":"排除","人工决定");Preview(archivePath);});
         Shown+=(s,e)=>boards.Visible=BoardOnly!=null&&!boardLevel;
         boards.Click+=(s,e)=>Guard(()=>BoardOnly());
         progress.Visible=false;layout.Controls.Add(progress,0,3);
@@ -63,14 +72,13 @@ internal sealed class RefinementDialog:WorkbenchForm {
         buttons.Controls.AddRange(new Control[]{all,none,apply});foot.Controls.Add(status);foot.Controls.Add(buttons);layout.Controls.Add(foot,0,5);Controls.Add(layout);
         generate.Click+=async(s,e)=>await Run();load.Click+=(s,e)=>Guard(ChooseArchive);
         records.Click+=(s,e)=>Guard(()=>Process.Start(new ProcessStartInfo(directory){UseShellExecute=true}));
-        apply.Click+=(s,e)=>Guard(()=>{var keys=nodes.Values.Where(n=>n.Checked&&n.Tag is RefinementRow).Select(n=>((RefinementRow)n.Tag).key);this.project.ApplyRefinement(plan,keys);Complete(DialogResult.OK);});
+        apply.Click+=(s,e)=>Guard(()=>{var keys=nodes.Values.Where(n=>n.Checked&&n.Tag is RefinementRow).Select(n=>((RefinementRow)n.Tag).key).ToArray();LayerReview.VerifySelection(decisionPath,keys);if(!SemanticReview.Confirm(this,this.project,plan,keys,decisionPath,openSource))return;LayerReview.Adopt(decisionPath,this.project,plan,keys);Complete(DialogResult.OK);});
         all.Click+=(s,e)=>MarkAll(true);none.Click+=(s,e)=>MarkAll(false);
         tree.AfterCheck+=(s,e)=>Change(e.Node);tree.AfterSelect+=(s,e)=>Describe(e.Node);
         proofs.SelectedIndexChanged+=(s,e)=>open.Enabled=proofs.SelectedIndex>=0;
         open.Click+=(s,e)=>Guard(OpenProof);proofs.DoubleClick+=(s,e)=>Guard(OpenProof);
-        FormClosing+=(s,e)=>{closing=true;if(running&&process!=null&&!process.HasExited){
-            using(var stop=Process.Start(new ProcessStartInfo("taskkill.exe","/PID "+process.Id+" /T /F"){UseShellExecute=false,CreateNoWindow=true})){stop.WaitForExit(3000);}
-        }};
+        FormClosed+=(s,e)=>{closing=true;if(owned!=null)owned.Stop();};
+        Disposed+=(s,e)=>{closing=true;if(owned!=null)owned.Stop();};
         detail.Text="生成候选后，在左侧展开对象树检查端口和连线。勾选连线会同时勾选必需的端口与对象。";
         status.Text="已选范围包含本对象和现有子树。";State();
     }
@@ -99,19 +107,21 @@ internal sealed class RefinementDialog:WorkbenchForm {
         if(owner!=project||scope!=candidate.scope||dimension!=candidate.dimension){
             project=owner;scope=candidate.scope;dimension=candidate.dimension;UpdateContext();
         }
-        plan=candidate;directory=Path.GetDirectoryName(file);checking=true;tree.BeginUpdate();
+        archivePath=file;decisionPath=LayerReview.StatePath(file);review=LayerReview.Read(decisionPath);plan=candidate;directory=Path.GetDirectoryName(file);checking=true;tree.BeginUpdate();
         try{
             tree.Nodes.Clear();nodes.Clear();proofs.Items.Clear();detail.Clear();
             var root=tree.Nodes.Add(project.Items[scope].Part.name);nodes["@module"]=root;nodes["@id:"+scope]=root;
             var wires=tree.Nodes.Add("候选连线");
             foreach(var r in plan.selectionRows){
+                if(!showExcluded.Checked&&!review.Eligible(r.key))continue;
                 TreeNode parent=r.kind=="edge"||r.kind=="sketch"?wires:OwnerNode(r.kind=="port"||r.kind=="binding"?r.owner:r.parent);
                 string name=r.name;
                 if(r.kind=="port")name="端口 · "+name;
                 if(r.kind=="binding")name="文献 · "+name;
                 if(r.kind=="sketch")name=r.left+"  "+r.name+"  "+r.right;
+                if(!String.IsNullOrEmpty(r.conflictGroup))name+=" · 竞争主张 "+r.conflictGroup.Substring(0,Math.Min(6,r.conflictGroup.Length))+" · "+r.direction+" "+r.pathKind+" "+r.via;
                 if(r.kind=="edge")name+="　"+Endpoint(r.source)+(r.direction=="单向"?" → ":r.direction=="双向"?" ↔ ":" — ")+Endpoint(r.target);
-                var n=parent.Nodes.Add(name);n.Tag=r;nodes.Add(r.key,n);
+                var n=parent.Nodes.Add(review.Caption(r.key)+name);if(!review.Eligible(r.key))n.ForeColor=WorkbenchTheme.Muted;n.Tag=r;nodes.Add(r.key,n);
             }
             tree.ExpandAll();tree.SelectedNode=tree.Nodes.Cast<TreeNode>().SelectMany(Descendants).FirstOrDefault(n=>n.Tag!=null)??root;
         }finally{tree.EndUpdate();checking=false;}
@@ -133,10 +143,10 @@ internal sealed class RefinementDialog:WorkbenchForm {
     void Describe(TreeNode n){
         proofs.Items.Clear();var row=n.Tag as RefinementRow;
         if(row==null){detail.Text=n.Text;return;}
-        var lines=new List<string>{n.FullPath};
+        var lines=new List<string>{n.FullPath,SemanticReview.Prompt(row),plan.PreviousDecision(row.key)};string reason;AdoptionResult applied;if(review.applied.TryGetValue(row.key,out applied))lines.Add(applied.status+" · 工程标识 "+applied.modelId);if(review.excluded.TryGetValue(row.key,out reason))lines.Add("排除原因 · "+reason);
         if(row.kind=="sketch")lines.Add(String.Join(" · ",new[]{row.direction,row.condition}.Where(x=>!String.IsNullOrWhiteSpace(x))));
         if(row.kind=="port"&&row.members!=null){lines.Add(row.terminalKind);lines.AddRange(row.members.Select(m=>m.ToString()));}
-        if(row.kind=="object"){lines.Add(row.note);lines.Add("采纳时会复用同一父对象下唯一的同名对象。");}
+        if(row.kind=="object"){lines.Add(row.note);lines.Add("按候选标识定位已采纳对象；同名且标识不同的对象需人工核对。");}
         if(row.kind=="edge")lines.Add(String.Join(" · ",new[]{row.relationType,row.carrier,row.direction,row.claimLevel,row.basis,row.pathKind,row.via,row.variant,row.condition}.Where(x=>!String.IsNullOrWhiteSpace(x))));
         foreach(var p in row.evidence){
             string at=p.doc+" · "+p.location+(p.needsVisualReview?" · 请核对原图":"");
@@ -151,20 +161,21 @@ internal sealed class RefinementDialog:WorkbenchForm {
         var row=(RefinementRow)tree.SelectedNode.Tag;var citation=row.evidence[proofs.SelectedIndex].Citation();
         string path=LayerLiterature.Resolve(project,citation);Project.Check(path!=null,"工程中找不到引证原件。");openSource(path,citation);
     }
-    void MarkAll(bool value){checking=true;try{foreach(var n in nodes.Values.Where(n=>n.Tag is RefinementRow))n.Checked=value;}finally{checking=false;}SelectionStatus();}
+    void MarkAll(bool value){checking=true;try{foreach(var n in nodes.Values.Where(n=>n.Tag is RefinementRow))n.Checked=value&&review.Eligible(((RefinementRow)n.Tag).key);}finally{checking=false;}SelectionStatus();}
     void Change(TreeNode node){
         if(checking)return;checking=true;
         try{
             var r=node.Tag as RefinementRow;
             if(r==null){node.Checked=false;return;}
+            if(node.Checked&&(!review.Eligible(r.key)||r.Dependencies().Any(k=>!review.Eligible(k))))node.Checked=false;
             if(node.Checked)Require(r);
-            else foreach(var candidate in plan.selectionRows){
-                if(candidate.Dependencies().Any(key=>nodes[key].Tag is RefinementRow&&!nodes[key].Checked))nodes[candidate.key].Checked=false;
+            else foreach(var candidate in plan.selectionRows.Where(c=>nodes.ContainsKey(c.key))){
+                if(candidate.Dependencies().Any(key=>!nodes.ContainsKey(key)||nodes[key].Tag is RefinementRow&&!nodes[key].Checked))nodes[candidate.key].Checked=false;
             }
         }finally{checking=false;SelectionStatus();}
     }
     void Require(RefinementRow row){foreach(string key in row.Dependencies()){var n=nodes[key];if(n.Tag is RefinementRow&&!n.Checked){n.Checked=true;Require((RefinementRow)n.Tag);}}}
-    void SelectionStatus(){status.Text="已选 "+nodes.Values.Count(n=>n.Tag is RefinementRow&&n.Checked)+" / "+(plan==null?0:plan.selectionRows.Count)+" 项";State();}
+    void SelectionStatus(){status.Text="已选 "+nodes.Values.Count(n=>n.Tag is RefinementRow&&n.Checked)+" / "+(plan==null?0:plan.selectionRows.Count)+" 项"+(decisionPath!=null&&!File.Exists(decisionPath)?" · 尚无保存的复核记录":"");State();}
     async Task Run(){
         if(running)return;
         directory=null;progressRow.Height=42;progress.Visible=true;progress.ResetRun();progressTimer.Start();
@@ -177,7 +188,7 @@ internal sealed class RefinementDialog:WorkbenchForm {
             var start=new ProcessStartInfo(runtime,String.Join(" ",args.Select(TopologyTask.Quote))){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
             start.EnvironmentVariables["TOPOLOGY_CODEX"]=ParameterAgent.FindCli(start.EnvironmentVariables["TOPOLOGY_CODEX"]);
-            process=Process.Start(start);running=true;plan=null;tree.Nodes.Clear();nodes.Clear();proofs.Items.Clear();detail.Clear();directory=null;
+            process=Process.Start(start);owned=new OwnedProcess(process);running=true;plan=null;tree.Nodes.Clear();nodes.Clear();proofs.Items.Clear();detail.Clear();directory=null;
             status.Text="模型正在阅读原件并提出子对象与拓扑…";State();
             var err=process.StandardError.ReadToEndAsync();string dir=await process.StandardOutput.ReadLineAsync();
             var output=process.StandardOutput.ReadToEndAsync();if(!closing){directory=dir;State();}
@@ -187,7 +198,7 @@ internal sealed class RefinementDialog:WorkbenchForm {
             Preview(Path.Combine(directory,"待语义复核.json"));
             progress.RefreshFrom(directory);progress.Finish(true);
         }catch(Exception ex){if(!closing){progress.RefreshFrom(directory);progress.Finish(false);status.Text="生成未完成";detail.Text=ex.Message;}}
-        finally{if(!IsDisposed)progressTimer.Stop();running=false;if(process!=null){process.Dispose();process=null;}if(!closing)State();}
+        finally{if(!IsDisposed)progressTimer.Stop();running=false;if(owned!=null){owned.Dispose();owned=null;}if(process!=null){process.Dispose();process=null;}if(!closing)State();}
     }
 }
 }

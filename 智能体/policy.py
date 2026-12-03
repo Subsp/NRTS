@@ -2,6 +2,8 @@
 from pathlib import Path
 from hashlib import sha256
 import json
+import os
+import tempfile
 
 
 RULE_FILE = Path(__file__).resolve().parents[1] / "建模规范/拓扑语义.json"
@@ -69,23 +71,39 @@ def project_rules(root):
         raise ValueError(f"工程中缺少对象.json：{root}")
     file=root/"维度.json"
     if not file.exists():
-        return RULES
+        template = RULE_FILE.read_bytes()
+        current = json.loads(template.decode("utf-8-sig"))
+        snapshot = {
+            "schemaVersion": 1, "policyVersion": current["version"],
+            "baselineHash": sha256(template).hexdigest(), "history": [],
+            "dimensions": {k: {**v, "name": k} for k, v in current["dimensions"].items()},
+        }
+        # Publish a complete snapshot, without replacing another writer's baseline.
+        with tempfile.NamedTemporaryFile(dir=root, prefix=".layer-", delete=False) as output:
+            temporary = Path(output.name)
+            try:
+                output.write(json.dumps(snapshot, ensure_ascii=False, indent=2).encode())
+                output.flush()
+                os.fsync(output.fileno())
+            except BaseException:
+                output.close()
+                temporary.unlink(missing_ok=True)
+                raise
+        try:
+            if os.name == "nt":
+                temporary.rename(file)
+            else:
+                os.link(temporary, file)
+        except FileExistsError:
+            pass
+        finally:
+            temporary.unlink(missing_ok=True)
     registry=json.loads(file.read_text(encoding="utf-8-sig"))
     if registry.get("schemaVersion")!=1 or not isinstance(registry.get("dimensions"),dict) or not registry["dimensions"]:
         raise ValueError(f"维度文件的格式或版本无效：{file}")
     dimensions=registry["dimensions"]
-    if "示意图" not in dimensions and not any(d.get("name")=="示意图" for d in dimensions.values()):
-        dimensions["示意图"]={**RULES["dimensions"]["示意图"],"name":"示意图"}
-    edited = {change["id"] for change in registry.get("history",[]) if "id" in change}
-    for key, previous in PREVIOUS_DEFAULTS.items():
-        entry = dimensions.get(key, {})
-        current=RULES["dimensions"][key]
-        prior_electric={**current,"types":[t for t in current["types"] if t!="接口配接"]}
-        if key not in edited and (all(entry.get(field)==value for field,value in previous.items()) or
-                key=="电子" and all(entry.get(field)==value for field,value in prior_electric.items())):
-            dimensions[key] = {**entry,**RULES["dimensions"][key]}
     digest=sha256(json.dumps(dimensions,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
-    return {**RULES,"dimensions":dimensions,"dimensionRevision":digest}
+    return {**RULES,"version":registry.get("policyVersion") or "1.5","dimensions":dimensions,"dimensionRevision":digest}
 
 def select_dimension(rules, selection):
     definitions=rules["dimensions"]

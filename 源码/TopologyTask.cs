@@ -20,18 +20,20 @@ internal static class TopologyTask {
                 !owner.Part.documentTags.TryGetValue(d.FileName,out tags)||tags==null||
                 (!tags.Contains("历史取证快照")&&(!tags.Contains("建模规范")||tags.Contains("来源原件")));
         }).OrderBy(d=>d.FileName,StringComparer.OrdinalIgnoreCase).ThenBy(d=>d.Owner).Select((d,i)=>new {
-            id=SourceFormat.FromFile(d.FileName).Letter+(i+1),file=d.FileName,owner=d.Owner,path=d.Path
+            id=SourceFormat.FromFile(d.FileName).Letter+(i+1),file=d.FileName,owner=d.Owner,path=d.Path,documentId=project.DocumentId(d.Owner,d.FileName)
         }).ToArray();
         var nodes=objects.Select(id=>new {id=id,name=project.Items[id].Part.name,parent=id==scope?null:project.Items[id].Parent,ports=project.Items[id].Part.ports,
-            nameSources=project.ObjectVersionSources(id,id==scope)}).ToArray();
+            nameSources=project.ObjectVersionSources(id,id==scope), nameEvidence=project.Items[id].Part.nameSources,kind=project.Items[id].Part.kind,category=project.Items[id].Part.category}).ToArray();
         var inside=new System.Collections.Generic.HashSet<string>(objects);
         Func<End,object> describe=end=>new {node=end.node,port=end.port,objectName=project.Items[end.node].Part.name,
             portName=project.PortName(end),inScope=inside.Contains(end.node)};
         var connections=project.Links.edges.Where(e=>inside.Contains(e.from.node)||inside.Contains(e.to.node)).Select(e=>new {
             id=e.id,dimension=e.dimension,name=e.name,from=describe(e.from),to=describe(e.to),
             direction=e.MatchesReview()?e.review.direction:null,carrier=e.MatchesReview()?e.review.carrier:null,
-            relationType=e.MatchesReview()?e.review.relationType:null,condition=e.MatchesReview()?e.review.condition:null}).ToArray();
-        File.WriteAllText(destination,Project.Json(new {projectRoot=project.Root,projectId=project.RootId,scope=scope,name=project.Items[scope].Part.name,documents=docs,objects=nodes,connections=connections}),new UTF8Encoding(false));
+            relationType=e.MatchesReview()?e.review.relationType:null,condition=e.MatchesReview()?e.review.condition:null,
+            variant=e.MatchesReview()?e.review.variant:null,pathKind=e.MatchesReview()?e.review.pathKind:null,claimLevel=e.MatchesReview()?e.review.claimLevel:null,
+            via=e.MatchesReview()?e.review.via:null,basis=e.MatchesReview()?e.review.basis:null,review=e.review,reviewApplies=e.MatchesReview(),sketchNote=e.sketchNote}).ToArray();
+        File.WriteAllText(destination,Project.Json(new {schemaVersion=2,identityDecisions=project.Links.identityHistory,layerSketches=(project.Links.layerSketches??new System.Collections.Generic.List<RefinementRow>()).Where(s=>inside.Contains(s.scope)).ToArray(),projectRoot=project.Root,projectId=project.RootId,scope=scope,name=project.Items[scope].Part.name,documents=docs,objects=nodes,connections=connections}),new UTF8Encoding(false));
     }
     public static string Quote(string value){
         var result=new StringBuilder("\"");int slashes=0;

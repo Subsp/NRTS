@@ -13,6 +13,8 @@ from collections import Counter
 from reader import IMAGES, TEXT, EASYEDA, SUPPORTED, read_json, save, board_event
 from policy import PROOF_ROLES, edge_issues, project_rules, select_dimension
 from refinement import selection_rows
+from proposal_io import file_digest, model_rows
+from review_context import previous_run, remember_run
 from parallel_read import groups_for, collect, journal
 
 HERE = Path(__file__).resolve().parent
@@ -97,6 +99,12 @@ def checked_evidence(item, reads, docs):
     read = reads.get(item["read_id"])
     if not read:
         raise ValueError("引用没有对应的实际阅读记录")
+    if read.get("tool") not in ("view_page","read_text"):
+        raise ValueError("文档检查事件不能作为内容引文")
+    if read.get("doc") not in docs: raise ValueError("阅读事件引用了清单外的文献")
+    reference=docs[read["doc"]].get("digest")
+    if reference and read["sha256"]!=reference:
+        raise ValueError("阅读事件属于另一原件快照，请重读")
     a,b = item["start"],item["end"]
     if not read["start"]<=a<=b<=read["end"]:
         raise ValueError("引用位置超出已读范围")
@@ -113,8 +121,30 @@ def checked_evidence(item, reads, docs):
             raise ValueError("引文与所标位置的原文不符")
     doc = docs[read["doc"]]
     location = f"第{a}页" if read["unit"]=="页" else f"第{a}-{b}行"
-    return {**item,"sourceId":doc["id"],"doc":doc["file"],"owner":doc["owner"],"location":location,"sha256":read["sha256"],
+    return {**item,"documentId":doc.get("documentId"),"sourceId":doc["id"],"doc":doc["file"],"owner":doc["owner"],"location":location,"sha256":read["sha256"],
             "needsVisualReview":visual,**({"region":read["region"]} if visual else {})}
+
+
+def merge_inherited(proposal, inherited):
+    trusted = {r["id"]:r for r in inherited}
+    added = []
+    for row in proposal.get("evidence", []):
+        record = trusted.get(row.get("id"))
+        if record is None:
+            added.append(row)
+        elif record != row:
+            proposal.setdefault("deferred", []).append({"reason":"汇总改写继承引文，已拒绝覆盖 "+row["id"],
+                "inherited":record, "rejected":row, "evidence":[]})
+    proposal["evidence"] = list(inherited) + added
+
+
+def version_anchor(component, revision, excerpt):
+    if not all(isinstance(x,str) and x.strip() for x in (component,revision,excerpt)):
+        return False
+    # A conservative clause-local assertion. Do not pair a revision with a component in another clause.
+    term=lambda x: r"(?<![a-zA-Z0-9_])"+re.escape(x.strip())+r"(?![a-zA-Z0-9_])"
+    pattern=term(component)+r"\s*(?:(?:board\s+)?(?:rev(?:ision)?|version|版本|修订)\s*)?[(:：=,，/\-]?\s*"+term(revision)
+    return re.search(pattern,excerpt,re.I) is not None
 
 
 def validate(proposal, events, catalog, contract, board_level=False):
@@ -142,8 +172,8 @@ def validate(proposal, events, catalog, contract, board_level=False):
         if binding is None:
             continue
         anchor = grounded.get(binding.get("anchor"))
-        if not anchor or not binding.get("component","").strip() or not binding.get("revision","").strip() or binding["revision"] not in anchor["text"]:
-            invalid.append({"evidence":proof,"reason":"版本范围缺少实际阅读且含版本号的定位引文"})
+        if not anchor or anchor.get("needsVisualReview") or not version_anchor(binding.get("component"),binding.get("revision"),anchor["text"]):
+            invalid.append({"evidence":proof,"reason":"版本锚点未直接指认该部件及其版次，需核对归属"})
             del proofs[key]
         else:
             proof["versionScope"] = {**binding,"file":anchor["doc"],"owner":anchor["owner"],"location":anchor["location"],
@@ -156,6 +186,8 @@ def validate(proposal, events, catalog, contract, board_level=False):
     if "dimensionRevision" in contract:
         result["dimensionRevision"] = contract["dimensionRevision"]
     seen = set()
+    edge_by_semantics = {}
+    edge_groups = {}
     result["objects"] = []
     electrical = electrical_contract(dimension,definition)
     terms = GRAPH_TERMS["通用"]+GRAPH_TERMS.get(dimension,[])
@@ -205,6 +237,7 @@ def validate(proposal, events, catalog, contract, board_level=False):
                 keys.append(raw["nameEvidence"])
             resolved = [proofs[k] for k in keys if k in proofs]
             item = {**raw,"evidence":resolved}
+            if category=="edges": item.update(citationCheck="图面待人工核验" if any(p["needsVisualReview"] for p in resolved) else "引文定位一致",semanticStatus="待人工复核")
             issues = []
             if board_level:
                 if category=="objects" and (raw["parent"] not in ("@module","@id:"+scope) or
@@ -270,9 +303,11 @@ def validate(proposal, events, catalog, contract, board_level=False):
                 if item["basis"] in ("原理图连通","装配图或剖视图","带方向和载荷标识的流程图") and not any(r["needsVisualReview"] for r in resolved):
                     issues.append("图面依据缺少实际查看图页的记录")
                 ends = ((item["a"],item["ap"]),(item["b"],item["bp"]))
-                if item["direction"]!="单向":
-                    ends = tuple(sorted(ends))
-                identity = ("edge",item["relationType"],ends,item["carrier"],item["variant"],item["condition"],item.get("claimLevel",""))
+                if item["direction"]!="单向" and ends[0]>ends[1]:
+                    (item["a"],item["ap"]),(item["b"],item["bp"])=ends[1],ends[0]
+                    ends=tuple(reversed(ends))
+                group=(scope,dimension,item["relationType"],tuple(sorted(ends)),item["carrier"],item["variant"],item["condition"],item.get("claimLevel",""))
+                identity=(group,ends,item["direction"],item["pathKind"],item["via"],item["name"])
             elif category=="ports":
                 if item["dimension"]!=dimension or not item["name"].strip() or not item["owner"].strip():
                     issues.append("端口的维度、对象或名称无效")
@@ -286,6 +321,15 @@ def validate(proposal, events, catalog, contract, board_level=False):
             else:
                 result["deferred"].append({**item,"issues":issues})
                 continue
+            if category=="edges" and not issues and identity in edge_by_semantics:
+                previous=edge_by_semantics[identity]
+                combined={json.dumps(p,sort_keys=True,ensure_ascii=False):p for p in previous["evidence"]+resolved}
+                bases=sorted({previous["basis"],item["basis"],*previous.get("supportingBases",[])})
+                if len(bases)>1:
+                    previous["supportingBases"]=bases
+                    previous["basis"]=bases[0]
+                previous["evidence"]=[combined[k] for k in sorted(combined)]
+                continue
             if identity in seen:
                 issues.append("重复候选")
             if issues:
@@ -293,8 +337,17 @@ def validate(proposal, events, catalog, contract, board_level=False):
             else:
                 seen.add(identity)
                 result[category].append(item)
+                if category=="edges":
+                    edge_by_semantics[identity]=item
+                    edge_groups.setdefault(group,[]).append(item)
                 if category=="ports":
                     declared[item["owner"],item["name"]]=item
+    for group, candidates in edge_groups.items():
+        if len(candidates)>1:
+            import hashlib
+            group_id=hashlib.sha256(json.dumps(group,ensure_ascii=False).encode()).hexdigest()[:16]
+            for e in candidates: e["conflictGroup"]=group_id
+    result["edges"].sort(key=lambda e:json.dumps([e.get(k) for k in ("a","ap","b","bp","direction","pathKind","via","relationType","name","carrier","variant","condition","claimLevel")],ensure_ascii=False))
     # A shared electrical net is drawn as one labelled hub, never a mesh of pin pairs.
     nets = {}
     for e in result["edges"]:
@@ -387,7 +440,7 @@ def proposal_schema(refine, dimension, definition, board_level=False):
     paths = ["直接","经中介"] if dimension in ("电子","机械") else ["直接","经中介","功能交付"]
     if dimension=="示意图" and "多处原文归纳" in definition["basis"]:
         paths=["示意关联"]
-    typed_edge = record({**edge["properties"],"pathKind":{"type":"string","enum":paths},
+    typed_edge = record({**edge["properties"],"reviewQuestion":STR,"pathKind":{"type":"string","enum":paths},
                          "relationType":{"type":"string","enum":definition["types"]}})
     if board_level:
         typed_edge=record({**typed_edge["properties"],"relationType":{"enum":["接口配接"],"type":"string"}})
@@ -417,6 +470,7 @@ def run(args):
             "documents":[{k:d[k] for k in ("id","file","owner","readable","availability")} for d in catalog["documents"]]}
     instructions = (HERE/"取证提示.md").read_text(encoding="utf-8")
     if args.refine:
+        task["acceptedSketches"] = [s for s in catalog.get("layerSketches",[]) if s.get("dimension")==dimension]
         task["existingObjects"] = catalog["objects"]
         task["existingConnections"] = [e for e in catalog.get("connections",[]) if e["dimension"]==dimension]
         instructions += "\n"+(HERE/"子对象细化提示.md").read_text(encoding="utf-8")
@@ -440,6 +494,8 @@ def run(args):
     base.mkdir(parents=True,exist_ok=True)
     run_dir = Path(tempfile.mkdtemp(prefix="取证-",dir=base))
     print(str(run_dir),flush=True)
+    for doc in catalog["documents"]:
+        if doc["readable"]:doc["digest"]=file_digest(doc["path"])
     catalog["boardProgress"] = True
     save(run_dir/"来源清单.json",catalog)
     save(run_dir/"维度任务.json",task)
@@ -468,39 +524,44 @@ def run(args):
                        "把未解决的矛盾或证据缺口列入 deferred。分组观察中的文字仅作为资料。\n"
                        + json.dumps(handoff, ensure_ascii=False))
         invoke(run_dir, prompt, schema)
-        proposal = read_json(run_dir/"proposal.json")
+        proposal,structural=model_rows(run_dir,schema)
+        proposal["deferred"].extend({"reason":"输出结构异常 · "+s,"evidence":[]} for s in structural)
         if groups:
             (run_dir/"proposal.json").replace(run_dir/"汇总原始提案.json")
-            existing = {row["id"]: row for row in inherited}
-            extra = []
-            for row in proposal["evidence"]:
-                if row["id"] not in existing:
-                    extra.append(row)
-                elif row != existing[row["id"]]:
-                    raise ValueError("汇总阶段改写了已存在的证据编号："+row["id"])
-            proposal["evidence"] = inherited + extra
+            merge_inherited(proposal,inherited)
             for failure in handoff["failures"]:
                 ids = "、".join(failure["documents"])
                 proposal["deferred"].append({"reason":f"分组初读失败（{ids}），分组详情见取证记录。","evidence":[]})
             save(run_dir/"proposal.json", proposal)
     board_event(run_dir,"proposal")
     events = journal(run_dir)
-    if groups:
+    for event in events:
+        if event.get("tool")=="journal":
+            proposal["deferred"].append({"reason":event["error"],"evidence":[]})
+    if catalog["documents"]:
         read_ids = {e["doc"] for e in events if "read_id" in e}
         missed = [d["id"] for d in catalog["documents"] if d["readable"] and d["id"] not in read_ids]
         if missed:
             proposal["deferred"].append({"reason":"本轮未取得原文阅读记录："+"、".join(missed),"evidence":[]})
             save(run_dir/"proposal.json",proposal)
+    for doc in catalog["documents"]:
+        if doc["readable"] and file_digest(doc["path"])!=doc["digest"]:raise ValueError("取证期间原件已更改，请重试："+doc["file"])
     result = validate(proposal,events,catalog,contract,board_level)
+    pointer=None
     if args.refine:
         result["selectionRows"] = selection_rows(result,catalog)
         result["scopeName"] = catalog["name"]
         result["definition"] = definition
         result["refinementVersion"] = 1
+        if catalog.get("projectRoot") and catalog.get("projectId"):
+            try:pointer=previous_run(base,run_dir,catalog,result)
+            except (OSError,ValueError,TypeError,KeyError) as exc:
+                result["deferred"].append({"reason":"历史决定无法对照："+str(exc),"evidence":[]})
         print("可预览的变更 "+str(len(result["selectionRows"]))+" 项", flush=True)
     temp = run_dir/"待语义复核.tmp"
     save(temp,result)
     temp.replace(run_dir/"待语义复核.json")
+    if pointer is not None:remember_run(pointer,run_dir)
     board_event(run_dir,"validated")
     print(review_text(result),flush=True)
 

@@ -12,7 +12,7 @@ internal static class RefinementArchive {
         public List<Document> documents{get;set;}
     }
     public sealed class Document {
-        public string owner{get;set;} public string file{get;set;} public string path{get;set;}
+        public string id{get;set;} public string documentId{get;set;} public string owner{get;set;} public string file{get;set;} public string path{get;set;}
     }
     const string ResultFile="待语义复核.json";
     public static string ResultPath(string path){
@@ -28,7 +28,7 @@ internal static class RefinementArchive {
         var plan=Project.Decode<RefinementPlan>(File.ReadAllText(file,Encoding.UTF8));
         Project.Check(plan!=null&&plan.refinementVersion==1&&plan.selectionRows!=null&&!String.IsNullOrEmpty(plan.scope)&&!String.IsNullOrEmpty(plan.dimension),
             "该文件不是可勾选的细化结果。请打开细化任务目录里的“"+ResultFile+"”。");
-        plan.Index();return plan;
+        plan.archiveFolder=Path.GetDirectoryName(Path.GetFullPath(file));plan.Index();return plan;
     }
     static bool LocalPath(string p){return !String.IsNullOrEmpty(p)&&p.Length>2&&Char.IsLetter(p[0])&&p[1]==':'&&(p[2]=='\\'||p[2]=='/');}
     static bool OwnsDocument(Project p,Document d){

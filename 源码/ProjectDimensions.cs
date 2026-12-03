@@ -18,16 +18,22 @@ public sealed class DimensionDefinition {
 public sealed class DimensionChange {
     public string id {get;set;}
     public string utc {get;set;}
+    public string decision {get;set;}
+    public string baselineHash {get;set;}
+    public int affectedRelations {get;set;}
     public DimensionDefinition before {get;set;}
     public DimensionDefinition after {get;set;}
 }
 public sealed class DimensionRegistry {
     public int schemaVersion {get;set;}
+    public string policyVersion {get;set;}
+    public string baselineHash {get;set;}
     public Dictionary<string,DimensionDefinition> dimensions {get;set;}
     public List<DimensionChange> history {get;set;}
 }
 public partial class Project {
     sealed class DefaultDefinitions {
+        public string version {get;set;}
         public Dictionary<string,DimensionDefinition> dimensions {get;set;}
         public Dictionary<string,DimensionDefinition> previousDefaults {get;set;}
     }
@@ -37,16 +43,17 @@ public partial class Project {
         return a!=null&&b!=null&&a.question==b.question&&a.endpoints==b.endpoints&&a.exclude==b.exclude&&
             (a.types??new string[0]).SequenceEqual(b.types??new string[0])&&(a.basis??new string[0]).SequenceEqual(b.basis??new string[0]);
     }
-    static bool PriorElectrical(DimensionDefinition previous,DimensionDefinition current){
-        if(current==null||!current.types.Contains("接口配接"))return false;
-        var old=Normalize(current);old.types=old.types.Where(t=>t!="接口配接").ToArray();
-        return SameContract(previous,old);
+    static bool CompatibleContract(string id,DimensionDefinition old,DimensionDefinition rule){return SameContract(old,rule);}
+    static string TemplatePath{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"建模规范","拓扑语义.json");}}
+    static DimensionRegistry Defaults(){
+        var raw=File.ReadAllText(TemplatePath);var spec=Decode<DefaultDefinitions>(raw);
+        var registry=new DimensionRegistry{schemaVersion=1,history=new List<DimensionChange>(),dimensions=spec.dimensions,
+            policyVersion=spec.version,baselineHash=ContentHash(TemplatePath)};
+        foreach(var pair in registry.dimensions)pair.Value.name=pair.Key;
+        Validate(registry);return registry;
     }
-    bool CompatibleContract(string id,DimensionDefinition old,DimensionDefinition rule){
-        if(SameContract(old,rule))return true;
-        if(id!=Electric||Registry.history.Any(h=>h.id==id)||!PriorElectrical(old,rule))return false;
-        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"建模规范","拓扑语义.json");
-        return File.Exists(path)&&SameContract(rule,Decode<DefaultDefinitions>(File.ReadAllText(path)).dimensions[Electric]);
+    internal DimensionDefinition CurrentDefault(string id){
+        DimensionDefinition d;return Defaults().dimensions.TryGetValue(id,out d)?d:null;
     }
     string dimensionText;
     static string[] Terms(string[] values){
@@ -67,48 +74,37 @@ public partial class Project {
     }
     void LoadDimensions(){
         dimensionText=Read(Path.Combine(Root,DimensionFile));
-        var template=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"建模规范","拓扑语义.json");
-        if(dimensionText!=null){
-            Registry=Decode<DimensionRegistry>(dimensionText);Validate(Registry);
-            if(!File.Exists(template))return;
-            var defaults=Decode<DefaultDefinitions>(File.ReadAllText(template));
-            if(!Registry.dimensions.ContainsKey("示意图")&&!Registry.dimensions.Values.Any(d=>Eq(d.name,"示意图"))&&defaults.dimensions.ContainsKey("示意图")){
-                var overview=defaults.dimensions["示意图"];overview.name="示意图";Registry.dimensions.Add("示意图",overview);
-            }
-            foreach(var pair in defaults.previousDefaults??new Dictionary<string,DimensionDefinition>()){
-                DimensionDefinition entry;
-                if(!Registry.dimensions.TryGetValue(pair.Key,out entry)||Registry.history.Any(h=>h.id==pair.Key))continue;
-                var old=pair.Value;
-                if(!SameContract(old,entry)&&!(pair.Key==Electric&&PriorElectrical(entry,defaults.dimensions[pair.Key])))continue;
-                var current=defaults.dimensions[pair.Key];current.name=entry.name;Registry.dimensions[pair.Key]=current;
-            }
-        }
-        else{
-            Registry=Decode<DimensionRegistry>(File.ReadAllText(template));
-            Registry.schemaVersion=1;Registry.history=new List<DimensionChange>();
-            foreach(var pair in Registry.dimensions)pair.Value.name=pair.Key;
-        }
+        Registry=dimensionText==null?Defaults():Decode<DimensionRegistry>(dimensionText);
         Validate(Registry);
     }
     public string DimensionName(string id){return Dimension(id)?Registry.dimensions[id].name:id;}
-    public void SetPreferredDimension(string objectId,string dimension){
+    public void SetPreferredDimension(string objectId,string dimension){using(BeginEdit()){
         Check(Dimension(dimension),"该维度已不在工程中。");
         var item=Items[objectId];
         var data=Decode<Dictionary<string,object>>(item.Original);
         data["preferredDimension"]=dimension;
         Write(Path.Combine(item.Dir,ObjectFile),Json(data),item.Original);
-    }
-    public string SaveDimension(string id,DimensionDefinition input){
+    }}
+    public string SaveDimension(string id,DimensionDefinition input,string decision=null){using(BeginEdit()){
         var next=Decode<DimensionRegistry>(Json(Registry));
         var value=Normalize(input);DimensionDefinition previous=null;
         if(id==null)id="dim-"+Key();
         else Check(next.dimensions.TryGetValue(id,out previous),"该维度已不在工程中。");
         next.dimensions[id]=value;Validate(next);
         if(previous!=null&&Json(previous)==Json(value))return id;
-        next.history.Add(new DimensionChange{id=id,utc=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture),before=previous,after=value});
-        string serialized=Json(next);
+        var raw=dimensionText==null?Raw(Registry):Decode<Dictionary<string,object>>(dimensionText);
+        if(String.IsNullOrWhiteSpace(next.baselineHash)){
+            next.baselineHash=TextHash(dimensionText);raw["baselineHash"]=next.baselineHash;
+        }
+        var change=new DimensionChange{id=id,utc=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture),before=previous,after=value,
+            decision=decision??"人工编辑",baselineHash=decision==null?next.baselineHash:ContentHash(TemplatePath),
+            affectedRelations=Links.edges.Count(e=>e.dimension==id)+(Links.layerSketches??new List<RefinementRow>()).Count(r=>r.dimension==id)};
+        var definitions=(Dictionary<string,object>)raw["dimensions"];var def=DocumentMap(definitions,id);
+        foreach(var field in Raw(value))def[field.Key]=field.Value;
+        definitions[id]=def;Entries(raw,"history").Add(Raw(change));
+        string serialized=Json(raw);next=Decode<DimensionRegistry>(serialized);Validate(next);
         Write(Path.Combine(Root,DimensionFile),serialized,dimensionText);
-        Registry=next;dimensionText=serialized;return id;
+        Registry=next;dimensionText=serialized;return id;}
     }
 }
 }

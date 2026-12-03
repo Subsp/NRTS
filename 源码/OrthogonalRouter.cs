@@ -15,6 +15,10 @@ internal static class OrthogonalRouter {
     // Candidate tracks run through the gap between ports and just outside object bounds.
     public static PointF[] Find(PointF start,bool startRight,PointF end,bool endRight,
         IList<RectangleF> obstacles,IList<PointF[]> routed,float startLead=12,float endLead=12) {
+        bool resolved;return FindChecked(start,startRight,end,endRight,obstacles,routed,out resolved,startLead,endLead);
+    }
+    public static PointF[] FindChecked(PointF start,bool startRight,PointF end,bool endRight,IList<RectangleF> obstacles,IList<PointF[]> routed,out bool resolved,float startLead=12,float endLead=12) {
+        resolved=true;
         var a=new PointF(start.X+(startRight?startLead:-startLead),start.Y);
         var b=new PointF(end.X+(endRight?endLead:-endLead),end.Y);
         float mid=(a.X+b.X)/2;
@@ -71,7 +75,8 @@ internal static class OrthogonalRouter {
         }}
         if(winner==null||IntersectsBox(winner,obstacles,start,a,b,end)){
             var detour=ClearDetour(start,a,b,end,obstacles,routed);
-            if(detour!=null)return detour;
+            if(detour!=null&&!IntersectsBox(detour,obstacles,start,a,b,end))return detour;
+            resolved=false;
         }
         return winner??new[]{start,a,new PointF(a.X,b.Y),b,end};
     }
@@ -82,6 +87,10 @@ internal static class OrthogonalRouter {
         }
         if(a.X<=r.Left||a.X>=r.Right)return 0;
         return Math.Max(0,Math.Min(Math.Max(a.Y,b.Y),r.Bottom)-Math.Max(Math.Min(a.Y,b.Y),r.Top));
+    }
+    internal static bool TouchesBody(PointF[] points,RectangleF body){
+        for(int i=1;i<points.Length;i++)if(InteriorLength(points[i-1],points[i],body)>0)return true;
+        return false;
     }
     static bool IntersectsBox(PointF[] points,IList<RectangleF> boxes,PointF start,PointF a,PointF b,PointF end){
         for(int i=1;i<points.Length;i++)foreach(var box in boxes){

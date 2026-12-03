@@ -8,7 +8,8 @@ using System.Text.RegularExpressions;
 
 namespace LayerDesk {
 public sealed class RefinementProof {
-    public string owner,doc,location,sha256,text,observation,sourceId;
+    public string owner,doc,location,sha256,text,observation,sourceId,documentId;
+    public string read_id;
     public int start,end;
     public bool needsVisualReview;
     public string[] roles;
@@ -18,14 +19,21 @@ public sealed class RefinementProof {
             region.All(x=>x>=0&&x<=1000)&&region[0]<region[2]&&region[1]<region[3];
     }
     public RevisionScope versionScope;
-    public EvidenceSource Citation(){return new EvidenceSource{owner=owner,file=doc,location=location,sha256=sha256,excerpt=text,sourceId=sourceId,versionScope=versionScope,
+    public EvidenceSource Citation(){return new EvidenceSource{documentId=documentId,owner=owner,file=doc,location=location,sha256=sha256,excerpt=text,sourceId=sourceId,versionScope=versionScope,
         observation=needsVisualReview?observation:null,region=needsVisualReview?region:null};}
 }
 public sealed class RefinementRow {
+    public string bindingRole;
+    public SemanticDecision semanticReview;
+    public string reviewQuestion;
     public string terminalKind;
     public List<PinMember> members;
     public string key,kind,parent,owner,name,note,side,source,target;
     public string scope,left,right,leftId,rightId,roleSource;
+    public Mention leftMention,rightMention;
+    public ViewOccurrence leftOccurrence,rightOccurrence;
+    public string conflictGroup;
+    public string[] supportingBases;
     public string relationType,carrier,basis,direction,pathKind,via,variant,condition,dimension,claimLevel;
     public List<RefinementProof> evidence;
     public void CheckTerminals(){
@@ -57,6 +65,12 @@ public sealed class RefinementPlan {
     public List<RefinementRow> selectionRows;
     public List<Dictionary<string,object>> deferred,invalidEvidence;
     public List<LayerReading> readings;
+    public Dictionary<string,string> previousDecisions;
+    internal string archiveFolder,decisionFile;
+    internal Dictionary<string,SemanticReview.Event> visualEvents;
+    internal Dictionary<string,RefinementArchive.Document> visualDocuments;
+    internal Dictionary<string,SemanticDecision> approvals=new Dictionary<string,SemanticDecision>();
+    public string PreviousDecision(string key){string s;return previousDecisions!=null&&previousDecisions.TryGetValue(key,out s)?"上轮决定 · "+s:"";}
     public Dictionary<string,RefinementRow> Index(){
         Project.Check(refinementVersion==1&&selectionRows!=null,"请选择细化任务生成的“待语义复核.json”。");
         var rows=new Dictionary<string,RefinementRow>();
@@ -75,7 +89,7 @@ public sealed class RefinementPlan {
     }
 }
 
-public sealed class LayerReading {public string doc,file,finding,note;}
+public sealed class LayerReading {public string doc,file,finding,note,documentId;}
 public partial class Project {
     internal sealed class RowConflict:Exception {
         public readonly string Key;
@@ -88,6 +102,8 @@ public partial class Project {
     }
     internal Dictionary<string,string> CheckSelection(RefinementPlan plan,IEnumerable<string> keys){
         var active=new HashSet<string>(keys);var issues=new Dictionary<string,string>();
+        foreach(var group in plan.selectionRows.Where(r=>active.Contains(r.key)&&!String.IsNullOrWhiteSpace(r.conflictGroup)).GroupBy(r=>r.conflictGroup).Where(g=>g.Count()>1))
+            foreach(var alternative in group){active.Remove(alternative.key);issues[alternative.key]="竞争关系 "+group.Key+" · 请对比方向和通路，保留一项后重新核验。";}
         var snapshot=new Project(Root);
         using(var files=new ProofFiles()){
             while(active.Count>0){
@@ -124,16 +140,16 @@ public partial class Project {
     }
     static Dictionary<string,object> Raw(object value){return Decode<Dictionary<string,object>>(Json(value));}
     static string Field(Dictionary<string,object> data,string key){object v;return data.TryGetValue(key,out v)?v as string:null;}
-    static bool MergeProofs(Dictionary<string,object> data,string field,IEnumerable<RefinementProof> proofs){
+    static bool MergeProofs(Dictionary<string,object> data,string field,IEnumerable<RefinementProof> proofs,string bindingRole=null){
         var entries=Entries(data,field);bool changed=false;
         foreach(var proof in proofs){
-            var same=entries.FirstOrDefault(e=>Field(e,"owner")==proof.owner&&Field(e,"file")==proof.doc&&Field(e,"location")==proof.location&&Field(e,"sha256")==proof.sha256&&Field(e,"excerpt")==proof.text&&
+            var same=entries.FirstOrDefault(e=>Field(e,"bindingRole")==bindingRole&&Field(e,"owner")==proof.owner&&Field(e,"file")==proof.doc&&Field(e,"location")==proof.location&&Field(e,"sha256")==proof.sha256&&Field(e,"excerpt")==proof.text&&
                 (!String.IsNullOrWhiteSpace(proof.text)||Field(e,"observation")==proof.observation&&e.ContainsKey("region")&&Json(e["region"])==Json(proof.region)));
             if(same!=null){
                 if(proof.versionScope!=null&&(!same.ContainsKey("versionScope")||same["versionScope"]==null)){same["versionScope"]=Raw(proof.versionScope);changed=true;}
                 continue;
             }
-            entries.Add(Raw(proof.Citation()));changed=true;
+            var citation=proof.Citation();citation.bindingRole=bindingRole;entries.Add(Raw(citation));changed=true;
         }
         return changed;
     }
@@ -166,37 +182,43 @@ public partial class Project {
             Check(text||slide||new[]{".pdf",".png",".jpg",".jpeg",".webp"}.Contains(ext),"无法核对该格式的证据。");
             string at=text?"第"+proof.start+"-"+proof.end+"行":"第"+proof.start+"页";
             Check(proof.start>0&&proof.end>=proof.start&&at==proof.location&&(text||proof.start==proof.end),"原文定位无效："+proof.doc);
-            if(!text&&!slide)return;
+            if(!text&&!slide&&ext!=".pdf"){
+                if(!lines.ContainsKey(path)){SourceDocument.ImagePage(File.ReadAllBytes(path),true);lines[path]=new string[0];}
+                Check(proof.start==1&&proof.HasVisualObservation(),"图片证据只允许第 1 页并须提供图面观察范围。");
+                return;
+            }
             string[] contents;
             if(!lines.TryGetValue(path,out contents)){
-                contents=slide?SourceDocument.SlideText(File.ReadAllBytes(path)):SourceDocument.IsEasyEda(path)?SourceDocument.DesignLines(File.ReadAllBytes(path)):
+                contents=ext==".pdf"?PdfPages.Read(File.ReadAllBytes(path)):slide?SourceDocument.SlideText(File.ReadAllBytes(path)):SourceDocument.IsEasyEda(path)?SourceDocument.DesignLines(File.ReadAllBytes(path)):
                     Regex.Split(File.ReadAllText(path),@"\r\n|[\r\n\v\f\x1C-\x1E\x85\u2028\u2029]");lines.Add(path,contents);
             }
             Check(proof.end<=contents.Length,"引用超出原件范围。");
-            if(slide&&proof.needsVisualReview){Check(proof.HasVisualObservation(),"图面引证缺少观察或有效的图面范围。");return;}
+            if((slide||ext==".pdf")&&proof.needsVisualReview){Check(proof.HasVisualObservation(),"图面引证缺少观察或有效的图面范围。");return;}
             Check(!proof.needsVisualReview,"行文本没有对应图页。");
+            Check(!String.IsNullOrWhiteSpace(proof.text),"文本引文为空。");
             string fragment=String.Join(" ",contents.Skip(proof.start-1).Take(proof.end-proof.start+1));
             Check(Regex.Replace(fragment,@"\s+"," ").Contains(Regex.Replace(proof.text.Trim(),@"\s+"," ")),"引文与对应行不符："+proof.doc+" "+at);
         }
         public void Dispose(){foreach(var stream in handles.Values)stream.Dispose();}
     }
     public int ApplyRefinement(RefinementPlan plan,IEnumerable<string> checkedKeys){
-        string token;using(var bytes=new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Root.ToUpperInvariant())))token=SourceDocument.Hash(bytes);
-        using(var gate=new Mutex(false,"Local\\NRTS-refinement-"+token)){
-            bool locked=false;try{
-                try{locked=gate.WaitOne(5000);}catch(AbandonedMutexException){locked=true;}
-                Check(locked,"其他窗口正在采纳候选，请稍后重试。");
-                using(var proofs=new ProofFiles())return new Project(Root).CommitRefinement(plan,checkedKeys,proofs);
-            }finally{if(locked)gate.ReleaseMutex();}
-        }
+        using(BeginEdit())using(var proofs=new ProofFiles())return new Project(Root).CommitRefinement(plan,checkedKeys,proofs);
     }
-    int CommitRefinement(RefinementPlan plan,IEnumerable<string> checkedKeys,ProofFiles proofFiles,bool checkOnly=false){
+    internal List<AdoptionResult> ApplyWithResults(RefinementPlan plan,IEnumerable<string> keys){
+        var results=new List<AdoptionResult>();
+        using(BeginEdit())using(var proofs=new ProofFiles())new Project(Root).CommitRefinement(plan,keys,proofs,false,results);
+        return results;
+    }
+    int CommitRefinement(RefinementPlan plan,IEnumerable<string> checkedKeys,ProofFiles proofFiles,bool checkOnly=false,List<AdoptionResult> results=null){
         var index=plan.Index();var selected=new HashSet<string>(checkedKeys);
         Check(selected.Count>0&&selected.All(index.ContainsKey),"请选择有效的候选项。");
         Check(Items.ContainsKey(plan.scope)&&Dimension(plan.dimension),"工程中找不到原对象或所选维度。");
         var rule=Registry.dimensions[plan.dimension];var previous=plan.definition;
         Check(CompatibleContract(plan.dimension,previous,rule),"维度规则已变更，请重新生成候选。");
-        var rows=plan.selectionRows.Where(r=>selected.Contains(r.key)).ToList();
+        if(!checkOnly)StorageStep("contract-checked");
+        var rows=plan.selectionRows.Where(r=>selected.Contains(r.key)).Select(r=>Decode<RefinementRow>(Json(r))).ToList();
+        foreach(var group in rows.Where(r=>!String.IsNullOrWhiteSpace(r.conflictGroup)).GroupBy(r=>r.conflictGroup))
+            if(group.Count()>1)throw new RowConflict(group.First(),"同一关系的方向或通路存在相互竞争的主张，请核对各项证据后仅选择一项。组 "+group.Key);
         foreach(var r in rows)Check(r.Dependencies().All(k=>!index.ContainsKey(k)||selected.Contains(k)),"勾选项缺少依赖的对象或端口。");
         var all=new List<RefinementNode>();var nodes=new Dictionary<string,RefinementNode>();
         var files=new Dictionary<string,string>();
@@ -213,18 +235,25 @@ public partial class Project {
             while(node!=null){versions.AddRange(node.Versions);if(node.Parent==null||!byId.TryGetValue(node.Parent,out node))break;}
             return versions;
         };
+        plan.visualEvents=null;
+        var latestSemantics=checkOnly||plan.decisionFile==null?null:SemanticReview.Latest(plan.decisionFile);
         var pins=new Dictionary<string,End>();
         var links=LinkText==null?new Dictionary<string,object>():Decode<Dictionary<string,object>>(LinkText);
         var edgeRecords=Entries(links,"edges");var edges=Decode<List<Edge>>(Json(Links.edges));bool linksChanged=false;
         foreach(var r in rows){
+          var outcome=new AdoptionResult{key=r.key,modelId=r.key,status="相同"};
+          if(results!=null)results.Add(outcome);
           try{
+            if(!checkOnly&&SemanticReview.Required(r))r.semanticReview=SemanticReview.Require(plan,r,index,latestSemantics);
             foreach(var proof in r.evidence){
+                if(proof.needsVisualReview)SemanticReview.VerifyVisual(plan,proof);
                 string path;Check(files.TryGetValue(proof.owner+"\n"+proof.doc,out path)&&File.Exists(DiskPath(path)),"找不到本范围内的证据："+proof.doc);
                 CheckLocation(Path.GetDirectoryName(path));Check(!IsLink(path),"原件已改为链接。");
                 proofFiles.Verify(path,proof);
+                string actualId=DocumentId(proof.owner,proof.doc);Check(String.IsNullOrEmpty(proof.documentId)||actualId==proof.documentId,"文献身份已变更："+proof.doc);proof.documentId=actualId;
                 var v=proof.versionScope;
                 if(v!=null){
-                    Check(!String.IsNullOrWhiteSpace(v.component)&&!String.IsNullOrWhiteSpace(v.revision)&&v.excerpt!=null&&v.excerpt.Contains(v.revision)&&
+                    Check(!String.IsNullOrWhiteSpace(v.component)&&!String.IsNullOrWhiteSpace(v.revision)&&SemanticReview.VersionAnchor(v.component,v.revision,v.excerpt)&&
                         files.TryGetValue(v.owner+"\n"+v.file,out path)&&File.Exists(DiskPath(path)),"缺少可核对的部件版本依据。");
                     CheckLocation(Path.GetDirectoryName(path));Check(!IsLink(path),"版本依据已改为链接。");
                     proofFiles.Verify(path,new RefinementProof{start=v.start,end=v.end,location=v.location,sha256=v.sha256,text=v.excerpt});
@@ -233,37 +262,43 @@ public partial class Project {
             var versions=r.evidence.Where(p=>p.versionScope!=null).Select(p=>p.versionScope).ToList();
             if(r.kind=="binding"){
                 RefinementNode owner;Check(nodes.TryGetValue(r.owner,out owner)&&r.evidence.Any(p=>p.text!=null&&p.text.Contains(owner.Name)),"文献绑定的对象已更改。");
-                owner.Changed|=MergeProofs(owner.Data,"literature",r.evidence);
+                string role=r.bindingRole??"reference";
+                Check(new[]{"reference","contradiction","applicability"}.Contains(role),"未知文献绑定用途。");
+                if(role=="applicability"){Check(versions.Count>0&&versions.All(v=>Eq(v.component.Trim(),owner.Name.Trim())),"适用版本必须直接指认当前对象。");CheckVersions(ancestry(owner).Concat(owner.PortVersions).Concat(versions));owner.Versions.AddRange(versions);}
+                bool updated=MergeProofs(owner.Data,"literature",r.evidence,role);
+                owner.Changed|=updated;outcome.Set(owner.Id,false,updated);
             }else if(r.kind=="sketch"){
                 Check(r.scope==plan.scope&&r.dimension=="示意图"&&new[]{"无向","单向","双向"}.Contains(r.direction),"示意关系的层次或方向无效。");
                 GraphNames.CheckNew(r,plan.dimension,rule.types);
                 CheckVersions(versions);
-                foreach(var end in new[]{Tuple.Create(r.left,r.leftId),Tuple.Create(r.right,r.rightId)}){
-                    Check(!String.IsNullOrWhiteSpace(end.Item1)&&r.evidence.Any(p=>p.text!=null&&p.text.Contains(end.Item1)),"示意角色缺少原名依据。");
-                    Check(String.IsNullOrEmpty(end.Item2)||nodes.ContainsKey(end.Item2)&&nodes[end.Item2].Name==end.Item1,"示意对象已移动或更名。");
-                }
+                ValidateMention(r,true);
+                ValidateMention(r,false);
                 var records=Entries(links,"layerSketches");
-                if(!records.Any(item=>Field(item,"scope")==plan.scope&&Field(item,"key")==r.key)){records.Add(Raw(r));linksChanged=true;}
+                bool existed=records.Any(x=>Field(x,"scope")==plan.scope&&Field(x,"key")==r.key);
+                bool updated=UpsertSketch(records,r);linksChanged|=updated;outcome.Set(r.key,!existed,updated);
             }else if(r.kind=="object"){
                 if(plan.layerVersion==1)Check(r.parent=="@module"||r.parent=="@id:"+plan.scope,"只能新增本层直属对象。");
                 RefinementNode parent;Check(nodes.TryGetValue(r.parent,out parent),"父对象已移动或不存在："+r.parent);
-                var hits=all.Where(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)).ToList();Check(hits.Count<=1,"存在多个同名子对象："+r.name);
-                var n1=hits.FirstOrDefault();
-                if(n1==null){
+                string candidateId=CandidateObjectId(parent.Id,r);
+                var n1=all.SingleOrDefault(n=>n.Id==candidateId);
+                Check(n1==null||n1.Parent==parent.Id&&Field(n1.Data,"acceptedCandidate")==candidateId,"候选对象身份或父级已变化。");
+                bool added=n1==null;
+                if(added){
+                    Check(!all.Any(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)),"同层已有同名对象，无法仅凭名称复用。请引用现有对象标识，或在相应工位建立独立实例："+r.name);
                     GraphNames.CheckNew(r,plan.dimension,rule.types);
                     string dir=ObjectDirectory(parent.Dir,r.name);CheckLocation(dir);
                     Check(!Directory.Exists(DiskPath(dir))&&!File.Exists(DiskPath(dir))&&!all.Any(n=>Eq(n.Dir,dir)),"目标名称已被占用："+r.name);
-                    n1=new RefinementNode{Id=Key(),Name=r.name,Parent=parent.Id,Dir=dir,Changed=true};
-                    n1.Data=Raw(new Part{id=n1.Id,name=r.name,note=r.note,kind="子对象",preferredDimension=plan.dimension,ports=new List<Port>(),nameSources=r.evidence.Select(p=>p.Citation()).ToList()});all.Add(n1);
+                    n1=new RefinementNode{Id=candidateId,Name=r.name,Parent=parent.Id,Dir=dir,Changed=true};
+                    n1.Data=Raw(new Part{id=n1.Id,name=r.name,note=r.note,kind="子对象",acceptedCandidate=candidateId,preferredDimension=plan.dimension,ports=new List<Port>(),nameSources=r.evidence.Select(p=>p.Citation()).ToList()});all.Add(n1);
                 }
                 byId[n1.Id]=n1;n1.Versions.AddRange(versions);CheckVersions(ancestry(n1).Concat(n1.PortVersions));
-                nodes.Add(r.key,n1);n1.Changed|=MergeProofs(n1.Data,"literature",r.evidence);
+                nodes.Add(r.key,n1);bool updated=MergeProofs(n1.Data,"literature",r.evidence);n1.Changed|=updated;outcome.Set(n1.Id,added,updated);
             }else if(r.kind=="port"){
                 RefinementNode node;Check(nodes.TryGetValue(r.owner,out node),"端口所属对象已移动或不存在："+r.owner);
                 node.PortVersions.AddRange(versions);CheckVersions(ancestry(node).Concat(node.PortVersions));
                 var ports=Entries(node.Data,"ports");var matches=ports.Where(p=>Field(p,"name")==r.name&&Field(p,"dimension")==plan.dimension).ToList();
                 Check(matches.Count<=1,"同名端口不唯一："+node.Name+" / "+r.name);
-                var port=matches.FirstOrDefault();
+                var port=matches.FirstOrDefault();bool added=port==null;string previousPort=added||results==null?null:Json(port);
                 if(port==null){GraphNames.CheckNew(r,plan.dimension,rule.types);port=Raw(new Port{id=Key(),name=r.name,side=r.side=="right"?"right":"left",dimension=plan.dimension});ports.Add(port);node.Changed=true;}
                 if(plan.dimension==Electric&&rule.basis.Contains("文本网络表")){
                     r.CheckTerminals();
@@ -277,7 +312,7 @@ public partial class Project {
                     }
                 }
                 node.Changed|=MergeProofs(port,"sources",r.evidence);node.Changed|=MergeProofs(node.Data,"literature",r.evidence);
-                pins.Add(r.key,new End{node=node.Id,port=Field(port,"id")});
+                pins.Add(r.key,new End{node=node.Id,port=Field(port,"id")});if(results!=null)outcome.Set(node.Id+"/"+Field(port,"id"),added,Json(port)!=previousPort);
             }else{
                 var a=pins[r.source];var b=pins[r.target];
                 CheckVersions(versions.Concat(ancestry(byId[a.node])).Concat(ancestry(byId[b.node])).Concat(
@@ -325,51 +360,47 @@ public partial class Project {
                     Check(existing.name==r.name&&existing.MatchesReview()&&existing.review.direction==r.direction&&
                         (r.direction!="单向"||existing.from.Same(a))&&existing.review.carrier==r.carrier&&existing.review.variant==r.variant&&
                         existing.review.condition==r.condition&&existing.review.pathKind==r.pathKind&&existing.review.relationType==r.relationType&&
-                        (String.IsNullOrWhiteSpace(r.via)||(existing.review.note??"").Contains(r.via)),
+                        (String.Equals(existing.review.via??"",r.via??"",StringComparison.Ordinal)||
+                         existing.review.via==null&&!String.IsNullOrEmpty(r.via)&&existing.review.note==String.Join(" · ",new[]{r.basis,r.via}.Where(x=>!String.IsNullOrWhiteSpace(x)))),
                         byId[a.node].Name+" / "+index[r.source].name+" 与 "+byId[b.node].Name+" / "+index[r.target].name+
                         " 已有连线「"+existing.name+"」，与候选「"+r.name+"」的定义不同。");
                     var record=edgeRecords.First(e=>Field(e,"id")==existing.id);
-                    var reviewRecord=(Dictionary<string,object>)record["review"];
+                    var reviewRecord=(Dictionary<string,object>)record["review"];string before=results==null?null:Json(reviewRecord);
+                    var bases=(existing.review.supportingBases??new string[0]).Concat(r.supportingBases??new string[0])
+                        .Concat(new[]{existing.review.basis,r.basis}).Where(s=>!String.IsNullOrWhiteSpace(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
+                    if(bases.Length>1&&!bases.SequenceEqual(existing.review.supportingBases??new string[0])){
+                        existing.review.supportingBases=bases;reviewRecord["supportingBases"]=bases;linksChanged=true;
+                    }
                     if(!String.IsNullOrEmpty(r.claimLevel)&&String.IsNullOrEmpty(existing.review.claimLevel)){
                         existing.review.claimLevel=r.claimLevel;reviewRecord["claimLevel"]=r.claimLevel;linksChanged=true;
                     }
-                    linksChanged|=MergeProofs(reviewRecord,"sources",r.evidence);
+                    if(!checkOnly&&Json(existing.review.semanticReview)!=Json(r.semanticReview)){reviewRecord["semanticReview"]=Raw(r.semanticReview);linksChanged=true;}
+                    linksChanged|=MergeProofs(reviewRecord,"sources",r.evidence);if(results!=null)outcome.Set(existing.id,false,before!=Json(reviewRecord));
                     continue;
                 }
                 GraphNames.CheckNew(r,plan.dimension,rule.types);
                 var edge=new Edge{id=Key(),name=r.name,dimension=plan.dimension,from=a,to=b};
                 edge.review=new EdgeReview{name=r.name,dimension=plan.dimension,from=a,to=b,relationType=r.relationType,carrier=r.carrier,
-                    pathKind=r.pathKind,variant=r.variant,condition=r.condition,direction=r.direction,claimLevel=r.claimLevel,note=String.Join(" · ",new[]{r.basis,r.via}.Where(x=>!String.IsNullOrWhiteSpace(x))),sources=r.evidence.Select(p=>p.Citation()).ToList()};
-                edges.Add(edge);edgeRecords.Add(Raw(edge));linksChanged=true;
+                    pathKind=r.pathKind,variant=r.variant,condition=r.condition,direction=r.direction,claimLevel=r.claimLevel,via=r.via,basis=r.basis,semanticReview=r.semanticReview,note=String.Join(" · ",new[]{r.basis,r.via}.Where(x=>!String.IsNullOrWhiteSpace(x))),sources=r.evidence.Select(p=>p.Citation()).ToList()};
+                edge.review.supportingBases=r.supportingBases;
+                edges.Add(edge);edgeRecords.Add(Raw(edge));linksChanged=true;outcome.Set(edge.id,true,true);
             }
           }catch(InvalidDataException ex){if(checkOnly||plan.layerVersion==1)throw new RowConflict(r,ex.Message);throw;}
         }
         if(checkOnly)return 0;
-        var undo=new Stack<Action>();int count=0;
-        try{
-            foreach(var node in all.Where(n=>n.Changed)){
-                CheckLocation(node.Dir);var file=Path.Combine(node.Dir,ObjectFile);var next=Json(node.Data);
-                if(node.Original==null){
-                    PublishChild(node.Dir,next);
-                    undo.Push(()=>{Check(Read(file)==next&&Directory.GetFileSystemEntries(DiskPath(node.Dir)).Length==1,"新对象已被其他窗口修改。");File.Delete(DiskPath(file));Directory.Delete(DiskPath(node.Dir));});
-                }else{Write(file,next,node.Original);undo.Push(()=>Write(file,node.Original,next));}
-                count++;
-            }
-            if(linksChanged){
-                var fresh=new Project(Root);var next=Json(links);fresh.ReadLinks(next);
-                Write(Path.Combine(Root,LinksFile),next,LinkText);count++;
-            }
-        }catch(Exception failure){
-            if(undo.Count>0&&LinkText!=Read(Path.Combine(Root,LinksFile))){
-                // Another editor may already have connected a new endpoint. Keep its supporting objects valid.
-                throw new IOException("另一个窗口同时保存了关系。已保留已写入的对象和端口，请刷新后重试；已有项会复用。",failure);
-            }
-            var errors=new List<string>();
-            foreach(var action in undo){try{action();}catch(Exception e){errors.Add(e.Message);}}
-            if(errors.Count>0)throw new IOException(failure.Message+"；部分数据在撤回时被修改，请刷新核查："+String.Join(" / ",errors),failure);
-            throw;
+        var changes=new List<Change>();var writes=new List<Action>();
+        foreach(var node in all.Where(n=>n.Changed)){
+            CheckLocation(node.Dir);string path=Path.Combine(node.Dir,ObjectFile),next=Json(node.Data);
+            changes.Add(Metadata(path,node.Original,next,node.Original==null));
+            writes.Add(()=>{if(node.Original==null)PublishChild(node.Dir,next);else Write(path,next,node.Original);StorageStep("object-written");});
         }
-        return count;
+        if(linksChanged){
+            string path=Path.Combine(Root,LinksFile),next=Json(links);
+            changes.Add(Metadata(path,LinkText,next));
+            writes.Add(()=>{StorageStep("before-links");new Project(Root,true).ReadLinks(next);Write(path,next,LinkText);});
+        }
+        Transaction("采纳拓扑候选",changes,()=>{foreach(var write in writes)write();});
+        return changes.Count;
     }
 }
 }

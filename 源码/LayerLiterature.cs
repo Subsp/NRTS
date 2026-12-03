@@ -16,18 +16,24 @@ internal sealed class LayerLiterature {
         ".pdf",".txt",".md",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".csv",".png",".jpg",".jpeg",".webp",".svg",".dxf",".step",".stp"};
     public static string Resolve(Project project,EvidenceSource source){
         if(source==null||String.IsNullOrWhiteSpace(source.file))return null;
+        Func<string,bool> matches=file=>{
+            if(String.IsNullOrWhiteSpace(source.sha256))return true;
+            try{using(var stream=File.OpenRead(Project.DiskPath(file)))return String.Equals(SourceDocument.Hash(stream),source.sha256,StringComparison.OrdinalIgnoreCase);}
+            catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+        };
         Item owner;
         if(source.owner!=null&&project.Items.TryGetValue(source.owner,out owner)){
             var path=owner.Files.FirstOrDefault(f=>String.Equals(Project.DocumentKey(owner,f),source.file,StringComparison.OrdinalIgnoreCase));
-            if(path!=null)return path;
+            if(path!=null&&(source.documentId==null||project.DocumentId(source.owner,Project.DocumentKey(owner,path))==source.documentId)&&matches(path))return path;
         }
-        if(String.IsNullOrWhiteSpace(source.sha256))return null;
-        string name=System.IO.Path.GetFileName(source.file),match=null;
-        foreach(var file in project.Items.Values.SelectMany(i=>i.Files).Where(f=>String.Equals(System.IO.Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase))){
-            try{using(var stream=File.OpenRead(file)){
-                if(!String.Equals(SourceDocument.Hash(stream),source.sha256,StringComparison.OrdinalIgnoreCase))continue;
-                if(match!=null)return null;match=file;
-            }}catch(IOException){}catch(UnauthorizedAccessException){}
+        string match=null;
+        if(String.IsNullOrWhiteSpace(source.documentId)&&String.IsNullOrWhiteSpace(source.sha256))return null;
+        foreach(var item in project.Items.Values)foreach(var file in item.Files){
+            if(!String.IsNullOrWhiteSpace(source.documentId)){
+                if(project.DocumentId(item.Part.id,Project.DocumentKey(item,file))!=source.documentId)continue;
+            }else if(!String.Equals(System.IO.Path.GetFileName(file),System.IO.Path.GetFileName(source.file),StringComparison.OrdinalIgnoreCase))continue;
+            if(!matches(file))continue;
+            if(match!=null)return null;match=file;
         }
         return match;
     }
@@ -150,7 +156,7 @@ public partial class MainForm {
         info.Controls.Add(files);info.Controls.Add(locations);info.Controls.Add(open);files.SelectedIndex=0;
     }
     void ShowOriginal(string path,EvidenceSource citation){
-        if(SourceDocument.Supports(path)||(SourceDocument.HasSourceLines(path)&&(citation!=null||!new[]{".svg",".dxf"}.Contains(Path.GetExtension(path).ToLowerInvariant())))){
+        if(SourceDocument.Supports(path)||SourceDocument.IsImage(path)||(SourceDocument.HasSourceLines(path)&&(citation!=null||!new[]{".svg",".dxf"}.Contains(Path.GetExtension(path).ToLowerInvariant())))){
             ShowPage(PageKey("原文",path,citation==null?"":Project.Json(citation)),()=>new OriginalReader(path,citation));
         }else if(new[]{".doc",".docx",".xls",".xlsx",".ppt",".pptx",".svg",".dxf",".step",".stp"}.Contains(Path.GetExtension(path).ToLowerInvariant()))
             Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
