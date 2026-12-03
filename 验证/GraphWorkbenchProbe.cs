@@ -148,10 +148,14 @@ public partial class MainForm {
 
 internal static class GraphWorkbenchProbe {
     static string output;
+    static readonly object logGate=new object();
+    static int heartbeat,diagnosed;
+    static string lastStep;
     [DllImport("user32.dll")]static extern IntPtr SendMessageW(IntPtr hwnd,uint message,IntPtr keys,IntPtr coordinates);
     internal static void Mouse(Control canvas,uint message,int keys,Point point){SendMessageW(canvas.Handle,message,(IntPtr)keys,(IntPtr)((point.X&65535)|((point.Y&65535)<<16)));}
     internal static void Check(bool ok,string message){
         if(ok)return;
+        Trace("assertion-failed: "+message);
         try{var form=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f is MainForm&&!f.IsDisposed);
             if(form!=null)Snapshot(form,Path.Combine(output,"graph-failure.png"));
         }catch(Exception diagnostic){File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase="failure-screenshot",error=diagnostic.Message})+Environment.NewLine);}
@@ -162,7 +166,7 @@ internal static class GraphWorkbenchProbe {
     internal static IEnumerable<Control> Controls(Control parent){foreach(Control child in parent.Controls){yield return child;foreach(var next in Controls(child))yield return next;}}
     internal static void Click(Control parent,string text){
         var button=Controls(parent).OfType<Button>().Single(b=>b.Text==text);Check(button.Enabled,"disabled action: "+text);
-        Trace("click: "+text);var scroll=button.Parent as ScrollableControl;if(scroll!=null)scroll.ScrollControlIntoView(button);button.PerformClick();Trace("clicked: "+text);Pump();
+        Trace("scroll: "+text);var scroll=button.Parent as ScrollableControl;if(scroll!=null)scroll.ScrollControlIntoView(button);Trace("click: "+text);button.PerformClick();Trace("clicked: "+text);Pump();
     }
     internal static Form Window(string title){Pump();return Application.OpenForms.Cast<Form>().Single(f=>f.Text==title&&!f.IsDisposed);}
     internal static void Snapshot(Form form,string path){form.Update();Pump();using(var bitmap=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,form.Size));bitmap.Save(path);}}
@@ -196,11 +200,21 @@ internal static class GraphWorkbenchProbe {
                 new RefinementRow{key="later-wire",kind="edge",source="buffer-out",target="unit-in",name="流程概览",dimension="示意图",direction="单向",carrier="SIG",
                     relationType="流程概览",basis="功能说明",pathKind="示意关联",variant="确定",condition="",via="",evidence=Evidence(project)}}};
     }
-    static void Log(string phase,object detail){File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase,detail})+Environment.NewLine);}
-    internal static void Trace(string step){Log("checkpoint",new{step,time=DateTime.UtcNow.ToString("o")});}
+    static void Log(string phase,object detail){lock(logGate)File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase,detail})+Environment.NewLine);}
+    internal static void Trace(string step){lastStep=step;Interlocked.Exchange(ref heartbeat,Environment.TickCount);Log("checkpoint",new{step,time=DateTime.UtcNow.ToString("o")});}
     static MainForm Open(string project){Trace("window:construct");var form=new MainForm(project);Trace("window:show");form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Trace("window:pump");Pump();Trace("window:ready");return form;}
     [STAThread]static int Main(string[] args){
         output=args[2];string phase="prepare";
+        // Diagnostics belong only to this disposable offline process. Abort a
+        // stalled managed UI operation so its first-chance stack is retained
+        // before the outer process timeout removes the temporary fixture.
+        var uiThread=Thread.CurrentThread;heartbeat=Environment.TickCount;
+        AppDomain.CurrentDomain.FirstChanceException+=(s,e)=>{if(e.Exception is ThreadAbortException)Log("stalled-stack",new{step=lastStep,error=e.Exception.ToString()});};
+        using(var watchdog=new System.Threading.Timer(s=>{
+            if(unchecked(Environment.TickCount-Interlocked.CompareExchange(ref heartbeat,0,0))>30000&&Interlocked.Exchange(ref diagnosed,1)==0){
+                Log("stalled-operation",new{step=lastStep});uiThread.Abort();
+            }
+        },null,1000,1000)){
         try{
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var first=Open(args[0])){Log(phase,first.ProbePrepare(args[1],output));Trace("window:close-first");first.Close();Trace("window:closed-first");}
@@ -213,5 +227,6 @@ internal static class GraphWorkbenchProbe {
             }
             File.WriteAllText(Path.Combine(output,"graph-workbench.json"),Project.Json(new{result="pass",phases=5,screenshots=new[]{"graph-three-states.png","graph-reconnect.png"}}));return 0;
         }catch(Exception ex){Log(phase,new{error=ex.ToString()});File.WriteAllText(Path.Combine(output,"graph-workbench.json"),Project.Json(new{result="fail",phase,error=ex.ToString()}));return 1;}
+        }
     }
 }
