@@ -308,6 +308,13 @@ public partial class Project {
         return false;
     }
     public string MoveDocument(string from,string file,string to,string directory){using(BeginEdit()){
+        var fresh=new Project(Root);
+        Check(fresh.LinkDiagnostic==null,"请先修复隔离的关系文件。");
+        Check(Items.ContainsKey(from)&&Items.ContainsKey(to)&&fresh.Items.ContainsKey(from)&&fresh.Items.ContainsKey(to)&&
+            Items[from].Dir==fresh.Items[from].Dir&&Items[to].Dir==fresh.Items[to].Dir,"来源或目标对象已移动，请刷新。");
+        return fresh.MoveDocumentLocked(from,file,to,directory);
+    }}
+    string MoveDocumentLocked(string from,string file,string to,string directory){
         var source=Items[from];var dest=Items[to];directory=Path.GetFullPath(directory);file=Path.GetFullPath(file);
         Check(source.Files.Contains(file)&&OwnsFolder(dest,directory),"请选择工程里的资料及目标目录。");
         for(string d=directory;d!=null;d=Path.GetDirectoryName(d)){
@@ -361,7 +368,7 @@ public partial class Project {
             var verify=new Project(Root,true);verify.ReadLinks(verify.LinkText);
         });
         return target;
-    }}
+    }
     public void SaveLayout(){using(BeginEdit()){var data=LayoutText==null?new Dictionary<string,object>():Decode<Dictionary<string,object>>(LayoutText);data["positions"]=Layout.positions;data["folded"]=Layout.folded;data["sourceCodes"]=Layout.sourceCodes;SaveScopedLayouts(data);string t=Json(data);Write(Path.Combine(Root,LayoutFile),t,LayoutText);LayoutText=t;}}
     internal void RememberCodes(Dictionary<string,int> codes){if(canvasProjection||LinkDiagnostic!=null)return;
 

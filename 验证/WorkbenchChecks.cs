@@ -23,6 +23,18 @@ internal static class WorkbenchChecks {
         for(int i=0;i<count;i++){watch.Restart();action(i);Application.DoEvents();times.Add(watch.Elapsed.TotalMilliseconds);}
         times.Sort();Record(new{operation=name,n=count,p50_ms=times[(count-1)/2],p95_ms=times[(int)Math.Ceiling(count*.95)-1],max_ms=times.Last()});
     }
+    static IEnumerable<Control> AllControls(Control parent){
+        foreach(Control child in parent.Controls){yield return child;foreach(var item in AllControls(child))yield return item;}
+    }
+    static void ShowOriginal(string document){
+        using(var reader=new OriginalReader(document,null)){
+            reader.Show();var clock=Stopwatch.StartNew();
+            while(!AllControls(reader).OfType<RichTextBox>().Any(t=>t.Text.Contains("3.3 V."))&&clock.ElapsedMilliseconds<5000){
+                Application.DoEvents();Thread.Sleep(2);
+            }
+            Check(AllControls(reader).OfType<RichTextBox>().Any(t=>t.Text.Contains("3.3 V.")),"reader did not display text");reader.Close();
+        }
+    }
     static void Resources(string stage){using(var p=Process.GetCurrentProcess())Record(new{stage=stage,gdi=GetGuiResources(p.Handle,0),user=GetGuiResources(p.Handle,1),privateBytes=p.PrivateMemorySize64,peakWorkingSet=p.PeakWorkingSet64});}
     [STAThread] static int Main(string[] args){
         log=args[1];try{
@@ -40,10 +52,11 @@ internal static class WorkbenchChecks {
                 Measure("enter-view",5,i=>{Call(form,"Navigate",i%2==0?id:fixture.RootId,null,true);canvas.Update();});
                 Measure("zoom",10,i=>{canvas.ScaleBy(i%2==0?1.05f:1/1.05f,new Point(200,100));canvas.Update();});
                 var selection=new Action<int>(i=>{Call(form,"SetSelection",view[i%view.Count],null,false,null);});
-                Measure("select",size<=50?1000:12,selection);
+                if(size<=50)Resources("before-select");Measure("select",size<=50?1000:12,selection);
                 if(size<=50){
-                    Resources("before-windows");
-                    Measure("open-original",100,i=>{using(var w=new OriginalReader(document,null)){w.Show();w.Update();w.Close();}});
+                    ShowOriginal(document);using(var warm=new RefinementDialog(fixture,id,Project.Electric,(p,c)=>{})){warm.Show();warm.Update();warm.Close();}
+                    GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();Resources("before-windows");
+                    Measure("open-original",100,i=>ShowOriginal(document));
                     Measure("open-review",100,i=>{using(var w=new RefinementDialog(fixture,id,Project.Electric,(p,c)=>{})){w.Show();w.Update();w.Close();}});
                     GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();Resources("after-GC");
                     var digests=Directory.GetFiles(root,"*.json",SearchOption.AllDirectories).ToDictionary(p=>p,p=>File.ReadAllText(p));
@@ -107,6 +120,11 @@ internal static class WorkbenchChecks {
         }
         var longDoc=new SourceDocument{FileName="long.pdf",Pages=new[]{new string('x',10020)+"NX1 = 42 V"}};
         Check(ParameterAgent.Prompt(longDoc,longDoc.Excerpts("1","NX1"),"NX1").Contains("NX1 = 42 V"),"missing selected page tail");
+        var pf=Project.Create(root,"参数记录");var pfFile=Path.Combine(pf,"voltage.txt");File.WriteAllText(pfFile,String.Join("\\f",pages.Values));
+        var src=SourceDocument.Open(pfFile);var fresh=new Project(pf);var combined=ParameterAgent.Validate(Project.Json(new Proposal{rows=facts,missing=new List<string>()}),pages);
+        fresh.SaveReviewedFacts(fresh.RootId,pfFile,src,new[]{combined.rows[0]},combined.rows);
+        var saved=new Project(pf).Items[fresh.RootId].Part.documentParameters["voltage.txt"];
+        Check(saved.rows.Count==1&&saved.decisions.Count==1&&saved.decisions[0].alternatives.Count==2,"parameter conflict history");
         var review=Path.Combine(root,"state.json");LayerReview.Decide(review,new[]{"r"},"排除","错误对象");
         try{LayerReview.VerifySelection(review,new[]{"r"});throw new Exception("excluded row allowed");}catch(InvalidDataException){}
         LayerReview.Decide(review,new[]{"r"},"恢复","复查");LayerReview.VerifySelection(review,new[]{"r"});

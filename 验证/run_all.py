@@ -16,7 +16,7 @@ def run(base, office=False):
     jobs=[
         ("identity_regression",[]),("evidence_tests",[]),("generation_failures",[]),
         ("storage_regression",["--work",str(base/"storage")]),
-        ("reader_limits",[]),("environment_contract",[]),("build_trace",[]),("easyeda_regression",[]),("window_lifecycle",[]),("interaction_probe",[str(base/"interactions")]),("geometry_regression",["--log",str(base/"geometry.json")]),
+        ("reader_limits",[]),("large_readers",["--log",str(base/"large-readers.json")]),("environment_contract",[]),("build_trace",[]),("easyeda_regression",[]),("window_lifecycle",["--log",str(base/"window-races.json")]),("interaction_probe",[str(base/"interactions")]),("geometry_regression",["--log",str(base/"geometry.json")]),
         ("workbench_regression",["--work",str(base/"desktop")])]
     if office:jobs.append(("office_regression",["--log",str(base/"office.json")]))
     outcomes=[]

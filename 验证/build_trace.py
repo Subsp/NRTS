@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
-ps=Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+ps=shutil.which("pwsh") or Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
 
 
 def cmd(script,*args):
@@ -34,8 +34,17 @@ with tempfile.TemporaryDirectory(prefix="nrts-rebuild-") as temp:
             assert hashlib.sha256(tracked).hexdigest()==checksum,name
     for name,checksum in published["files"].items():
         if not name.endswith(".exe"):assert checksum==built["files"][name], name
-    rebuilt=cmd(HERE/"assembly_code.ps1",source/"NRTS.exe");original=cmd(HERE/"assembly_code.ps1",ROOT/"NRTS.exe")
-    assert rebuilt==original and len(rebuilt)==64
+    inspector=source/"ILCheck.exe"
+    cc=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([cc,"/nologo","/codepage:65001","/out:"+str(inspector),HERE/"AssemblyCode.cs"],check=True)
+    def code(path):return subprocess.check_output([inspector,path],text=True).strip()
+    rebuilt=code(source/"NRTS.exe");original=code(ROOT/"NRTS.exe")
+    if rebuilt!=original:
+        command=lambda path: subprocess.check_output([inspector,path,"--details"],text=True,errors="replace").splitlines()
+        import difflib
+        differences=list(difflib.unified_diff(command(ROOT/"NRTS.exe"),command(source/"NRTS.exe")))
+        raise AssertionError("\\n".join(differences[:22]))
+    assert len(rebuilt)==64
     assert sha(source/"NRTS.exe")==sha(source/"层图工作台.exe")
     assert sha(ROOT/"NRTS.exe")==sha(ROOT/"层图工作台.exe")
     print(json.dumps(dict(sourceCommit=published.get("sourceCommit"),compiler=built["compiler"],normalizedMethodIL=rebuilt,

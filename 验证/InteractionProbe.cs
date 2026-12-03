@@ -19,6 +19,8 @@ internal static class InteractionProbe {
     static object F(object o,string name){return o.GetType().GetField(name,Any).GetValue(o);}
     static object Invoke(object o,string name,params object[] args){return o.GetType().GetMethod(name,Any).Invoke(o,args);}
     static string output;
+    static readonly Dictionary<string,List<double>> dragTimes=new Dictionary<string,List<double>>();
+    static void TimeStage(string phase,Stopwatch watch){if(!dragTimes.ContainsKey(phase))dragTimes.Add(phase,new List<double>());dragTimes[phase].Add(watch.Elapsed.TotalMilliseconds);watch.Restart();}
     static void Record(object result){File.AppendAllText(output,new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(result)+Environment.NewLine,Encoding.UTF8);}
     static void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
     static void Measure(string operation,int n,Action<int> act){
@@ -33,7 +35,7 @@ internal static class InteractionProbe {
         SendMessageW(c.Handle,msg,(IntPtr)keys,(IntPtr)((x&65535)|((y&65535)<<16)));
     }
     static void Drag(TopologyCanvas c,int i){
-        var boxes=((IEnumerable)F(c,"visible")).Cast<object>().ToList();var origin=(PointF)F(c,"origin");
+        var watch=Stopwatch.StartNew();var boxes=((IEnumerable)F(c,"visible")).Cast<object>().ToList();var origin=(PointF)F(c,"origin");
         object chosen=null;Point point=Point.Empty;
         foreach(var b in boxes){
             if((string)F(b,"Id")==c.Scope)continue;
@@ -49,11 +51,11 @@ internal static class InteractionProbe {
         }
         Check(chosen!=null,"没找到视区内可拖动的对象标题");
         int sign=i%2==0?1:-1,delta=sign*24;
-        Mouse(c,0x201,1,point.X,point.Y);
+        TimeStage("find visible title",watch);Mouse(c,0x201,1,point.X,point.Y);TimeStage("mouse down",watch);
         Check((string)F(c,"dragging")==(string)F(chosen,"Id"),"鼠标未命中对象标题");
         Mouse(c,0x200,1,point.X+delta/2,point.Y+sign*4);c.Update();
         Mouse(c,0x200,1,point.X+delta,point.Y+sign*8);c.Update();
-        Mouse(c,0x202,0,point.X+delta,point.Y+sign*8);c.Update();Application.DoEvents();
+        TimeStage("mouse move x2",watch);Mouse(c,0x202,0,point.X+delta,point.Y+sign*8);TimeStage("mouse up/save",watch);c.Update();TimeStage("reroute/redraw",watch);Application.DoEvents();TimeStage("drain messages",watch);
         Check((string)F(c,"dragging")==null,"拖动未结束");
     }
     sealed class HeldContext:SynchronizationContext {
@@ -83,6 +85,7 @@ internal static class InteractionProbe {
                 var c=(TopologyCanvas)F(form,"canvas");Invoke(form,"Navigate",id,null,true);c.Fit();c.Update();
                 var layout=Path.Combine(root,Project.LayoutFile);string before=File.ReadAllText(layout);
                 Measure("mouse-drag/two-moves-and-layout-save",20,i=>Drag(c,i));
+                foreach(var kv in dragTimes){var v=kv.Value.OrderBy(x=>x).ToList();Record(new{stage=kv.Key,p50_ms=v[9],p95_ms=v[18]});}
                 Check(before!=File.ReadAllText(layout),"拖动后持久化位置未更新");
                 Measure("manual-name/checked-source",20,i=>{
                     var refs=GraphNames.CheckManual(model,model.RootId,Project.Electric,"NX1");

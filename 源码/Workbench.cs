@@ -164,12 +164,17 @@ public partial class MainForm:WorkbenchForm {
     }return bmp;}
     class Entry{public string Id,File;public bool Folder;}
     void StopWatch(){var old=watch;watch=null;if(old!=null)old.Dispose();}
-    void QueueRefresh(){refreshFailures=0;timer.Interval=420;if(!timer.Enabled)timer.Start();}
+    bool fullRefreshPending;
+    void QueueRefresh(bool layoutOnly=false){if(!layoutOnly)fullRefreshPending=true;refreshFailures=0;timer.Interval=420;if(!timer.Enabled)timer.Start();}
     void WatchDirectory(){
         var next=new FileSystemWatcher(model.Root,"*"){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite,SynchronizingObject=this};
-        FileSystemEventHandler change=(s,e)=>{if(s==watch&&!Path.GetFileName(e.FullPath).StartsWith(".layer-"))QueueRefresh();};
+        string layout=Path.Combine(model.Root,Project.LayoutFile);
+        Func<string,bool> isLayout=f=>String.Equals(f,layout,StringComparison.OrdinalIgnoreCase);
+        Func<string,bool> staging=f=>Path.GetFileName(f).StartsWith(".layer-",StringComparison.Ordinal);
+        FileSystemEventHandler change=(s,e)=>{if(s==watch&&!staging(e.FullPath))QueueRefresh(isLayout(e.FullPath));};
         next.Created+=change;next.Deleted+=change;next.Changed+=change;
-        next.Renamed+=(s,e)=>{if(s==watch)QueueRefresh();};
+        next.Renamed+=(s,e)=>{if(s==watch&&!(staging(e.OldFullPath)&&staging(e.FullPath)))
+            QueueRefresh((isLayout(e.FullPath)||staging(e.FullPath))&&(isLayout(e.OldFullPath)||staging(e.OldFullPath)));};
         next.Error+=(s,e)=>{if(s==watch){StopWatch();QueueRefresh();}};
         watch=next;try{next.EnableRaisingEvents=true;}catch{StopWatch();throw;}
     }
@@ -182,14 +187,18 @@ public partial class MainForm:WorkbenchForm {
     async void RefreshProject(){
         timer.Stop();
         if(scanBusy){scanQueued=true;return;}
-        scanBusy=true;var origin=model;
+        scanBusy=true;var origin=model;bool layoutOnly=!fullRefreshPending;fullRefreshPending=false;string expected=origin.LayoutText;
         try{
             if(watch==null||!watch.EnableRaisingEvents){StopWatch();WatchDirectory();}
-            var snapshot=await System.Threading.Tasks.Task.Run(()=>new Project(origin.Root));
-            if(!IsDisposed&&!Disposing&&Object.ReferenceEquals(model,origin)&&!scanQueued)Bind(snapshot,false);
+            var snapshot=await System.Threading.Tasks.Task.Run(()=>{
+                var path=Path.Combine(origin.Root,Project.LayoutFile);
+                if(layoutOnly&&File.Exists(path)&&File.ReadAllText(path)==expected)return null;
+                return new Project(origin.Root);
+            });
+            if(!IsDisposed&&!Disposing&&Object.ReferenceEquals(model,origin)&&!scanQueued&&snapshot!=null)Bind(snapshot,false);
             refreshFailures=0;
         }catch(Exception ex){if(!IsDisposed&&!Disposing){SetStatus("工程同步待重试 · "+ex.GetBaseException().Message,true);
-            if(++refreshFailures<=4){timer.Interval=420*refreshFailures;timer.Start();}}}
+            if(++refreshFailures<=4){fullRefreshPending=true;timer.Interval=420*refreshFailures;timer.Start();}}}
         finally{scanBusy=false;if(scanQueued&&!IsDisposed&&!Disposing){scanQueued=false;QueueRefresh();}}
     }
     void Reload(bool reset){Bind(new Project(model.Root),reset);}
