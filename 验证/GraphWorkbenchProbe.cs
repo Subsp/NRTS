@@ -55,6 +55,7 @@ public partial class MainForm {
         GraphWorkbenchProbe.Check(graphError==null,"graph action failed: "+graphError);
     }
     internal object ProbePrepare(string archive,string output){
+        GraphWorkbenchProbe.Trace("prepare:open-plan");
         var plan=GraphWorkbenchProbe.Objects(model,archive);var work=ProbeOpen(plan,Path.Combine(archive,"objects.json"));var draft=work.Drafts[plan.dimension];
         graphBuildButton.PerformClick();GraphWorkbenchProbe.Pump();ProbeNoResultWindow();
         GraphWorkbenchProbe.Check(!work.Task.Busy,"one-click entry restarted an existing proposal instead of showing it");
@@ -77,18 +78,23 @@ public partial class MainForm {
         exitPreview.PerformClick();GraphWorkbenchProbe.Pump();
         GraphWorkbenchProbe.Check(work.ShowSuggestions&&CurrentDraft()==draft&&draft.State("@new:encoder")==GraphDraft.Confirmed&&processor.resolvedId=="a","view toggle discarded graph edits");
         ProbeNoResultWindow();
-        return new{entry="graph only",mapping="explicit existing object",confirmation="right-side button",dependencyHighlight="object and selected port",toggle="preserved",states=draft.Rows.Select(r=>new{r.key,state=draft.State(r.key)}).ToArray()};
+        GraphWorkbenchProbe.Check(tree.Nodes.Count==1&&tree.Nodes[0].Nodes.Count>=4&&tree.Visible,"project tree lost its live object and file rows");
+        return new{entry="graph only",mapping="explicit existing object",confirmation="right-side button",dependencyHighlight="object and selected port",toggle="preserved",treeRootRows=tree.Nodes.Count,treeChildRows=tree.Nodes[0].Nodes.Count,states=draft.Rows.Select(r=>new{r.key,state=draft.State(r.key)}).ToArray()};
     }
     internal object ProbeApplyAndUndo(string archive){
+        GraphWorkbenchProbe.Trace("apply:open-plan");
         var plan=GraphWorkbenchProbe.Objects(model,archive);var work=ProbeOpen(plan,Path.Combine(archive,"objects.json"));var draft=work.Drafts[plan.dimension];
+        GraphWorkbenchProbe.Trace("apply:plan-opened");
         GraphWorkbenchProbe.Check(draft.State("@new:encoder")==GraphDraft.Confirmed&&draft.Rows.Single(r=>r.key=="@new:processor").resolvedId=="a","reopening lost persisted confirmation or mapping");
         string id=draft.Rows.Single(r=>r.key=="@new:encoder").resolvedId;
-        GraphWorkbenchProbe.Check(graphApply.Enabled,"confirmed proposal is not applicable");graphApply.PerformClick();GraphWorkbenchProbe.Pump();ProbeNoResultWindow();
+        GraphWorkbenchProbe.Check(graphApply.Enabled,"confirmed proposal is not applicable");GraphWorkbenchProbe.Trace("apply:click");graphApply.PerformClick();GraphWorkbenchProbe.Trace("apply:clicked");GraphWorkbenchProbe.Pump();ProbeNoResultWindow();
+        GraphWorkbenchProbe.Trace("apply:read-version");
         var applied=new Project(model.Root);var versions=applied.TopologyVersions();
         GraphWorkbenchProbe.Check(applied.Items.ContainsKey(id)&&versions.Count==1&&draft.IsApplied("@new:encoder"),"one graph apply did not create exactly one topology version");
         GraphWorkbenchProbe.Check(!graphApply.Enabled,"apply stayed enabled after consuming all confirmed suggestions");graphApply.PerformClick();GraphWorkbenchProbe.Pump();
         GraphWorkbenchProbe.Check(new Project(model.Root).TopologyVersions().Count==1,"a second click duplicated the application");
         GraphWorkbenchProbe.Check(Application.OpenForms.Cast<Form>().Count(f=>!f.IsDisposed)==1,"applying required an additional confirmation/result window");
+        GraphWorkbenchProbe.Trace("apply:open-history");
         GraphWorkbenchProbe.Click(this,"版本");var history=GraphWorkbenchProbe.Window("拓扑版本");
         GraphWorkbenchProbe.Click(history,"撤销这次应用");var confirm=GraphWorkbenchProbe.Window("撤销这次拓扑应用");GraphWorkbenchProbe.Click(confirm,"撤销这次应用");
         GraphWorkbenchProbe.Pump();ProbeNoResultWindow();
@@ -156,7 +162,7 @@ internal static class GraphWorkbenchProbe {
     internal static IEnumerable<Control> Controls(Control parent){foreach(Control child in parent.Controls){yield return child;foreach(var next in Controls(child))yield return next;}}
     internal static void Click(Control parent,string text){
         var button=Controls(parent).OfType<Button>().Single(b=>b.Text==text);Check(button.Enabled,"disabled action: "+text);
-        var scroll=button.Parent as ScrollableControl;if(scroll!=null)scroll.ScrollControlIntoView(button);button.PerformClick();Pump();
+        Trace("click: "+text);var scroll=button.Parent as ScrollableControl;if(scroll!=null)scroll.ScrollControlIntoView(button);button.PerformClick();Trace("clicked: "+text);Pump();
     }
     internal static Form Window(string title){Pump();return Application.OpenForms.Cast<Form>().Single(f=>f.Text==title&&!f.IsDisposed);}
     internal static void Snapshot(Form form,string path){form.Update();Pump();using(var bitmap=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,form.Size));bitmap.Save(path);}}
@@ -191,12 +197,14 @@ internal static class GraphWorkbenchProbe {
                     relationType="流程概览",basis="功能说明",pathKind="示意关联",variant="确定",condition="",via="",evidence=Evidence(project)}}};
     }
     static void Log(string phase,object detail){File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase,detail})+Environment.NewLine);}
-    static MainForm Open(string project){var form=new MainForm(project);form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Pump();return form;}
+    internal static void Trace(string step){Log("checkpoint",new{step,time=DateTime.UtcNow.ToString("o")});}
+    static MainForm Open(string project){Trace("window:construct");var form=new MainForm(project);Trace("window:show");form.Show();form.MinimumSize=new Size(1400,900);form.Size=form.MinimumSize;Trace("window:pump");Pump();Trace("window:ready");return form;}
     [STAThread]static int Main(string[] args){
         output=args[2];string phase="prepare";
         try{
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            using(var first=Open(args[0])){Log(phase,first.ProbePrepare(args[1],output));first.Close();}
+            using(var first=Open(args[0])){Log(phase,first.ProbePrepare(args[1],output));Trace("window:close-first");first.Close();Trace("window:closed-first");}
+            Trace("window:disposed-first");
             using(var reopened=Open(args[0])){
                 phase="apply-and-undo";Log(phase,reopened.ProbeApplyAndUndo(args[1]));
                 phase="reconnect";Log(phase,reopened.ProbeReconnect(args[1],output));

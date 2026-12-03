@@ -280,7 +280,7 @@ public partial class Project {
     /// <summary>The caller explicitly selects both the document family and replacement file.
     /// If the replacement was already a project source, retire its independent current-input identity.
     /// Neither file names nor modification times infer this relationship.</summary>
-    public SourceRevisionResult RegisterSourceReplacement(string owner,string file,string replacementPath){
+    public SourceRevisionResult RegisterSourceReplacement(string owner,string file,string replacementPath,string expectedRevisionId=null){
         Check(!String.IsNullOrWhiteSpace(replacementPath),"请选择修正版文件。");
         using(BeginEdit()){
             string original;var catalog=ReadSourceCatalog(out original);
@@ -291,6 +291,7 @@ public partial class Project {
             string format=Path.GetExtension(file).ToLowerInvariant();
             Check(Eq(Path.GetExtension(path),format),"修正版须保持原资料格式；请先转换为 "+format+" 再登记。");
             var previous=document.revisions.First(r=>r.id==catalog.current[document.documentId]);
+            Check(expectedRevisionId==null||previous.id==expectedRevisionId,"这份资料已由另一编辑会话更新。导入文件已保留，请先比较当前修订后再登记。");
             var next=CaptureSourceBytes(path,format,previous.id);
             SourceDocumentHistory alias=null;
             foreach(var candidate in Items.Values){

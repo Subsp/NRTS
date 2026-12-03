@@ -221,7 +221,7 @@ public partial class MainForm {
         ShowGraphSelection(keys);canvas.Invalidate();return true;
     }
     void SelectGraphPort(End end){
-        var draft=CurrentDraft();if(draft==null)return;
+        var draft=CurrentDraft();if(draft==null||graphPickKind!=null)return;
         var keys=canvas.Model.SuggestionKeysForPort(end).Where(k=>draft.Rows.Any(r=>r.key==k&&!draft.IsApplied(k))).ToList();
         if(keys.Count==0)return;
         graphSelectedKey=keys.FirstOrDefault(k=>draft.Rows.Any(r=>r.key==k&&r.kind=="port"))??keys[0];ShowGraphSelection(keys);

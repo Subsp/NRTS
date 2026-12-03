@@ -41,6 +41,12 @@ public static class Program {
         File.WriteAllText(b.workPath,"independent draft\n");
         Rejected(()=>p.RegisterSourceEdit(b),"Concurrent edit overwrote current source");
         Require(File.ReadAllText(b.workPath)=="independent draft\n","Rejected work copy lost");
+        string catalogBefore=File.ReadAllText(Path.Combine(root,".nrts-sources.json"));
+        Rejected(()=>p.RegisterSourceReplacement("root","source.txt",b.workPath,b.baseRevisionId),"Stale edit window imported over a newer current source");
+        Require(p.CurrentSource("root","source.txt").revisionId==revised.revisionId&&File.ReadAllText(Path.Combine(root,".nrts-sources.json"))==catalogBefore,
+            "Rejected import changed the current revision selection");
+        Require(File.ReadAllText(b.workPath)=="independent draft\n"&&File.ReadAllText(initial.path)==Initial&&File.ReadAllText(Path.Combine(root,"source.txt"))==Initial,
+            "Rejected import changed its input file or the old source bytes");
         var current=LayerLiterature.Collect(new Project(root),"root");
         Require(current.Count==1&&current[0].Path==revised.path,"Generation source is not the selected revision");
         var old=new EvidenceSource{owner="root",file="source.txt",documentId=initial.documentId,sha256=initial.sha256};

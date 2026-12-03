@@ -72,31 +72,32 @@ internal static class CopyWindowProbe {
         float factor=pct/100f/(f.DeviceDpi/96f);
         var nativeSize=f.Size;
         var targetSize=new Size((int)Math.Ceiling(nativeSize.Width*factor),(int)Math.Ceiling(nativeSize.Height*factor));
-        var screen=Screen.FromHandle(f.Handle);var priorOwner=f.Owner;Panel host=null;
+        var screen=Screen.FromHandle(f.Handle);Panel host=null;Control surface=f;Control[] content=null;
         bool embedded=targetSize.Width>screen.WorkingArea.Width||targetSize.Height>screen.WorkingArea.Height;
         try{
         if(embedded){
-            // A top-level Form is capped by WinForms/USER32 on a small runner.
-            // Temporarily host the unchanged form/control tree at the complete
-            // requested size; every ancestor boundary is still checked below.
-            f.Hide();f.Owner=null;f.TopLevel=false;
-            host=new Panel{Size=targetSize,Visible=true};host.Controls.Add(f);host.CreateControl();f.Location=Point.Empty;f.Show();
+            // Form.SetBoundsCore caps even a non-top-level Form. Host its actual
+            // loaded controls (including the original custom caption) directly,
+            // preserving dock order, padding and theme at the full logical size.
+            content=f.Controls.Cast<Control>().ToArray();f.Hide();f.SuspendLayout();
+            host=new Panel{Size=nativeSize,Padding=f.Padding,Font=f.Font,BackColor=f.BackColor,ForeColor=f.ForeColor,Visible=true};
+            host.Controls.AddRange(content);host.CreateControl();surface=host;
         }
         if(Math.Abs(factor-1)>.02){
-            var controls=Tree(f).PrependForm(f).ToArray();
+            var controls=Tree(surface).PrependForm(surface).ToArray();
             var fonts=controls.Select(c=>c.Font).Distinct().ToDictionary(x=>x,x=>new Font(x.FontFamily,x.Size*factor,x.Style));
             var original=controls.Select(c=>c.Font).ToArray();
-            f.AutoScaleMode=AutoScaleMode.None;f.Scale(new SizeF(factor,factor));
+            f.AutoScaleMode=AutoScaleMode.None;surface.Scale(new SizeF(factor,factor));
             for(int i=0;i<controls.Length;i++)controls[i].Font=fonts[original[i]];
         }
-        f.MinimumSize=targetSize;f.Size=targetSize;
-        f.PerformLayout();Pump();
+        if(!embedded)f.MinimumSize=targetSize;surface.Size=targetSize;
+        surface.PerformLayout();Pump();
         Log(new{test="layout-size",kind,pct,nativeDpi=f.DeviceDpi,nativeWidth=nativeSize.Width,nativeHeight=nativeSize.Height,
-            targetWidth=targetSize.Width,targetHeight=targetSize.Height,physicalWidth=f.Width,physicalHeight=f.Height,
-            clientWidth=f.ClientSize.Width,clientHeight=f.ClientSize.Height,screenWidth=screen.Bounds.Width,screenHeight=screen.Bounds.Height,
+            targetWidth=targetSize.Width,targetHeight=targetSize.Height,physicalWidth=surface.Width,physicalHeight=surface.Height,
+            clientWidth=surface.ClientSize.Width,clientHeight=surface.ClientSize.Height,screenWidth=screen.Bounds.Width,screenHeight=screen.Bounds.Height,
             workWidth=screen.WorkingArea.Width,workHeight=screen.WorkingArea.Height,
-            embeddedLayoutHost=embedded,offscreen=f.Width>screen.WorkingArea.Width||f.Height>screen.WorkingArea.Height});
-        Check(f.Width>=targetSize.Width&&f.Height>=targetSize.Height,kind+"/"+pct+" cannot retain the required logical window size on this desktop");
+            embeddedLayoutHost=embedded,layoutSurface=embedded?"actual-controls-panel":"native-form",offscreen=surface.Width>screen.WorkingArea.Width||surface.Height>screen.WorkingArea.Height});
+        Check(surface.Width>=targetSize.Width&&surface.Height>=targetSize.Height,kind+"/"+pct+" cannot retain the required logical layout size");
         foreach(var b in buttons){
             string name=b.AccessibilityObject.Name;
             Check(!String.IsNullOrWhiteSpace(name),"no accessible name: "+b.Text);
@@ -109,12 +110,15 @@ internal static class CopyWindowProbe {
                 kind+"/"+pct+" truncates "+b.Text);
             if(b.Enabled){Check(b.CanSelect&&b.TabStop,kind+"/not selectable "+b.Text);}
         }
-        using(var bmp=new Bitmap(f.Width,f.Height)){
-            f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(output,kind+"-"+pct+".png"),ImageFormat.Png);
+        using(var bmp=new Bitmap(surface.Width,surface.Height)){
+            surface.DrawToBitmap(bmp,new Rectangle(Point.Empty,surface.Size));bmp.Save(Path.Combine(output,kind+"-"+pct+".png"),ImageFormat.Png);
         }
-        Log(new{test="layout",kind,pct,nativeDpi=f.DeviceDpi,width=f.Width,height=f.Height,buttons=buttons.Select(b=>b.AccessibilityObject.Name).ToArray()});
+        Log(new{test="layout",kind,pct,nativeDpi=f.DeviceDpi,width=surface.Width,height=surface.Height,buttons=buttons.Select(b=>b.AccessibilityObject.Name).ToArray()});
         }finally{
-            if(embedded){f.Hide();if(host!=null)host.Controls.Remove(f);f.TopLevel=true;f.Owner=priorOwner;f.Show();if(host!=null)host.Dispose();Pump();}
+            if(host!=null){
+                host.Controls.Clear();f.Controls.AddRange(content);f.Padding=host.Padding;f.Font=host.Font;
+                f.ResumeLayout(true);f.Size=targetSize;f.Show();host.Dispose();Pump();
+            }
         }
     }
     static IEnumerable<Control> PrependForm(this IEnumerable<Control> children,Control parent){

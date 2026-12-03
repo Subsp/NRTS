@@ -297,9 +297,20 @@ internal sealed class GraphDraft {
         string before=Capture();row.replacesEdgeId=row.replacesSketchKey=row.replacedFingerprint=null;Invalidate(new[]{rowKey},"已取消替换；请确认是否将此关系独立加入。");Finish(before,Action("cancel-replacement",new[]{rowKey},DependentClosure(new[]{rowKey})));
     }
     internal List<string> InvalidateSource(string owner,string file){
-        var affected=Rows.Where(r=>r.evidence.Any(p=>p.owner==owner&&p.doc==file||p.versionScope!=null&&p.versionScope.owner==owner&&p.versionScope.file==file)).Select(r=>r.key).ToArray();
+        RefreshOrigin();string family=origin.CurrentDocumentId(origin.DocumentId(owner,file));
+        var families=new Dictionary<string,string>(StringComparer.Ordinal);
+        Func<string,string,string,bool> matches=(knownId,proofOwner,proofFile)=>{
+            string id=knownId;
+            if(String.IsNullOrWhiteSpace(id)){
+                if(String.IsNullOrWhiteSpace(proofOwner)||String.IsNullOrWhiteSpace(proofFile))return false;
+                id=origin.DocumentId(proofOwner,proofFile);
+            }
+            string current;if(!families.TryGetValue(id,out current))families[id]=current=origin.CurrentDocumentId(id);
+            return current==family;
+        };
+        var affected=Rows.Where(r=>r.evidence.Any(p=>matches(p.documentId,p.owner,p.doc)||p.versionScope!=null&&matches(p.versionScope.documentId,p.versionScope.owner,p.versionScope.file))).Select(r=>r.key).ToArray();
         if(affected.Length==0)return new List<string>();string before=Capture();Invalidate(affected,"来源文件已有新修订，请更新建议并重新检查引用位置。");
-        var all=DependentClosure(affected);var action=Action("source-change",affected,all);action.values["owner"]=owner;action.values["file"]=file;Finish(before,action);return all;
+        var all=DependentClosure(affected);var action=Action("source-change",affected,all);action.values["owner"]=owner;action.values["file"]=file;action.values["documentId"]=family;Finish(before,action);return all;
     }
     internal void MarkNeedsReview(string reason){
         string before=Capture();var keys=Rows.Where(r=>!IsApplied(r.key)).Select(r=>r.key).ToArray();Invalidate(keys,String.IsNullOrWhiteSpace(reason)?"工程或输入已变化，请重新检查。":reason);Finish(before,Action("recheck",keys,keys,reason));

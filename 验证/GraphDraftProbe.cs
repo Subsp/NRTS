@@ -125,6 +125,21 @@ internal static class GraphDraftProbe {
         Assert(d.IsApplied("@new:new")&&!d.IsApplied("later-edge")&&Preview(d).ElementsForSuggestion("later-edge").Any(e=>e.kind=="edge"),"undoing the second group lost the first applied object or pending edge");
         Console.WriteLine("PASS incremental application keeps projection dependencies and version ownership");
     }
+    static void AliasedSourceInvalidation(){
+        var p=Fixture("alias-source-change");const string aliasText=Text+" 控制器 R1";
+        string aliasPath=Path.Combine(p.Root,"alias.txt");File.WriteAllText(aliasPath,aliasText,new UTF8Encoding(false));File.WriteAllText(Path.Combine(p.Root,"other.txt"),Text,new UTF8Encoding(false));p=new Project(p.Root);
+        var direct=Obj("direct","接口");direct.evidence[0].doc="alias.txt";direct.evidence[0].documentId=p.DocumentId("root","alias.txt");direct.evidence[0].sha256=Project.TextHash(aliasText);
+        var scoped=Obj("scoped","控制器");scoped.evidence[0].doc="other.txt";
+        scoped.evidence[0].versionScope=new RevisionScope{owner="root",file="alias.txt",start=1,end=1,location="第1-1行",component="控制器",revision="R1",excerpt="控制器 R1",sha256=Project.TextHash(aliasText)};
+        var plan=Plan(p,direct,scoped);var d=new GraphDraft(p,plan,Archive(p,"draft"));d.Confirm(new[]{direct.key,scoped.key});
+        p.RegisterSourceReplacement("root","source.txt",aliasPath);p=new Project(p.Root);
+        var edit=p.BeginSourceEdit("root","source.txt");File.WriteAllText(edit.workPath,aliasText+" 新修订",new UTF8Encoding(false));p.RegisterSourceEdit(edit);
+        string proofBefore=Project.Json(d.Rows.Select(r=>r.evidence).ToList());var affected=d.InvalidateSource("root","source.txt");
+        Assert(affected.Contains(direct.key)&&affected.Contains(scoped.key)&&d.ConfirmedKeys.Count==0&&d.State(direct.key)==GraphDraft.Recheck&&d.State(scoped.key)==GraphDraft.Recheck,"current family revision did not invalidate old alias or version-scope evidence");
+        Assert(Project.Json(d.Rows.Select(r=>r.evidence).ToList())==proofBefore,"alias invalidation silently rewrote historical source locations");
+        Reject(()=>d.Confirm(direct.key),"来源文件","old alias evidence was silently accepted as the new family revision");
+        Console.WriteLine("PASS source-family aliases invalidate both explicit document IDs and inferred version-scope IDs");
+    }
     static void MissingDependenciesNeverReappear(){
         var p=Fixture("missing-object");var plan=Plan(p,Obj("new","接口"),Port("a","@new:new","输出"),Port("b","@id:cnn","输入"),Edge("dependent","a","b"));
         var d=new GraphDraft(p,plan,Archive(p,"draft"));d.PickPort("b","in-1");d.Confirm("@new:new");d.Apply();d.Confirm("dependent");
@@ -220,7 +235,7 @@ internal static class GraphDraftProbe {
     }
     static void Main(string[] args){
         Console.OutputEncoding=new UTF8Encoding(false);work=Path.GetFullPath(args[0]);Directory.CreateDirectory(work);
-        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();IncrementalProjection();MissingDependenciesNeverReappear();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();CompletedApplicationSurvivesReviewFailure();
+        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();AliasedSourceInvalidation();IncrementalProjection();MissingDependenciesNeverReappear();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();CompletedApplicationSurvivesReviewFailure();
         Console.WriteLine("PASS GraphDraft: "+assertions+" assertions against production code");
     }
 }

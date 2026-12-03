@@ -21,7 +21,10 @@ public partial class MainForm {
         return new[]{".txt",".md",".csv",".tsv",".json",".xml",".yaml",".yml",".ini",".log"}.Contains(Path.GetExtension(path).ToLowerInvariant());
     }
     void EditSourceDocument(Project origin,string owner,string file){
-        var current=new Project(origin.Root);string documentId=current.DocumentId(owner,file),key=origin.Root+"\0"+documentId;
+        var current=new Project(origin.Root);string documentId=current.CurrentDocumentId(current.DocumentId(owner,file));
+        var selected=current.CurrentSourceDocuments().FirstOrDefault(d=>d.documentId==documentId);
+        if(selected!=null){owner=selected.owner;file=selected.file;}
+        string key=origin.Root+"\0"+documentId;
         SourceEditSession session;
         if(!sourceEditSessions.TryGetValue(key,out session)||!File.Exists(session.workPath)){
             session=current.BeginSourceEdit(owner,file);sourceEditSessions[key]=session;
@@ -78,7 +81,7 @@ public partial class MainForm {
         actions.Controls.Add(Btn("导入修正版…",()=>Browse(PageKey("导入资料修订",origin.Root,session.documentId),
             ()=>new OpenFileDialog{Title="选择这份资料的修正版",Filter="同格式文件|*"+ext+"|所有文件|*.*",CheckFileExists=true,Multiselect=false},path=>{
                 Project.Check(String.Equals(Path.GetExtension(path),ext,StringComparison.OrdinalIgnoreCase),"请选择相同格式的修正版，避免沿用错误的阅读方式。");
-                var result=new Project(origin.Root).RegisterSourceReplacement(session.owner,session.file,path);
+                var result=new Project(origin.Root).RegisterSourceReplacement(session.owner,session.file,path,session.baseRevisionId);
                 FinishSourceRevision(origin,session,result,key);page.Close();
             })));
         actions.Controls.Add(Btn("查看修订历史",()=>ShowSourceHistory(origin,session.documentId)));
