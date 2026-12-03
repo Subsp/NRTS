@@ -51,6 +51,13 @@ public partial class MainForm {
         canvas.ProbeWorkbenchClickNode(model.ResolvedObjectId(model.RootId,row));
         GraphWorkbenchProbe.Check(graphSelectedKey==key,"canvas selection did not open the corresponding suggestion: "+key);
     }
+    void ProbeRefreshSelection(string key){
+        GraphWorkbenchProbe.Trace("refresh-selection: "+key);var before=canvas.SelectedElement;
+        GraphWorkbenchProbe.Check(graphSelectedKey==key&&before!=null,"no graph selection to preserve across refresh");
+        Bind(new Project(model.Root),false);GraphWorkbenchProbe.Pump();var after=canvas.SelectedElement;
+        GraphWorkbenchProbe.Check(graphSelectedKey==key&&after!=null&&before.Key==after.Key&&
+            canvas.HighlightedSuggestionKeys.SetEquals(CurrentDraft().DependencyClosure(new[]{key})),"background project refresh lost selected suggestion, graph element or dependency highlight: "+key);
+    }
     void ProbeNoResultWindow(){
         GraphWorkbenchProbe.Check(!Application.OpenForms.Cast<Form>().Any(f=>f is LayerDraftWindow),"a result-list window was opened");
         GraphWorkbenchProbe.Check(graphError==null,"graph action failed: "+graphError);
@@ -65,10 +72,12 @@ public partial class MainForm {
         GraphWorkbenchProbe.Check(processor.identityMode=="existing"&&processor.resolvedId=="a"&&draft.State(processor.key)==GraphDraft.Recheck,"object mapping was not kept as an unconfirmed change");
         ProbeSelectObject(draft,"@new:encoder");GraphWorkbenchProbe.Click(info,"确认此项");ProbeNoResultWindow();
         GraphWorkbenchProbe.Check(draft.State("@new:encoder")==GraphDraft.Confirmed&&draft.State("@new:cache")==GraphDraft.Pending,"right-side confirmation did not affect exactly the selected group");
+        ProbeRefreshSelection("@new:encoder");
         var outputPort=draft.Rows.Single(r=>r.key=="encoder-output");
         canvas.ProbeWorkbenchClickPort(new End{node=draft.Rows.Single(r=>r.key=="@new:encoder").resolvedId,port=outputPort.resolvedId});
         GraphWorkbenchProbe.Check(graphSelectedKey==outputPort.key&&canvas.HighlightedSuggestionKeys.SetEquals(draft.DependencyClosure(new[]{outputPort.key})),
             "selected port did not highlight its object dependency before group confirmation");
+        ProbeRefreshSelection(outputPort.key);
         GraphWorkbenchProbe.Click(info,"确认这组");ProbeNoResultWindow();
         GraphWorkbenchProbe.Check(draft.State(outputPort.key)==GraphDraft.Confirmed&&canvas.HighlightedSuggestionKeys.Count==2,
             "dependency group confirmation or persistent highlight was lost");
@@ -106,7 +115,7 @@ public partial class MainForm {
     internal object ProbeReconnect(string archive,string output){
         var plan=GraphWorkbenchProbe.Wires(model,archive);var work=ProbeOpen(plan,Path.Combine(archive,"wires.json"));var draft=work.Drafts[plan.dimension];
         var element=canvas.Model.ElementsForSuggestion("wire").First(e=>e.kind=="edge");canvas.ProbeWorkbenchClickEdge(element.id);
-        GraphWorkbenchProbe.Check(graphSelectedKey=="wire","edge selection did not select its proposal");GraphWorkbenchProbe.Click(info,"改接终点");
+        GraphWorkbenchProbe.Check(graphSelectedKey=="wire","edge selection did not select its proposal");ProbeRefreshSelection("wire");GraphWorkbenchProbe.Click(info,"改接终点");
         GraphWorkbenchProbe.Check(canvas.IsWiring&&graphRewireKey=="wire","explicit reconnect command did not start");canvas.ProbeWorkbenchClickPort(new End{node="c",port="pc"});
         var edge=draft.Rows.Single(r=>r.key=="wire");var target=draft.Rows.Single(r=>r.key==edge.target);
         GraphWorkbenchProbe.Check(target.owner=="@id:c"&&target.resolvedId=="pc"&&draft.State("wire")==GraphDraft.Recheck,"graph reconnection did not update the proposal endpoint");

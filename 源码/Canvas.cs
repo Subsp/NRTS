@@ -152,6 +152,31 @@ public partial class TopologyCanvas : Control {
     }
     internal void RefreshSuggestionStates(){routeDirty=true;Invalidate();}
     public void ClearPortSelection(){SelectedPort=null;Invalidate();}
+    internal CanvasElementRef SelectedElement{
+        get{
+            if(SelectedPort!=null)return new CanvasElementRef("port",SelectedPort.node,SelectedPort.port);
+            if(EdgeId!=null){
+                var edge=Model==null?null:Model.Links.edges.FirstOrDefault(e=>e.id==EdgeId);
+                return new CanvasElementRef("edge",edge==null||edge.from==null?null:edge.from.node,EdgeId);
+            }
+            return Selected==null?null:new CanvasElementRef("node",Selected,Selected);
+        }
+    }
+    internal bool RestoreElementSelection(CanvasElementRef element){
+        if(Model==null||element==null||element.id==null)return false;
+        if(element.kind=="node"){
+            if(!Model.Items.ContainsKey(element.id))return false;
+            Selected=element.id;EdgeId=null;SelectedPort=null;
+        }else if(element.kind=="port"){
+            if(element.node==null||!Model.Items.ContainsKey(element.node)||
+                !Model.Items[element.node].Part.ports.Any(p=>p.id==element.id&&p.dimension==Mode))return false;
+            Selected=element.node;EdgeId=null;SelectedPort=new End{node=element.node,port=element.id};
+        }else if(element.kind=="edge"){
+            if(!Model.Links.edges.Any(e=>e.id==element.id&&e.dimension==Mode))return false;
+            Selected=null;EdgeId=element.id;SelectedPort=null;
+        }else return false;
+        Invalidate();return true;
+    }
     internal bool FocusSuggestion(string key){
         var elements=Model==null?new CanvasElementRef[0]:Model.ElementsForSuggestion(key).ToArray();
         var chosen=elements.OrderBy(e=>e.kind=="edge"?(Model.IsReplacementTargetEdge(e.id)?3:0):e.kind=="port"?1:2).FirstOrDefault();

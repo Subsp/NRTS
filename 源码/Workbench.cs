@@ -233,6 +233,8 @@ public partial class MainForm:WorkbenchForm {
     }
     void Reload(bool reset){Bind(new Project(model.Root),reset);}
     void Bind(Project p,bool reset){
+        var previousDraft=reset?null:CurrentDraft();string previousGraphKey=graphSelectedKey;
+        var previousElement=previousDraft==null?null:canvas.SelectedElement;
         if(reset)dimensionChosen=false;
         if(activeSourceMenu!=null)activeSourceMenu.Close();
         string top=!reset&&tree.TopNode!=null?tree.TopNode.Name:null;
@@ -252,6 +254,11 @@ public partial class MainForm:WorkbenchForm {
         location.Text=p.Items[p.RootId].Part.name+"    /    本地工程";tips.SetToolTip(location,p.Root);
         Text=WorkbenchBrand.Title+" · "+p.Items[p.RootId].Part.name;
         counts.Text=p.Items.Count+" 个对象    "+p.Links.edges.Count+" 条关系";SetModeButtons();UpdateModulePane();SetStatus(p.LinkDiagnostic!=null?"关系已隔离，使用「编辑关系文件」修复 · "+p.LinkDiagnostic:p.StorageNotice??"已重新读取工程目录",p.LinkDiagnostic!=null);
+        if(previousDraft!=null&&previousDraft==CurrentDraft()&&previousGraphKey!=null&&
+            (previousDraft.Rows.Any(r=>r.key==previousGraphKey&&!previousDraft.IsApplied(r.key))||GraphNotes().Any(n=>n.key==previousGraphKey))){
+            graphSelectedKey=previousGraphKey;canvas.RestoreElementSelection(previousElement);
+            if(!ShowGraphSelection())graphSelectedKey=null;
+        }
     }
     void Remember(TreeNode n,HashSet<string> set){if(n.IsExpanded)set.Add(n.Name);foreach(TreeNode ch in n.Nodes)Remember(ch,set);}
     void Restore(TreeNode n,HashSet<string> set,bool reset){if(reset&&model.Layout.folded.Contains(n.Name))return;if(set.Contains(n.Name)||(reset&&n.Nodes.Cast<TreeNode>().Any(x=>((Entry)x.Tag).File==null)))n.Expand();foreach(TreeNode ch in n.Nodes)Restore(ch,set,reset);}
