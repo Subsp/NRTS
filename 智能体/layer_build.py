@@ -13,6 +13,7 @@ from pathlib import Path
 
 import generate as g
 from parallel_read import journal
+from diagnostics import DiagnosticError, note_fields, note
 from review_context import coverage, dimension_signature, prior_decisions
 
 VERSION = 1
@@ -37,26 +38,26 @@ def digest(path):
     return h.hexdigest()
 
 
-def emit(text, done=0, total=0, result=None, **details):
-    print(json.dumps(dict(text=text,done=done,total=total,result=result,**details),ensure_ascii=False),flush=True)
+def emit(stage, text, done=0, total=0, result=None, **details):
+    print(json.dumps(dict(stage=stage,text=text,done=done,total=total,result=result,**details),ensure_ascii=False),flush=True)
 
 
-def model_state(folder):
+def model_activity(folder):
     try:
         with (folder/"cli.log").open("rb") as log:
             log.seek(max(0,os.fstat(log.fileno()).st_size-8192))
             lines=log.read().decode("utf-8",errors="replace").splitlines()
     except OSError:
-        return "正在启动"
+        return "starting", "正在启动模型任务"
     for line in reversed(lines):
         if line.startswith("ERROR: Reconnecting") or "WARN codex_core::responses_retry:" in line:
-            return "模型服务连接中断，正在重连"
+            return "service.reconnecting", "模型服务连接中断，正在重连"
         if line.startswith("ERROR:"):
-            if "401" in line or "unauthorized" in line.lower(): return "模型服务登录验证失败"
-            if "429" in line or "rate limit" in line.lower(): return "模型服务请求受限"
-            return "模型服务报告错误，请查看任务记录"
-        if line.startswith(("mcp: literature/","tool literature.")): return "模型正在查阅原件"
-    return "等待模型返回"
+            if "401" in line or "unauthorized" in line.lower(): return "service.authentication", "模型服务登录验证失败"
+            if "429" in line or "rate limit" in line.lower(): return "service.rate_limit", "模型服务请求受限"
+            return "service.error", "模型服务报告错误，请查看任务记录"
+        if line.startswith(("mcp: literature/","tool literature.")): return "reading", "模型正在查阅原件"
+    return "waiting", "等待模型返回"
 
 
 def read_names(folder, docs):
@@ -72,14 +73,27 @@ def read_names(folder, docs):
     return [d["file"] for d in docs if d["id"] in seen]
 
 
+SERVICE_ERRORS={"service.reconnecting","service.authentication","service.rate_limit","service.error"}
+
+
+def model_state(folder):
+    return model_activity(folder)[1]
+
+
+def job_code(folder,exc,fallback):
+    if isinstance(exc,subprocess.TimeoutExpired):return "model.timeout"
+    code,_=model_activity(folder)
+    return code if code in SERVICE_ERRORS else getattr(exc,"code",fallback)
+
+
 def job_error(folder, exc):
-    if isinstance(exc,subprocess.TimeoutExpired): return f"模型在 {int(exc.timeout)//60} 分钟内未返回。记录位于 {folder}"
-    state=model_state(folder)
-    if state.startswith("模型服务"): return state+"。"+str(exc)
+    if isinstance(exc,subprocess.TimeoutExpired): return f"模型任务超过 {int(exc.timeout)//60} 分钟未完成。请查看任务记录：{folder}"
+    code,message=model_activity(folder)
+    if code in SERVICE_ERRORS: return message+"。"+str(exc)
     return str(exc)
 
 
-def observed(jobs, headline, done, total, run):
+def observed(jobs, stage, headline, done, total, run):
     remaining=set(jobs)
     while remaining:
         details=[]
@@ -91,7 +105,7 @@ def observed(jobs, headline, done, total, run):
                 detail+="\n  分配资料："+ "、".join(d["file"] for d in docs)
                 detail+="\n  已打开原文："+("、".join(names) if names else "0 份")
             details.append(detail)
-        emit(headline,done,total,directory=str(run),activity="\n\n".join(details))
+        emit(stage,headline,done,total,directory=str(run),activity="\n\n".join(details))
         finished,remaining=wait(remaining,timeout=2,return_when=FIRST_COMPLETED)
         for f in finished:
             yield f
@@ -108,8 +122,8 @@ def single_writer(home):
         try:
             msvcrt.locking(stream.fileno(),msvcrt.LK_NBLCK,1)
         except OSError as exc:
-            emit("这个工程层已有任务在运行",directory=str(home))
-            raise ValueError("请返回启动任务的窗口查看进度。已有任务的记录位于 "+str(home)) from exc
+            emit("busy","当前对象已有运行中的任务。",directory=str(home),errorCode="layer.busy")
+            raise DiagnosticError("layer.busy","请返回启动任务的窗口查看进度。已有任务的记录位于 "+str(home)) from exc
         try:
             yield
         finally:
@@ -132,7 +146,7 @@ def checked_read(group, folder, catalog, definitions, pending, cli):
             "引用连续短原文，标明实际 start/end；图面写可见标号、区域与观察。版本限制用本 assessment 的引文作 anchor。"
             "有关时须填写 evidence，记录确切对象名称、接口、关系及条件。示意图允许原文角色之间的关系，无需引脚；"
             "保留互斥、择一和参考构型。电子配接、机械、软件数据流分别按定义取证。"
-            "同目录、同名、兼容不能证实连接。仅提到一个对象也可取证。不能判断可填待核及原因。\n"
+            "不能仅凭同目录、同名或接口兼容认定存在连接。只提到一个对象时也可记录证据；无法判断时，将 finding 填为“待核”，并说明原因。\n"
             +json.dumps(task,ensure_ascii=False))
     g.ask_model(cli,folder,prompt,schema)
     log=journal(folder)
@@ -225,7 +239,7 @@ def extras(result, proposal, catalog, dimension):
                             raise ValueError("适用版本必须直接指认当前对象；其余资料可作参考")
                         for v in anchors+[p["versionScope"] for p in obj.get("nameSources") or [] if p.get("versionScope")]:
                             component_versions.setdefault(v["component"].strip().casefold(),set()).add(v["revision"].strip().casefold())
-                        if any(len(v)>1 for v in component_versions.values()):raise ValueError("对象适用版本与既有依据冲突")
+                        if any(len(v)>1 for v in component_versions.values()):raise DiagnosticError("version.conflict","当前对象的适用版本与已有依据冲突。","conflict")
                     data=dict(owner=row["owner"],bindingRole=role,name=owner+" · "+refs[0]["doc"])
                     identity=(kind,row["owner"],role,tuple(sorted((p["owner"],p["doc"]) for p in refs)))
                 else:
@@ -259,7 +273,7 @@ def extras(result, proposal, catalog, dimension):
                         "scope":catalog["scope"],"dimension":dimension,"evidence":refs}
                 result["selectionRows"].append(seen[identity])
             except (ValueError,KeyError) as exc:
-                result["deferred"].append({"reason":str(exc),"candidate":row})
+                result["deferred"].append({"reason":str(exc),"candidate":row,**note_fields(exc,"layer."+kind+"_invalid")})
 
 
 def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
@@ -268,11 +282,14 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
     schema,_=g.proposal_schema(True,dim,definition)
     shape={"evidence":schema["properties"]["evidence"],"sketches":g.array(sketch),"deferred":g.array(g.deferred)} if dim==SKETCH else schema["properties"]
     schema=g.record({**shape,"bindings":g.array(binding)})
-    notes=[];facts=[];events={};missing=[]
+    notes=[];facts=[];events={};missing=[];missing_notes=[]
     for d in catalog["documents"]:
         entry=cache.get(keys[d["id"],dim])
         if entry is None:
-            missing.append(d["id"]+" "+d["file"]+("（"+d["availability"]+"）" if not d["readable"] else ""));continue
+            label=d["id"]+" "+d["file"]+("（"+d["availability"]+"）" if not d["readable"] else "")
+            missing.append(label)
+            missing_notes.append(note("reading.missing","此图类型尚未核对这份资料。"+label,[d["owner"],d.get("documentId") or d["file"],dim]))
+            continue
         for ev in entry["events"]: events[ev["read_id"]]={**ev,"doc":d["id"]}
         prefix="R"+keys[d["id"],dim][:14]+"-"
         rows=[]
@@ -311,22 +328,22 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
         structural=[]
     base={k:[] for k in ("objects","ports","edges","evidence","deferred")}
     base.update(proposal);g.merge_inherited(base,facts)
-    base["deferred"] += [{"reason":n["file"]+" · "+n["finding"]+" · "+n["note"],"evidence":[]} for n in notes if n["finding"] in ("阅读不足","待核")]
-    base["deferred"]+= [{"reason":"本维度尚未核对："+s,"evidence":[]} for s in missing]
+    base["deferred"] += [note("reading.partial",n["file"]+" · "+n["finding"]+" · "+n["note"],[n.get("documentId") or n["file"],dim]) for n in notes if n["finding"] in ("阅读不足","待核")]
+    base["deferred"].extend(missing_notes)
     rejected=[o for o in base["objects"] if o["parent"] not in ("@module","@id:"+catalog["scope"])]
     base["objects"]=[o for o in base["objects"] if o not in rejected]
-    base["deferred"] += [{"reason":"超出当前层："+o["name"],"evidence":[]} for o in rejected]
+    base["deferred"] += [note("object.outside_scope","对象不在本次范围内。"+o["name"],[o.get("parent"),o["key"],o["name"]]) for o in rejected]
     # A partial or unreadable layer may legitimately have no reviewed rows.
     ev=journal(folder)
     structural.extend(event["error"] for event in ev if event.get("tool")=="journal")
     if not ev: ev=[{"error":"当前维度没有可核对的原文记录"}]
     if not ev[0].get("read_id") and not base["deferred"] and not facts:
-        base["deferred"].append({"reason":"没有相关原文","evidence":[]})
+        base["deferred"].append(note("reading.no_source","本次未取得相关原文。",dim))
     result=g.validate(base,ev,catalog,contract)
     result.update(refinementVersion=1,layerVersion=VERSION,scopeName=catalog["name"],definition=definition)
-    structural.extend(e["reason"] for e in result["invalidEvidence"] if "快照" in e["reason"])
+    structural.extend(e["reason"] for e in result["invalidEvidence"] if e.get("issueCode")=="source.snapshot_changed")
     result["generationErrors"]=structural
-    result["deferred"].extend({"reason":"输出结构异常 · "+s,"evidence":[]} for s in structural)
+    result["deferred"].extend(note("proposal.invalid_structure","模型输出结构有误。"+s) for s in structural)
     result["readings"]=[{k:n[k] for k in ("doc","file","finding","note","documentId")} for n in notes]
     result["selectionRows"]=g.selection_rows(result,catalog)
     extras(result,proposal,catalog,dim)
@@ -346,7 +363,7 @@ def open_saved(home,scope):
         try: manifest=g.read_json(path)
         except (OSError,ValueError): continue
         if manifest.get("scope")==scope and isinstance(manifest.get("dimensions"),list):
-            emit("已打开本层已有草稿",1,1,str(path),directory=str(path.parent))
+            emit("open","已打开当前对象的已有草稿",1,1,str(path),directory=str(path.parent))
             return str(path)
     return None
 
@@ -366,11 +383,17 @@ def build(root, scope, output=None, workers=3, open_first=False, reread=()):
             saved=open_saved(home,scope)
             if saved: return saved
             if any(home.glob("初建-*")):
-                emit("本层有尚未完成的任务记录",directory=str(home))
+                emit("failed","当前对象有未完成的任务记录。",directory=str(home),errorCode="layer.incomplete")
                 raise ValueError("上次生成没有留下完整草稿。可打开任务记录，或点击「更新资料」继续建立。")
-        emit("正在读取当前层的对象和文献清单")
+        emit("catalog","正在读取当前对象和下一层子对象的资料清单。")
         catalog=g.get_catalog(root,scope,layer=True)
         return build_locked(root,home,catalog,workers,reread)
+
+
+def synthesis_policy(rules,dim,prompt_hashes):
+    inputs=["synthesis-3",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
+    if dim!=SKETCH:inputs.append(prompt_hashes["子对象细化提示.md"])
+    return inputs
 
 
 def build_locked(root,home,catalog,workers,reread=()):
@@ -382,80 +405,89 @@ def build_locked(root,home,catalog,workers,reread=()):
     previous=g.read_json(pointer) if pointer.exists() else {}
     oldcache=g.read_json(home/previous["cache"]) if previous else {}
     for i,d in enumerate(docs,1):
-        emit("正在核对原件版本",activity=f"{i} / {len(docs)}　{d['file']}")
+        emit("fingerprint","正在核对资料的文件指纹",activity=f"{i} / {len(docs)}　{d['file']}")
         d["digest"]=digest(d["path"]) if d["readable"] else ""
         for dim in dimensions:
-            token=key(["reading-2",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
+            token=key(["reading-3",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
             keys[d["id"],dim]=token
             checkpoint=home/"阅读缓存"/(token+".json")
             entry=oldcache.get(token) or (g.read_json(checkpoint) if checkpoint.is_file() else None)
             force=any(t in ("*",d["id"],dim,d["id"]+"/"+dim,d["file"],d.get("documentId"),(d.get("documentId") or d["file"])+"/"+dim) for t in reread)
             if entry and not entry.get("retry") and not force: cache[token]=entry
             elif d["readable"]: pending.setdefault(d["id"],[]).append(dim)
-    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],rules["version"]) for dim in dimensions}
+    prompt_hashes={name:digest(g.HERE/name) for name in ("取证提示.md","子对象细化提示.md")}
+    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],synthesis_policy(rules,dim,prompt_hashes)) for dim in dimensions}
     prior=previous.get("dimensions",{})
     def reusable(dim):
         item=prior.get(dim,{})
         return not item.get("retry") and item.get("signature")==signatures[dim] and item.get("path") and Path(item["path"]).is_file() and not any(dim in ds for ds in pending.values())
     skipped=[v.get("name") or d for d,v in defs.items() if d not in dimensions]
     if previous and all(reusable(d) for d in dimensions) and set(prior)==set(dimensions) and previous.get("skipped")==skipped:
-        emit("本层资料及维度均已整理，打开上次草稿",1,1,previous["result"]);return previous["result"]
+        emit("reuse","本次检查可复用已有结果，正在打开上次草稿",1,1,previous["result"]);return previous["result"]
     run=Path(tempfile.mkdtemp(dir=home,prefix="初建-"))
     cli=os.getenv("TOPOLOGY_CODEX") or os.getenv("LAYERDESK_CODEX") or shutil.which("codex.exe")
     active_docs=[d for d in docs if d["id"] in pending]
-    emit("正在安排阅读任务",directory=str(run))
-    if active_docs and not cli: raise ValueError("未找到模型程序。请通过 TOPOLOGY_CODEX 指定 codex.exe 路径后重试。")
+    emit("schedule","正在安排资料阅读任务",directory=str(run))
+    if active_docs and not cli: raise DiagnosticError("model.not_found","未找到模型程序。请通过 TOPOLOGY_CODEX 指定 codex.exe 路径后重试。")
     groups=[active_docs[i:i+3] for i in range(0,len(active_docs),3)]
     todo=[d for d in dimensions if not reusable(d)]
     total=1+len(groups)+len(todo);done=0
-    errors=[];plans={d:prior[d] for d in dimensions if d not in todo}
-    emit(f"本层 {len(docs)} 份资料，{len(active_docs)} 份待阅读",0,total)
+    error_notes=[];plans={d:prior[d] for d in dimensions if d not in todo}
+    emit("schedule",f"当前范围有 {len(docs)} 份资料，{len(active_docs)} 份待阅读",0,total)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         jobs={}
         for i,gr in enumerate(groups,1):
             folder=run/f"read-{i}"
             jobs[pool.submit(checked_read,gr,folder,catalog,defs,pending,cli)]=(folder,f"阅读组 {i} / {len(groups)}",gr)
-        for future in observed(jobs,"正在分组读取原件",done,total,run):
+        for future in observed(jobs,"read","正在分组读取原件",done,total,run):
             try:
-                coverage,issues=future.result();errors.extend(issues)
+                coverage,issues=future.result();error_notes.extend(note("reading.incomplete",s) for s in issues)
                 for pair,entry in coverage.items():
                     token=keys[pair];cache[token]=entry
                     checkpoints=home/"阅读缓存";checkpoints.mkdir(exist_ok=True)
                     tmp=checkpoints/(token+".tmp");g.save(tmp,entry);tmp.replace(checkpoints/(token+".json"))
             except Exception as exc:
                 folder,label,group=jobs[future]
-                errors.append(label+"（"+"、".join(d["file"] for d in group)+"）："+job_error(folder,exc))
-            done+=1;emit("正在整理各维度的原文依据",done,total)
+                error_notes.append(note(job_code(folder,exc,"reading.group_failed"),label+"（"+"、".join(d["file"] for d in group)+"）："+job_error(folder,exc),sorted(d.get("documentId") or d["file"] for d in group)))
+            done+=1;emit("read","正在整理各图类型的原文依据",done,total)
         jobs={}
         for i,dim in enumerate(todo,1):
             folder=run/f"dim-{i}"
             future=pool.submit(synthesize,folder,catalog,rules,dim,cache,keys,[doc for doc,ds in pending.items() if dim in ds],cli)
             jobs[future]=(folder,dim,[])
-        for future in observed(jobs,"正在按维度汇总证据",done,total,run):
+        for future in observed(jobs,"synthesize","正在按图类型汇总证据",done,total,run):
             dim=jobs[future][1]
             try:
                 path=Path(future.result()); report=g.read_json(path)
                 try:
                     prior_decisions(prior.get(dim,{}).get("path"),report)
                 except (OSError,ValueError,TypeError,KeyError) as exc:
-                    report["deferred"].append({"reason":"历史决定无法对照，请核对上轮归档："+str(exc),"evidence":[]})
+                    report["deferred"].append(note("review.history_unavailable","无法对照此前的处理记录，请检查上次归档。"+str(exc),[catalog["scope"],dim]))
                 g.save(path,report)
                 issues=report.get("generationErrors") or []
-                errors.extend(dim+" · "+s for s in issues)
+                error_notes.extend(note("synthesis.incomplete",dim+" · "+s) for s in issues)
                 plans[dim]={"signature":signatures[dim],"path":str(path),"retry":bool(issues)}
-            except Exception as exc: errors.append(dim+"："+job_error(jobs[future][0],exc))
-            done+=1;emit("已处理 "+(defs[dim].get("name") or dim),done,total)
+            except Exception as exc:
+                folder=jobs[future][0];error_notes.append(note(job_code(folder,exc,"synthesis.failed"),dim+"："+job_error(folder,exc),dim))
+            done+=1;emit("synthesize","已处理 "+(defs[dim].get("name") or dim),done,total)
     for d in docs:
-        if d["readable"] and digest(d["path"])!=d["digest"]: raise ValueError("取证期间原件已更改，请重试："+d["file"])
+        if d["readable"] and digest(d["path"])!=d["digest"]: raise DiagnosticError("source.snapshot_changed","取证期间资料内容已改变，请重新读取原件。"+d["file"])
     result=run/"本层草稿.json"
+    errors=[row["reason"] for row in error_notes]
+    failed=bool(errors and (not plans or active_docs and not cache))
     g.save(result,{"scope":catalog["scope"],"documentCount":len(docs),
-            "failed":bool(errors and (not plans or active_docs and not cache)),
+            "failed":failed,
             "dimensions":[{"id":dim,"name":defs[dim].get("name") or dim,
-            "path":plans.get(dim,{}).get("path")} for dim in dimensions],"skipped":skipped,"errors":errors})
+            "path":plans.get(dim,{}).get("path")} for dim in dimensions],"skipped":skipped,"errors":errors,"errorNotes":error_notes})
     g.save(run/"整理记录.json",cache)
     state={"cache":str((run/"整理记录.json").relative_to(home)),"result":str(result),"dimensions":plans,"skipped":skipped}
     temp=run/"最近完成.tmp";g.save(temp,state);temp.replace(pointer)
-    emit("草稿可复核" if not errors else "部分资料或维度待重试",total,total,str(result))
+    if failed:
+        emit("failed","本次没有可复核的结果。请查看任务记录后重试。",total,total,str(result),errorCode="layer.failed")
+    elif errors:
+        emit("partial","部分资料或图类型需要重试。",total,total,str(result),errorCode="layer.partial")
+    else:
+        emit("complete","草稿已生成，可以开始人工复核。",total,total,str(result))
     return str(result)
 
 
@@ -466,4 +498,6 @@ if __name__=="__main__":
     parser.add_argument("--reread",action="append",default=[],metavar="文件编号/维度",help="重读指定文件编号、文件名、维度或 文件编号/维度，* 表示全部")
     args=parser.parse_args()
     try: build(args.project.resolve(),args.scope,workers=args.workers,open_first=not args.update and not args.reread,reread=args.reread)
-    except Exception as exc: parser.exit(1,str(exc)+"\n")
+    except Exception as exc:
+        code=getattr(exc,"code","layer.failed")
+        emit("busy" if code=="layer.busy" else "failed",str(exc),errorCode=code);parser.exit(1,str(exc)+"\n")

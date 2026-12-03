@@ -19,7 +19,7 @@ internal static class SlideExport {
             Project.Check(input.Length<=64L*1024*1024,"演示原件超过读取上限。");
             using(var snapshot=new MemoryStream()){input.CopyTo(snapshot);SourceDocument.ValidateSlidePackage(snapshot.ToArray());}
             var type=Type.GetTypeFromProgID("PowerPoint.Application");
-            if(type==null)throw new InvalidOperationException("当前电脑缺少 PowerPoint 图页渲染程序。");
+            if(type==null)throw new InvalidOperationException("无法调用 PowerPoint。请确认已安装桌面版 PowerPoint，并且可以正常打开。");
             dynamic office=null,documents=null,deck=null,slides=null;
             string stage=Path.Combine(Path.GetDirectoryName(output),".nrts-"+Project.Key()+".pdf");
             try{

@@ -50,9 +50,15 @@ def check():
                 data["ports"]=[{"owner":"@module","name":"Board","dimension":dim,"evidence":["unknown"]}]
             save(folder/"proposal.json",data)
         with patch.dict(os.environ,{"TOPOLOGY_CODEX":"offline"}),patch.object(g,"ask_model",fake),patch.object(g,"project_rules",lambda _:rules),redirect_stdout(io.StringIO()):
+            progress=[]
             def run(extra=()):
-                return read_json(Path(layer.build_locked(project,home,copy.deepcopy(catalog),2,extra)))
+                events=io.StringIO()
+                with redirect_stdout(events):
+                    path=layer.build_locked(project,home,copy.deepcopy(catalog),2,extra)
+                progress[:]=[json.loads(line) for line in events.getvalue().splitlines()]
+                return read_json(Path(path))
             first=run()
+            assert progress[-1]["stage"]=="partial" and all(n["issueCode"] and n["category"]=="unresolved" for n in first["errorNotes"])
             assert any("proposal.json" in s and "s4.txt" in s for s in first["errors"]),first
             assert next(d["path"] for d in first["dimensions"] if d["id"]=="示意图")
             assert not next(d["path"] for d in first["dimensions"] if d["id"]=="机械")
@@ -62,8 +68,25 @@ def check():
             report=read_json(Path(next(d["path"] for d in second["dimensions"] if d["id"]=="机械")))
             assert report["generationErrors"] and len(report["evidence"])==4 and not report["ports"] and report["deferred"]
             calls.clear();step=3;third=run();assert not third["errors"] and calls==[("synth","机械")],calls
-            calls.clear();once=run();assert not calls and once==third
+            assert progress[-1]["stage"]=="complete" and all("stage" in event for event in progress)
+            calls.clear();once=run();assert not calls and once==third and progress[-1]["stage"]=="reuse"
             calls.clear();run(["uid1/机械"]);assert ("read",("T1",)) in calls and [x for x in calls if x[0]=="synth"]==[("synth","机械")],calls
+            original_digest=layer.digest
+            def edited_prompt(path):
+                return "prompt-edited" if Path(path)==g.HERE/"子对象细化提示.md" else original_digest(path)
+            with patch.object(layer,"digest",edited_prompt):
+                calls.clear();run();assert calls==[("synth","机械")],calls
+                calls.clear();run();assert not calls,calls
+                old_version=rules["version"];rules["version"]="synthetic-next"
+                try:
+                    calls.clear();run()
+                    assert {x[1] for x in calls if x[0]=="synth"}==set(dims),calls
+                    assert {doc for kind,group in calls if kind=="read" for doc in group}=={d["id"] for d in documents},calls
+                finally:
+                    rules["version"]=old_version
+            with patch.object(g,"ask_model",lambda *args:None):
+                calls.clear();total_failure=run(["*"])
+                assert total_failure["failed"] and progress[-1]["stage"]=="failed" and progress[-1]["result"]
         # Both ordinary and one-click synthesis validate event hashes against the initial catalog.
         doc=documents[0];path=Path(doc["path"]);doc["digest"]=file_digest(path)
         reader=Reader({"documents":[doc]},home)
@@ -73,7 +96,7 @@ def check():
         def raw(ev,k):return dict(id=k,read_id=ev["read_id"],start=1,end=1,text=ev["text"],observation="quoted",roles=[],versionScope=None)
         proposal={"objects":[],"ports":[],"edges":[],"evidence":[raw(first_ev,"ok"),raw(mixed_ev,"bad")],"deferred":[]}
         result=g.validate(proposal,[first_ev,mixed_ev],catalog,g.select_dimension(rules,"示意图"))
-        assert [p["id"] for p in result["evidence"]]==["ok"] and "快照" in result["invalidEvidence"][0]["reason"]
+        assert [p["id"] for p in result["evidence"]]==["ok"] and result["invalidEvidence"][0]["issueCode"]=="source.snapshot_changed"
         proposal["evidence"].extend([raw(first_ev,"dupe"),raw(first_ev,"dupe")]);duplicate=g.validate(proposal,[first_ev,mixed_ev],catalog,g.select_dimension(rules,"示意图"))
         assert [p["id"] for p in duplicate["evidence"]]==["ok"]
         from types import SimpleNamespace
@@ -91,12 +114,12 @@ def check():
         with patch.dict(os.environ,{"TOPOLOGY_CODEX":"offline"}),patch.object(g,"ask_model",snapshot_model),patch.object(g,"get_catalog",lambda *args:copy.deepcopy(catalog)),patch.object(g,"project_rules",lambda _:rules),redirect_stdout(io.StringIO()):
             g.run(args)
             normal=read_json(next(args.output.glob("*/待语义复核.json")))
-            assert normal["evidence"] and any("快照" in e["reason"] for e in normal["invalidEvidence"])
+            assert normal["evidence"] and any(e["issueCode"]=="source.snapshot_changed" for e in normal["invalidEvidence"])
             cache={"x":{"facts":[raw(first_ev,"original")],"events":[first_ev],"finding":"有关","note":""}}
             scoped={**catalog,"documents":[doc]}
             out=layer.synthesize(temp/"cached",scoped,rules,"示意图",cache,{("T1","示意图"):"x"},[],"offline")
             cached=read_json(Path(out))
-            assert len(cached["evidence"])==1 and "快照" in cached["generationErrors"][0]
+            assert len(cached["evidence"])==1 and cached["generationErrors"] and any(e["issueCode"]=="source.snapshot_changed" for e in cached["invalidEvidence"])
         empty=project/"empty.txt";empty.write_bytes(b"");r=Reader({"documents":[{**doc,"path":str(empty)}]},home)
         inspection=json.loads(r.call("inspect_document",{"doc":doc["id"]})[0]["text"]);assert inspection["read_id"] and coverage([inspection])["empty"]
         assert not coverage([])["complete"]

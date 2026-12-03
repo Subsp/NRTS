@@ -64,10 +64,10 @@ public partial class Project {
             endpoints=(d.endpoints??"").Trim(),types=Terms(d.types),basis=Terms(d.basis),exclude=(d.exclude??"").Trim()};
     }
     static void Validate(DimensionRegistry registry){
-        Check(registry!=null&&registry.schemaVersion==1&&registry.dimensions!=null&&registry.dimensions.Count>0&&registry.history!=null,"维度文件格式或版本无效。");
+        Check(registry!=null&&registry.schemaVersion==1&&registry.dimensions!=null&&registry.dimensions.Count>0&&registry.history!=null,"图类型配置缺少必要内容，或采用了当前程序不支持的格式版本。请检查本次读取或填写的配置；来自其他程序版本的配置需使用兼容版本打开。");
         var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var pair in registry.dimensions){
-            Check(!String.IsNullOrWhiteSpace(pair.Key)&&pair.Value!=null&&!String.IsNullOrWhiteSpace(pair.Value.name)&&names.Add(pair.Value.name),"维度标识或名称为空，或存在重名维度。");
+            Check(!String.IsNullOrWhiteSpace(pair.Key)&&pair.Value!=null&&!String.IsNullOrWhiteSpace(pair.Value.name)&&names.Add(pair.Value.name),"图类型的标识或名称未填写，或者有多个图类型使用了相同名称。请检查当前填写或读取的定义，补齐信息并区分重名项。");
             Check(pair.Value.types!=null&&pair.Value.basis!=null,"维度缺少关系类型或证据类型列表。");
         }
         Check(registry.history.All(h=>h!=null&&h.id!=null&&registry.dimensions.ContainsKey(h.id)&&h.after!=null),"维度历史记录无效。");
@@ -79,7 +79,7 @@ public partial class Project {
     }
     public string DimensionName(string id){return Dimension(id)?Registry.dimensions[id].name:id;}
     public void SetPreferredDimension(string objectId,string dimension){using(BeginEdit()){
-        Check(Dimension(dimension),"该维度已不在工程中。");
+        Check(Dimension(dimension),"工程中找不到图类型“"+dimension+"”。请刷新工程后重新选择。");
         var item=Items[objectId];
         var data=Decode<Dictionary<string,object>>(item.Original);
         data["preferredDimension"]=dimension;
@@ -89,7 +89,7 @@ public partial class Project {
         var next=Decode<DimensionRegistry>(Json(Registry));
         var value=Normalize(input);DimensionDefinition previous=null;
         if(id==null)id="dim-"+Key();
-        else Check(next.dimensions.TryGetValue(id,out previous),"该维度已不在工程中。");
+        else Check(next.dimensions.TryGetValue(id,out previous),"工程中找不到图类型“"+id+"”。请刷新工程后重新选择。");
         next.dimensions[id]=value;Validate(next);
         if(previous!=null&&Json(previous)==Json(value))return id;
         var raw=dimensionText==null?Raw(Registry):Decode<Dictionary<string,object>>(dimensionText);

@@ -11,7 +11,7 @@ namespace LayerDesk {
 internal sealed class SourceFormat {
     internal readonly string Letter,Label;
     SourceFormat(string letter,string label){Letter=letter;Label=label;}
-    static readonly SourceFormat Other=new SourceFormat("O","未定义格式");
+    static readonly SourceFormat Other=new SourceFormat("O","其他格式");
     static readonly Dictionary<string,SourceFormat> extensions=Build();
     static Dictionary<string,SourceFormat> Build(){
         var map=new Dictionary<string,SourceFormat>(StringComparer.OrdinalIgnoreCase);
@@ -140,7 +140,7 @@ internal sealed class SourceLegend : Control, IMessageFilter {
     internal SourceLegend(){
         Font=legendFont;Dock=DockStyle.Bottom;Height=60;BackColor=Color.White;ForeColor=WorkbenchTheme.Ink;
         SetStyle(ControlStyles.Selectable|ControlStyles.ResizeRedraw,true);DoubleBuffered=true;TabStop=true;
-        AccessibleName="当前视图取证来源";
+        AccessibleName="当前视图引用的资料";
     }
     protected override void Dispose(bool disposing){if(disposing)tip.Dispose();base.Dispose(disposing);if(disposing)legendFont.Dispose();}
     internal void ShowSources(IEnumerable<SourceInk> items){
@@ -149,7 +149,7 @@ internal sealed class SourceLegend : Control, IMessageFilter {
         if(signature==last)return;last=signature;sources=list;page=0;wheelDelta=0;UpdatePage();
     }
     int Pages{get{return Math.Max(1,(sources.Length+EntriesPerPage-1)/EntriesPerPage);}}
-    int Gutter{get{return TextRenderer.MeasureText("取证来源",Font).Width+Px(24);}}
+    int Gutter{get{return TextRenderer.MeasureText("引用资料",Font).Width+Px(24);}}
     int Px(int units){return (int)Math.Round(units*DeviceDpi/96f);}
     int RowHeight{get{return Math.Max(1,ClientSize.Height/EntriesPerPage);}}
     void UpdatePage(){
@@ -190,7 +190,7 @@ internal sealed class SourceLegend : Control, IMessageFilter {
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);var g=e.Graphics;int left=Px(11),start=Gutter,row=RowHeight;
         var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix;
-        TextRenderer.DrawText(g,"取证来源",Font,new Rectangle(left,0,start-left,Pages==1?Height:row),ForeColor,flags);
+        TextRenderer.DrawText(g,"引用资料",Font,new Rectangle(left,0,start-left,Pages==1?Height:row),ForeColor,flags);
         if(Pages>1)TextRenderer.DrawText(g,(page+1)+" / "+Pages,Font,new Rectangle(left,row,start-left,row),WorkbenchTheme.Muted,flags);
         if(sources.Length==0)TextRenderer.DrawText(g,"当前视图暂无引用",Font,new Rectangle(start,0,Math.Max(0,Width-start),Height),ForeColor,flags);
         for(int i=0;i<EntriesPerPage&&page*EntriesPerPage+i<sources.Length;i++){

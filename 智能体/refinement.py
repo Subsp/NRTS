@@ -20,14 +20,14 @@ def selection_rows(result, catalog):
             key = obj["key"]
             sibling = (obj["parent"], obj["name"].strip().casefold())
             if not re.fullmatch(r"@new:[\w-]{1,64}", key) or keys[key] != 1 or siblings[sibling] != 1:
-                result["deferred"].append({"candidate": obj, "issues": ["子对象键或同级名称重复或无效"]})
+                result["deferred"].append({"candidate": obj,"issueCode":"object.identity","category":"unresolved", "issues": ["新对象的 @new: 标识无效或重复，或同一父对象下存在重名候选"]})
             elif obj["parent"] not in owners:
                 remaining.append(obj)
             else:
                 rows.append({**obj, "kind": "object"})
                 owners.add(key)
         if len(remaining) == len(waiting):
-            result["deferred"].extend({"candidate": o, "issues": ["父对象缺失、未通过取证或形成循环"]} for o in remaining)
+            result["deferred"].extend({"candidate": o,"issueCode":"object.parent_invalid","category":"unresolved", "issues": ["父对象缺失、未通过取证或形成循环"]} for o in remaining)
             break
         waiting = remaining
 
@@ -50,7 +50,7 @@ def selection_rows(result, catalog):
             if "terminalKind" in item:
                 row.update(terminalKind=item["terminalKind"],members=item["members"])
         else:
-            result["deferred"].append({"candidate": item, "issues": ["端口所属对象未识别"]})
+            result["deferred"].append({"candidate": item,"issueCode":"port.owner_missing","category":"unresolved", "issues": ["端口所属对象未识别"]})
     explicit = set(ports)
     def endpoint(owner, name, edge, side):
         if (owner, name) in explicit:
@@ -59,7 +59,7 @@ def selection_rows(result, catalog):
 
     for index, edge in enumerate(result["edges"]):
         if edge["a"] not in owners or edge["b"] not in owners:
-            result["deferred"].append({"candidate": edge, "issues": ["连线端点所属对象未识别"]})
+            result["deferred"].append({"candidate": edge,"issueCode":"edge.owner_missing","category":"unresolved", "issues": ["连线端点所属对象未识别"]})
             continue
         source = endpoint(edge["a"], edge["ap"], edge, "right")
         target = endpoint(edge["b"], edge["bp"], edge, "left")

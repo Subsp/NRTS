@@ -78,6 +78,7 @@ def prior_decisions(old_path, result):
     if not old_path:
         return
     archive=Path(old_path)
+    result["previousArchive"]=str(archive.resolve())
     state=archive.parent/"复核状态.json"
     previous=json.loads(archive.read_text(encoding="utf-8-sig"))
     decisions=json.loads(state.read_text(encoding="utf-8-sig")) if state.exists() else {}
@@ -121,5 +122,5 @@ def prior_decisions(old_path, result):
         summary[key]="；".join(action+(" · 依据一致，可重新确认" if old==evidence else " · 依据已变，请重审") for action,old,label in prior[claim])
     result["previousDecisions"]=summary
     for claim in sorted(prior.keys()-matched):
-        result["deferred"].append({"reason":"此前命题本次未出现 · "+prior[claim][0][2]+" · "+prior[claim][0][0],"evidence":[]})
+        result["deferred"].append({"issueCode":"review.claim_absent","category":"unresolved","subject":claim,"reason":"此前命题本次未出现 · "+prior[claim][0][2]+" · "+prior[claim][0][0],"evidence":[]})
 

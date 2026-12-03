@@ -25,7 +25,7 @@ def run(work, log):
     (work / "timeout_case.py").write_text(
         "import sys\nfrom pathlib import Path\nsys.path.insert(0,str(Path(__file__).parent/'智能体'))\n"
         "from slides import render\ntry:\n render(Path(sys.argv[1]).read_bytes(),timeout=3)\n"
-        "except ValueError as ex:\n sys.exit(0 if '超时' in str(ex) else 1)\nsys.exit(1)\n", encoding="utf-8")
+        "except ValueError as ex:\n sys.exit(0 if getattr(ex,'code',None)=='slides.timeout' else 1)\nsys.exit(1)\n", encoding="utf-8")
     os.environ["LAYERDESK_PYTHON"] = sys.executable
     code = private_run(probe, [HERE / "fixtures/office-slide.pptx", work], 60)
     result = json.loads((work / "ownership.json").read_text(encoding="utf-8-sig"))

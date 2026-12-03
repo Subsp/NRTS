@@ -91,10 +91,10 @@ internal static class WorkbenchChecks {
         using(var regular=new RefinementDialog(project,scope,dim,(p,c)=>{})){
             layer.LoadManifest(manifest);regular.OpenArchive(archive);
             var a=(Dictionary<string,ListViewItem>)Field(layer,"items");var b=(Dictionary<string,TreeNode>)Field(regular,"nodes");
-            Check(!a.ContainsKey("r1")&&!b.ContainsKey("r1")&&a["r2"].Text.Contains("已采纳")&&b["r2"].Text.Contains("已采纳"),"archive entry drift");
+            Check(!a.ContainsKey("r1")&&!b.ContainsKey("r1")&&a["r2"].Text.StartsWith("有历史应用记录 · ")&&b["r2"].Text.StartsWith("有历史应用记录 · "),"archive entry drift");
             ((CheckBox)Field(layer,"showExcluded")).Checked=true;((CheckBox)Field(regular,"showExcluded")).Checked=true;
             Call(regular,"MarkAll",true);
-            Check(a["r1"].Text.Contains("已排除")&&!b["r1"].Checked&&b["r1"].Text.Contains("已排除"),"select all restored excluded");
+            Check(a["r1"].Text.StartsWith("暂不采用 · ")&&!b["r1"].Checked&&b["r1"].Text.StartsWith("暂不采用 · "),"select all restored excluded");
         }
         Record(new{test="023-two-entrypoints",status="pass",modelId=scope});
     }

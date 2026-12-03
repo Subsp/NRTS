@@ -74,6 +74,7 @@ public partial class TopologyCanvas : Control {
     LayerLiterature pressedFile;string pressedFileOwner;
     public Action<string,string> OnSelect;
     public Action<End,End,string,bool> OnWire; // new endpoints, existing edge, move source
+    internal Func<End,End,string,bool> CanEditWire;
     public Action OnViewChanged; public Action<string> Message;
     public float Zoom=1;PointF origin;Box rootBox;
     readonly Dictionary<string,Box> boxes=new Dictionary<string,Box>();
@@ -242,7 +243,7 @@ public partial class TopologyCanvas : Control {
         for(int i=0;i<box.FileRows;i++){
             var row=box.FileRow(i);bool more=i==box.Shown;
             if(more){
-                DrawText(g,box.Shown==box.Files.Count?"收起文献":"展开其余 "+(box.Files.Count-box.Shown)+" 份",small,link,row);
+                DrawText(g,box.Shown==box.Files.Count?"收起资料":"展开另外 "+(box.Files.Count-box.Shown)+" 份资料",small,link,row);
                 continue;
             }
             var file=box.Files[i];
@@ -276,7 +277,7 @@ public partial class TopologyCanvas : Control {
             float col=b.Rails?rails[side?1:0].TextWidth:b.LeftPorts*b.RightPorts>0?r.Width/2:r.Width;
             TaggedLabel(g,(Model.evidenceStatus.Stale(pin.Port.sources)?"! ":"")+PinCaption(pin),Inks(pin.Port),regular,Muted,new RectangleF(side?r.Right-col+8:r.Left+8,r.Y+TitleH+b.FileHeight+2+row*PinPitch,col-16,PinPitch),side);
         }
-        if(!group&&left+right==0&&b.Files.Count==0)DrawText(g,"此维度暂无端口",small,Muted,new RectangleF(r.X+8,r.Y+TitleH,r.Width-16,13));
+        if(!group&&left+right==0&&b.Files.Count==0)DrawText(g,"当前图类型下没有端口",small,Muted,new RectangleF(r.X+8,r.Y+TitleH,r.Width-16,13));
     }
     PointF[] Route(Pin a,Pin b){bool resolved;return Route(a,b,out resolved);}
     PointF[] Route(Pin a,Pin b,out bool resolved){
@@ -446,13 +447,16 @@ public partial class TopologyCanvas : Control {
         if(e.Button==MouseButtons.Middle){panning=true;panStart=origin;Capture=true;return;}
         var pin=HitPin(w);
         if(pin!=null){
-            if(pin.Projected){if(start==null&&OnOpenModule!=null)OnOpenModule(pin.E.node);else Say("请在端口所属对象内改接");return;}
+            if(pin.Projected){if(start==null&&OnOpenModule!=null)OnOpenModule(pin.E.node);else Say("请先进入这个端口所属的对象，再修改连线。");return;}
             if(start!=null){if(!start.Same(pin.E))FinishWire(pin.E);else CancelGesture();return;}
             var edge=Model.Links.edges.Find(x=>x.id==EdgeId);
             reconnect=null;if(edge!=null&&(edge.from.Same(pin.E)||edge.to.Same(pin.E))){
                 movingStart=edge.from.Same(pin.E);reconnect=edge.id;start=movingStart?edge.to:edge.from;
             }else start=pin.E;
-            downOnPin=true;Capture=true;Say("点选或拖到目标端口；Esc 取消");Invalidate();return;
+            if(CanEditWire!=null&&!CanEditWire(start,pin.E,reconnect)){
+                CancelGesture();Say("这里不能编辑连线。请选择已保存在工程中的端口。");return;
+            }
+            downOnPin=true;Capture=true;Say("点击目标端口，或拖到目标端口。按 Esc 取消。");Invalidate();return;
         }
         if(start!=null){CancelGesture();return;}
         int row;var documentBox=HitFileRow(w,out row);
@@ -460,7 +464,7 @@ public partial class TopologyCanvas : Control {
             pressedFileOwner=documentBox.Id;pressedFile=row<documentBox.Shown?documentBox.Files[row]:null;Capture=true;return;
         }
         string line=HitEdge(w);if(line!=null){
-            string message="已选连线，可拖动任一端点改接";
+            string message="已选中连线。";
             if(traces[line].Label==null||!traces[line].LabelArea.Contains(w)){
                 using(var probe=new Pen(Color.Black)){
                     var hits=paths.Keys.Where(id=>StrokeHit(id,w,probe,3)).ToList();
@@ -471,6 +475,8 @@ public partial class TopologyCanvas : Control {
                     }
                 }
             }
+            var trace=traces[line];
+            if(!trace.Projected&&CanEditWire!=null&&CanEditWire(trace.Edge.from,trace.Edge.to,line))message+=" 拖动端点可修改连接。";
             lastWire=line;lastWireClick=e.Location;SelectOne(null,line);Say(message);return;
         }
         lastWire=null;
@@ -499,7 +505,7 @@ public partial class TopologyCanvas : Control {
         if(hit!=null){var edge=Model.Links.edges.Find(x=>x.id==hit);if(edge!=null){
             tip=edge.MatchesReview()?GraphNames.Caption(edge.name,edge.review.sources,Mode,Model.Registry.dimensions[Mode].types):edge.name;
             if(tip=="—"&&edge.MatchesReview())tip=edge.review.relationType;
-            if(Mode=="示意图"&&edge.OverviewText()!=tip)tip+="\n"+(String.IsNullOrWhiteSpace(edge.sketchNote)?"":"手工说明 · ")+edge.OverviewText();
+            if(Mode=="示意图"&&edge.OverviewText()!=tip)tip+="\n"+(String.IsNullOrWhiteSpace(edge.sketchNote)?"":"补充说明：")+edge.OverviewText();
             var docs=Inks(edge);if(docs.Length>0)tip+="\n"+String.Join("\n",docs.Select(d=>d.Code+" · "+d.Breakout));}}
         if(!onPin&&box==null&&hit==null){var body=visible.LastOrDefault(b=>b.R.Contains(cursor));if(body!=null&&cursor.Y<body.R.Y+TitleH)tip=body.Name;}
         if(fileTip.GetToolTip(this)!=tip)fileTip.SetToolTip(this,tip);

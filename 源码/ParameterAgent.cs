@@ -44,9 +44,9 @@ public static class ParameterAgent {
             q.Length>=4&&q.Length<=700&&v.Length>0&&v.Length<=200&&Flat(page).Contains(q)&&HasValue(q,v);
     }
     public static Proposal Validate(string json,IDictionary<int,string> pages){
-        var result=Project.Decode<Proposal>(json);Project.Check(result!=null&&result.rows!=null&&result.missing!=null&&result.rows.Count<=32,"提取结果格式无效。");
+        var result=Project.Decode<Proposal>(json);Project.Check(result!=null&&result.rows!=null&&result.missing!=null&&result.rows.Count<=32,"本次参数提取结果缺少必要字段，或条目数量超过当前允许范围，暂时无法使用。请重新提取；问题持续时，请记录错误信息和使用的文件以便排查。");
         var valid=new List<Fact>();foreach(var f in result.rows){
-            if(!Grounded(f,pages)){result.missing.Add((f==null?"未命名项":f.name)+"（原文或页码未通过校验）");continue;}
+            if(!Grounded(f,pages)){result.missing.Add((f==null?"未命名项":f.name)+"（字段、引用位置或原文未通过检查，请核对后重新提取）");continue;}
             f.citations=null;valid.Add(f);
         }
         result.rows=Combine(valid);
@@ -100,7 +100,7 @@ public static class ParameterAgent {
         }
         paths.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft\WindowsApps\codex.exe"));
         cli=FirstExecutable(paths);
-        Project.Check(cli!=null,"未找到 Codex 命令行程序。请检查 Codex 是否已安装，或用 LAYERDESK_CODEX 指向其命令行可执行文件。");return cli;
+        Project.Check(cli!=null,"找不到 Codex 命令行程序，暂时无法调用模型。请确认 Codex 已安装；也可将环境变量 LAYERDESK_CODEX 设置为 codex.exe 的完整路径后重试。");return cli;
     }
     public static string Run(string prompt,CancellationToken token){
         string cli=FindCli(),temp=Path.Combine(Path.GetTempPath(),"LayerDesk-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
@@ -111,7 +111,9 @@ public static class ParameterAgent {
                 WorkingDirectory=temp,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true,
                 StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
             // Authentication comes from the user's CLI installation. Only selected source text travels in the request.
-            OwnedProcess.Run(start,new UTF8Encoding(false).GetBytes(prompt),token,180000);
+            try{OwnedProcess.Run(start,new UTF8Encoding(false).GetBytes(prompt),token,180000);}
+            catch(TimeoutException ex){throw new TimeoutException("参数提取已等待 180 秒。请缩小页码或文本段范围后重试。",ex);}
+            catch(IOException ex){throw new IOException("参数提取未取得结果。请查看以下错误，并检查 Codex 登录状态和模型权限。"+Environment.NewLine+ex.Message,ex);}
             var resultPath=Path.Combine(temp,"result.json");Project.Check(File.Exists(resultPath),"模型结束但未写入提取结果，请核对登录和模型权限。");
             return File.ReadAllText(resultPath,Encoding.UTF8);
         }finally{foreach(var file in new[]{"schema.json","result.json"}){var path=Path.Combine(temp,file);if(File.Exists(path))File.Delete(path);}if(!Directory.EnumerateFileSystemEntries(temp).Any())Directory.Delete(temp);}

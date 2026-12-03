@@ -143,7 +143,7 @@ def design_lines(data):
         members = sorted(n for n in names if n.lower().endswith(".epru"))
         used = [manifest, *members] if manifest == "project2.json" else [manifest, *(n for n in names if n.lower().endswith((".esch",".epcb")))]
         if len(set(used)) != len(used) or sum(z.getinfo(n).file_size for n in used) > 768*1024*1024:
-            raise ValueError("嘉立创工程记录重名或展开后超出读取上限")
+            raise ValueError("嘉立创工程包中存在重名的设计记录文件，或这些文件解压后的总大小超过读取上限")
         meta = json.loads(z.read(manifest))
         info = meta.get("config",meta)
         yield manifest + " | PROJECT " + compact({k:info[k] for k in ("title","editorVersion","description") if info.get(k)})

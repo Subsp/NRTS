@@ -50,7 +50,7 @@ def collect(run_dir, catalog, task, instructions, groups, workers, schema, invok
         save(folder / "来源清单.json", subset)
         allowed = {d["id"]: d for d in docs}
         assignment = {**minimal_task, "documents": [d for d in task["documents"] if d["id"] in allowed]}
-        prompt = (instructions + "\n当前是分组取证阶段。只阅读本组清单，每份都尝试打开原文。"
+        prompt = (instructions + "\n当前任务是分组阅读。只处理分配给本组的资料，并尝试打开每份资料的原文。"
                   "按当前维度找能够核对对象名、端点、关系、构型或限制的证据，保留原文和 read_id。"
                   "只输出 evidence 和 gaps。gaps 简述待跨组核对之处。每份优先保留与任务最相关的短引文。\n"
                   + json.dumps(assignment, ensure_ascii=False))

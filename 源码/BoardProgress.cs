@@ -58,11 +58,11 @@ internal sealed class BoardProgress : Control {
     }
     public void Finish(bool success){if(success)phase=4;else failed=true;UpdateCaption();}
     void UpdateCaption(){
-        string[] states={"正在整理工程清单","正在读取原件、建立候选","正在校验引文与拓扑","正在载入复核","可复核"};
-        if(groups>0)states[1]=finishedGroups<groups?"并行取证（最多 "+workers+" 组） · 已结束 "+finishedGroups+" / "+groups+" 组":"正在汇总跨文档候选";
-        string caption=(failed?"已中止":states[phase])+"   ·   "+Completed+" / "+Total+" 项";
-        if(phase>0)caption+="   ·   已读 "+read.Count+" / "+available+" 份原件";
-        if(phase>=2&&available>read.Count)caption+="（"+(available-read.Count)+" 份本轮未读）";
+        string[] states={"正在读取工程信息","正在读取资料并生成建议","正在检查生成结果","正在载入建议","建议已载入，请查看并确认"};
+        if(groups>0)states[1]=finishedGroups<groups?"正在分组读取资料（同时最多 "+workers+" 个任务） · 已结束 "+finishedGroups+"/"+groups+" 组":"正在汇总各份资料中的建议";
+        string caption=failed?"生成未完成":states[phase];
+        if(phase>0)caption+="   ·   已读取过 "+read.Count+"/"+available+" 份资料";
+        if(phase>=2&&available>read.Count)caption+="（本次未读取 "+(available-read.Count)+" 份）";
         if(Text!=caption){Text=caption;AccessibleDescription=caption;Invalidate();}
     }
     protected override void OnPaint(PaintEventArgs e){

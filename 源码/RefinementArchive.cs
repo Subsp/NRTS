@@ -27,7 +27,7 @@ internal static class RefinementArchive {
     public static RefinementPlan Read(string file){
         var plan=Project.Decode<RefinementPlan>(File.ReadAllText(file,Encoding.UTF8));
         Project.Check(plan!=null&&plan.refinementVersion==1&&plan.selectionRows!=null&&!String.IsNullOrEmpty(plan.scope)&&!String.IsNullOrEmpty(plan.dimension),
-            "该文件不是可勾选的细化结果。请打开细化任务目录里的“"+ResultFile+"”。");
+            "这份文件不是当前程序支持的生成结果文件，或缺少必要信息。请打开任务目录中的“"+ResultFile+"”。");
         plan.archiveFolder=Path.GetDirectoryName(Path.GetFullPath(file));plan.Index();return plan;
     }
     static bool LocalPath(string p){return !String.IsNullOrEmpty(p)&&p.Length>2&&Char.IsLetter(p[0])&&p[1]==':'&&(p[2]=='\\'||p[2]=='/');}
@@ -54,7 +54,7 @@ internal static class RefinementArchive {
     public static Project Resolve(Project current,RefinementPlan plan,string file){
         string catalogFile=Path.Combine(Path.GetDirectoryName(file),"来源清单.json");
         var catalog=File.Exists(catalogFile)?Project.Decode<Catalog>(File.ReadAllText(catalogFile,Encoding.UTF8)):null;
-        Project.Check(catalog==null||catalog.scope==plan.scope,"来源清单与候选记录的对象标识不一致。");
+        Project.Check(catalog==null||catalog.scope==plan.scope,"“来源清单.json”与生成结果文件指向不同对象。请确认这两份文件来自同一次任务，不要混用不同任务目录中的文件。");
         Project owner=null;
         if((catalog==null||!String.IsNullOrEmpty(catalog.projectId))&&Matches(current,plan,catalog))owner=current;
         if(owner==null){
@@ -68,7 +68,7 @@ internal static class RefinementArchive {
             if(owner==null&&Matches(current,plan,catalog))owner=current;
         }
         string name=String.IsNullOrEmpty(plan.scopeName)?plan.scope:plan.scopeName;
-        Project.Check(owner!=null,"未找到记录所属工程。目标对象为“"+name+"”，维度为“"+plan.dimension+"”。如果工程已移动，请先打开该工程，再打开这份记录。");
+        Project.Check(owner!=null,"找不到这份生成结果文件所属的工程。记录中的对象是“"+name+"”，图类型标识是“"+plan.dimension+"”。请先打开对应工程，再打开这份记录；工程移动后也可按此步骤重试。");
         Project.Check(owner.Dimension(plan.dimension),"工程“"+owner.Items[owner.RootId].Part.name+"”已缺少记录中的维度“"+plan.dimension+"”。");
         return owner;
     }

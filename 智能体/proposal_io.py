@@ -1,7 +1,7 @@
 """Keep good model rows and locate structural failures before semantic validation."""
 import json
 import hashlib
-from collections import Counter
+from diagnostics import DiagnosticError
 
 def file_digest(path):
     with open(path,"rb") as stream:
@@ -30,10 +30,10 @@ def mismatch(value,schema,field):
 
 def model_rows(folder,schema):
     path=folder/"proposal.json"
-    if not path.is_file(): raise ValueError("模型已退出但未生成 proposal.json · "+str(folder))
+    if not path.is_file(): raise DiagnosticError("model.output_missing","模型已退出但未生成 proposal.json · "+str(folder))
     try:data=json.loads(path.read_text(encoding="utf-8-sig"))
-    except (ValueError,UnicodeError) as exc:raise ValueError("模型输出不可解析 · "+str(path)) from exc
-    if not isinstance(data,dict):raise ValueError("模型输出根节点应是对象 · "+str(path))
+    except (ValueError,UnicodeError) as exc:raise DiagnosticError("model.output_unreadable","模型输出不可解析 · "+str(path)) from exc
+    if not isinstance(data,dict):raise DiagnosticError("model.output_invalid","模型输出根节点应是对象 · "+str(path))
     cleaned={};errors=[]
     for group,shape in schema["properties"].items():
         cleaned[group]=[]
@@ -42,6 +42,8 @@ def model_rows(folder,schema):
             errors.append(f"{group} 缺失或不是列表");continue
         invalid_ids=set()
         for i,value in enumerate(values):
+            if group=="deferred" and isinstance(value,dict) and "category" in shape["items"].get("properties",{}) and "category" not in value:
+                value={**value,"category":"unresolved"}
             fault=mismatch(value,shape["items"],f"{group}[{i}]")
             if fault:
                 errors.append(fault)

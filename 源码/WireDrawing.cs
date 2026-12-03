@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace LayerDesk {
 internal static class TraceStyle {
-    internal static readonly string[] Names={"A  原理图绿","B  石墨细线","C  工业蓝"};
+    internal static readonly string[] Names={"A  绿色连线","B  灰色细线","C  蓝色连线"};
     // Normal, emphasis and hover use KiCad and GitHub Primer light-theme tokens.
     internal static readonly Color[] Ink={Color.FromArgb(0,150,0),Color.FromArgb(31,35,40),Color.FromArgb(9,105,218)};
     internal static readonly Color[] Focus={Color.Magenta,Color.FromArgb(9,105,218),Color.FromArgb(154,103,0)};

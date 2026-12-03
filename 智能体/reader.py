@@ -48,7 +48,7 @@ class Source:
     def __init__(self, path):
         self.ext = path.suffix.lower()
         if self.ext not in SUPPORTED:
-            raise ValueError("当前阅读器无法解码此格式")
+            raise ValueError("当前阅读器不支持此文件格式")
         limit = 64 * 1024 * 1024
         with path.open("rb") as stream:
             if path.stat().st_size > limit:
@@ -191,7 +191,7 @@ class Reader:
             page = integer(args["page"],1,src.count,"页码")
             region = args.get("region",[0,0,1000,1000])
             if len(region)!=4 or any(type(x) is not int or not 0<=x<=1000 for x in region) or region[2]<=region[0] or region[3]<=region[1]:
-                raise ValueError("裁切区域须为千分比的左右上下有效边界 [左,上,右,下]")
+                raise ValueError("裁切区域须按 [左, 上, 右, 下] 填写 0–1000 的整数，且右边界大于左边界、下边界大于上边界。")
             img = src.image(page,region)
             out = io.BytesIO()
             img.save(out,format="PNG")
@@ -226,9 +226,9 @@ TOOLS = [
     tool("inspect_document","查看文献总行数或总页数。",doc_arg,["doc"]),
     tool("find_in_document","按你选择的关键词查找文本。位置用于导航，引用前请读原文。",
          {**doc_arg,"query":{"type":"string"},"start":num},["doc","query"]),
-    tool("read_text","按一基页码读一页，或按起止行读最多120行。长文本用返回的 nextOffset 继续；返回 read_id。",
+    tool("read_text","页码和行号都从 1 开始。每次读取一页，或读取 start 到 end 指定的最多 120 行。长文本可将返回的 nextOffset 作为下一次的 offset，沿用原 start/end 继续读取。返回 read_id。",
          {**doc_arg,"start":num,"end":num,"offset":num},["doc","start"]),
-    tool("view_page","看整页原图或裁切区域，返回图片和 read_id。region 为千分比整数 [左,上,右,下]，图片文件用第1页。",
+    tool("view_page","查看整页图像或局部，返回图片和 read_id。region 按 [左, 上, 右, 下] 指定区域，每个值都是 0–1000 的整数，表示相对整页尺寸的位置。独立图片文件的 page 填 1。",
          {**doc_arg,"page":num,"region":{"type":"array","items":num,"minItems":4,"maxItems":4}},["doc","page"])
 ]
 

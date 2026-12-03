@@ -33,7 +33,7 @@ internal sealed class ProjectTree:TreeView {
     void Hover(TreeNode n){if(n==hover)return;Repaint(hover);hover=n;Repaint(n);}
     void DropTarget(TreeNode n,bool invalid){
         if(n==drop&&invalid==invalidDrop)return;Repaint(drop);drop=n;invalidDrop=invalid;targetSince=DateTime.UtcNow;Repaint(drop);
-        if(n!=null&&Status!=null)Status(invalid?"此处不能接收所选项目":"松开移入「"+n.Text+"」");
+        if(n!=null&&Status!=null)Status(invalid?"不能移动到这里，请选择其他位置。":"松开鼠标，移入「"+n.Text+"」");
     }
     protected override void OnDrawNode(DrawTreeNodeEventArgs e){
         var n=e.Node;var b=n.Bounds;if(b.Height<1)return;

@@ -15,6 +15,7 @@ from policy import PROOF_ROLES, edge_issues, project_rules, select_dimension
 from refinement import selection_rows
 from proposal_io import file_digest, model_rows
 from review_context import previous_run, remember_run
+from diagnostics import ReviewIssues, DiagnosticError, note_fields, note
 from parallel_read import groups_for, collect, journal
 
 HERE = Path(__file__).resolve().parent
@@ -59,7 +60,7 @@ edge = record({**dict.fromkeys(("a","ap","b","bp","name","dimension","direction"
                                 "carrier","basis","pathKind","variant","condition"),STR),
                "claimLevel":{"type":"string","enum":["","设计交付","运行观测"]},"evidence":refs})
 port = record({"owner":STR,"name":STR,"dimension":STR,"evidence":refs})
-deferred = record({"reason":STR,"evidence":refs})
+deferred = record({"reason":STR,"category":{"type":"string","enum":["unresolved","conflict"]},"evidence":refs})
 SCHEMA = record({"evidence":array(evidence),"edges":array(edge),"ports":array(port),"deferred":array(deferred)})
 child = record({**dict.fromkeys(("key","parent","name","note"),STR),"evidence":refs})
 REFINE_SCHEMA = record({**SCHEMA["properties"],"objects":array(child)})
@@ -75,7 +76,7 @@ def electrical_contract(dimension, definition):
 def port_issue(port):
     kind, members = port.get("terminalKind"), port.get("members")
     if kind not in ("单脚","同用途脚组","网络或边界") or not isinstance(members,list):
-        return "须逐脚声明用途、电气域与网络，或声明有据的网络或边界"
+        return "请逐脚填写引脚用途、电气域和网络；若表示有证据的网络或模块边界，请声明为“网络或边界”。"
     pin_list = r"^\s*(?:[Pp][Ii][Nn]\s+|引脚\s*|触点\s*)?[A-Za-z]{0,2}\d+(?:\s*[,，、/／;；]\s*[A-Za-z]{0,2}\d+)+(?=$|\s|[（(])"
     if kind != "同用途脚组" and re.search(pin_list,port["name"]):
         return "列举多个引脚的端口需要逐脚声明"
@@ -104,7 +105,7 @@ def checked_evidence(item, reads, docs):
     if read.get("doc") not in docs: raise ValueError("阅读事件引用了清单外的文献")
     reference=docs[read["doc"]].get("digest")
     if reference and read["sha256"]!=reference:
-        raise ValueError("阅读事件属于另一原件快照，请重读")
+        raise DiagnosticError("source.snapshot_changed","这条阅读记录使用了不同的文件内容，请重新读取原件。")
     a,b = item["start"],item["end"]
     if not read["start"]<=a<=b<=read["end"]:
         raise ValueError("引用位置超出已读范围")
@@ -133,7 +134,7 @@ def merge_inherited(proposal, inherited):
         if record is None:
             added.append(row)
         elif record != row:
-            proposal.setdefault("deferred", []).append({"reason":"汇总改写继承引文，已拒绝覆盖 "+row["id"],
+            proposal.setdefault("deferred", []).append({"category":"conflict","issueCode":"evidence.inherited_id_conflict","reason":"汇总改写继承引文，已拒绝覆盖 "+row["id"],
                 "inherited":record, "rejected":row, "evidence":[]})
     proposal["evidence"] = list(inherited) + added
 
@@ -165,7 +166,7 @@ def validate(proposal, events, catalog, contract, board_level=False):
             seen_ids.add(key)
             proofs[key] = checked_evidence(item,reads,docs)
         except ValueError as error:
-            invalid.append({"evidence":item,"reason":str(error)})
+            invalid.append({"evidence":item,"reason":str(error),**note_fields(error,"evidence.invalid")})
     grounded = dict(proofs)
     for key, proof in list(proofs.items()):
         binding = proof.get("versionScope")
@@ -173,7 +174,7 @@ def validate(proposal, events, catalog, contract, board_level=False):
             continue
         anchor = grounded.get(binding.get("anchor"))
         if not anchor or anchor.get("needsVisualReview") or not version_anchor(binding.get("component"),binding.get("revision"),anchor["text"]):
-            invalid.append({"evidence":proof,"reason":"版本锚点未直接指认该部件及其版次，需核对归属"})
+            invalid.append({"evidence":proof,"issueCode":"version.anchor_missing","category":"unresolved","reason":"版本依据不完整。请引用实际读过、能定位且明确对应部件名称和版次的原文。"})
             del proofs[key]
         else:
             proof["versionScope"] = {**binding,"file":anchor["doc"],"owner":anchor["owner"],"location":anchor["location"],
@@ -238,19 +239,19 @@ def validate(proposal, events, catalog, contract, board_level=False):
             resolved = [proofs[k] for k in keys if k in proofs]
             item = {**raw,"evidence":resolved}
             if category=="edges": item.update(citationCheck="图面待人工核验" if any(p["needsVisualReview"] for p in resolved) else "引文定位一致",semanticStatus="待人工复核")
-            issues = []
+            issues = ReviewIssues()
             if board_level:
                 if category=="objects" and (raw["parent"] not in ("@module","@id:"+scope) or
                         refdes.fullmatch(raw["name"].strip())):
-                    issues.append("板级总览只新增整机直属板卡，器件和连接器不单独建对象")
+                    issues.add("board.entity","板级总览只新增整机直属板卡，器件和连接器不单独建对象")
                 if category=="ports" and (raw.get("terminalKind")!="网络或边界" or raw.get("members")):
-                    issues.append("板级总览只接纳板卡对外边界端口")
+                    issues.add("board.port","板级总览只接纳板卡对外边界端口")
                 if category=="ports" and refdes.fullmatch(part_names.get(raw["owner"],raw["owner"])):
-                    issues.append("板级总览的端口归属板卡，不能挂在板内器件上")
+                    issues.add("board.port_owner","板级总览的端口归属板卡，不能挂在板内器件上")
                 if category=="edges":
                     ends=[("@id:"+scope if raw[k]=="@module" else raw[k]) for k in ("a","b")]
                     if ends[0]==ends[1] or raw["relationType"]!="接口配接":
-                        issues.append("板级总览只接纳不同板卡之间的接口配接")
+                        issues.add("board.relationship","板级总览只接纳不同板卡之间的接口配接")
             bindings=scopes(resolved)
             if category=="objects":
                 bindings.update(owner_scopes(item["parent"]))
@@ -266,42 +267,42 @@ def validate(proposal, events, catalog, contract, board_level=False):
                     endpoint=declared.get((item[k],item[p]))
                     if endpoint: bindings.update(scopes(endpoint["evidence"]))
             if len(bindings)>len({c for c,v in bindings}):
-                issues.append("同一部件的引文适用版本冲突，请分别保留构型或转入待核")
+                issues.add("version.conflict","版本冲突：同一部件的引用资料适用于不同版本。请分别保留对应构型，或将无法确定的内容列为待确认项。",conflict=True)
             if len(resolved)!=len(keys) or (not keys and category!="deferred"):
-                issues.append("缺少可追溯的完整证据")
+                issues.add("evidence.incomplete","缺少可追溯的完整证据")
             if category in ("objects","ports","edges"):
                 vocabulary = terms+(allowed if category=="edges" else [])
                 known = known_ports.get(item.get("owner"),()) if category=="ports" else ()
                 if not graph_name_ok(item["name"],resolved,vocabulary,known):
-                    issues.append("图名没有原文或常规词条依据："+item["name"])
+                    issues.add("name.unattested","图名没有原文或常规词条依据："+item["name"])
             if category=="objects":
                 name_key=raw.get("nameEvidence")
                 if "nameEvidence" in raw and (name_key not in proofs or not graph_name_ok(item["name"],[proofs[name_key]],terms)):
-                    issues.append("名称引文未包含完整原名")
+                    issues.add("name.full_source","名称引文未包含完整原名")
                 if not item["name"].strip() or not item["parent"] or not item["key"]:
-                    issues.append("缺少名称、父对象或对象标识")
+                    issues.add("object.identity","缺少名称、父对象或对象标识")
                 identity=("object",item["key"])
             elif category=="edges":
                 for owner,port_name in ((item["a"],item["ap"]),(item["b"],item["bp"])):
                     if port_counts[owner,port_name] and (owner,port_name) not in declared:
-                        issues.append("端口声明未通过，无法唯一指认："+port_name)
+                        issues.add("port.unresolved","端口声明未通过，无法唯一指认："+port_name)
                     elif (owner,port_name) not in declared and not graph_name_ok(port_name,resolved,terms,known_ports.get(owner,())):
-                        issues.append("端口名称没有原文或常规词条依据："+port_name)
+                        issues.add("port.unattested","端口名称没有原文或常规词条依据："+port_name)
                     if not owner.startswith("@") and not graph_name_ok(owner,resolved,terms,[n["name"] for n in nodes]):
-                        issues.append("对象名称缺少依据："+owner)
+                        issues.add("object.unattested","对象名称缺少依据："+owner)
                 if electrical:
                     endpoints=[declared.get((item[k],item[p])) for k,p in (("a","ap"),("b","bp"))]
                     if not all(endpoints):
-                        issues.append("连线依赖未声明或未通过逐脚校验的端口")
+                        issues.add("edge.undeclared_pin","连线依赖未声明或未通过逐脚校验的端口")
                     elif item["relationType"]=="接口配接" and any(end["terminalKind"]!="网络或边界" for end in endpoints):
-                        issues.append("接口整体配接的两个端点应为边界端口，逐脚关系请单独举证")
+                        issues.add("edge.boundary_required","接口整体配接的两个端点应为边界端口，逐脚关系请单独举证")
                     elif item["relationType"]=="同网连接" and any(
                         m["net"].strip()!=item["carrier"].strip() for end in endpoints for m in end["members"]
                     ):
-                        issues.append("同网关系与端口逐脚记录的作用域网名不一致")
+                        issues.add("edge.net_mismatch","同网关系与端口逐脚记录的作用域网名不一致")
                 issues.extend(edge_issues(item,scope,allowed,{r["doc"] for r in resolved},contract))
                 if item["basis"] in ("原理图连通","装配图或剖视图","带方向和载荷标识的流程图") and not any(r["needsVisualReview"] for r in resolved):
-                    issues.append("图面依据缺少实际查看图页的记录")
+                    issues.add("evidence.visual_missing","图面依据缺少实际查看图页的记录")
                 ends = ((item["a"],item["ap"]),(item["b"],item["bp"]))
                 if item["direction"]!="单向" and ends[0]>ends[1]:
                     (item["a"],item["ap"]),(item["b"],item["bp"])=ends[1],ends[0]
@@ -310,16 +311,20 @@ def validate(proposal, events, catalog, contract, board_level=False):
                 identity=(group,ends,item["direction"],item["pathKind"],item["via"],item["name"])
             elif category=="ports":
                 if item["dimension"]!=dimension or not item["name"].strip() or not item["owner"].strip():
-                    issues.append("端口的维度、对象或名称无效")
+                    issues.add("port.invalid","端口的维度、对象或名称无效")
                 identity = ("port",dimension,item["owner"],item["name"])
                 if port_counts[item["owner"],item["name"]]>1:
-                    issues.append("同一对象同名端口声明重复，请以原文标识消歧")
+                    issues.add("port.ambiguous","同一对象同名端口声明重复，请以原文标识消歧")
                 if electrical:
                     issue=port_issue(item)
                     if issue:
-                        issues.append(issue)
+                        issues.add("port.members",issue)
             else:
-                result["deferred"].append({**item,"issues":issues})
+                entry={**item,"issues":list(issues)}
+                if issues:entry.update(issues.fields())
+                if raw.get("category")=="conflict":entry["category"]="conflict"
+                entry.setdefault("category","unresolved");entry.setdefault("issueCode","model.gap")
+                result["deferred"].append(entry)
                 continue
             if category=="edges" and not issues and identity in edge_by_semantics:
                 previous=edge_by_semantics[identity]
@@ -331,9 +336,9 @@ def validate(proposal, events, catalog, contract, board_level=False):
                 previous["evidence"]=[combined[k] for k in sorted(combined)]
                 continue
             if identity in seen:
-                issues.append("重复候选")
+                issues.add("candidate.duplicate","重复候选")
             if issues:
-                result["deferred"].append({"candidate":raw,"issues":issues})
+                result["deferred"].append({"candidate":raw,"evidence":resolved,**issues.fields()})
             else:
                 seen.add(identity)
                 result[category].append(item)
@@ -358,7 +363,7 @@ def validate(proposal, events, catalog, contract, board_level=False):
         if len(set.union(*ends))>2 and not any(owner in ("@module","@id:"+scope) for owner,_ in set.intersection(*ends)):
             for e in members:
                 result["edges"].remove(e)
-                result["deferred"].append({"candidate":e,"issues":["同一公共网须共用当前模块的同一个网络汇总端口"]})
+                result["deferred"].append({"candidate":e,"category":"unresolved","issueCode":"electronic.shared_net_port","issues":["同一公共网须共用当前模块的同一个网络汇总端口"]})
     return result
 
 
@@ -392,7 +397,7 @@ def get_catalog(root, scope, refine=False, layer=False):
 
 
 def review_text(result):
-    lines = [f"原文证据 {len(result['evidence'])} 条，候选关系 {len(result['edges'])} 条，端口 {len(result['ports'])} 个，待核 {len(result['deferred'])} 项。"]
+    lines = [f"原文证据 {len(result['evidence'])} 条，建议关系 {len(result['edges'])} 条，端口 {len(result['ports'])} 个，待确认 {len(result['deferred'])} 项。"]
     for e in result["edges"]:
         symbol = {"单向":" → ","双向":" ↔ ","无向":" — "}[e["direction"]]
         lines.extend(["",e["name"],e["a"]+" / "+e["ap"]+symbol+e["b"]+" / "+e["bp"],
@@ -404,13 +409,15 @@ def review_text(result):
         lines.extend(["",r["id"]+"　"+r["doc"]+" · "+r["location"]+(" · 图面待复核" if r["needsVisualReview"] else ""),
                       r["text"],r["observation"]])
     for d in result["deferred"]:
-        lines.append("待核　"+(d.get("reason") or "、".join(d.get("issues",[]))))
+        lines.append("待确认　"+(d.get("reason") or "、".join(d.get("issues",[]))))
     for d in result["invalidEvidence"]:
         lines.append("证据校验　"+d["reason"])
     return "\n".join(lines)
 
 
 def ask_model(cli, directory, prompt, schema):
+    if not cli:
+        raise DiagnosticError("model.not_found","未找到模型程序。请通过 TOPOLOGY_CODEX 指定 codex.exe 路径后重试。")
     save(directory/"schema.json", schema)
     (directory/"prompt.txt").write_text(prompt, encoding="utf-8")
     toml = lambda value: json.dumps(value, ensure_ascii=False)
@@ -459,7 +466,7 @@ def run(args):
     dimension,definition = next(iter(contract["dimensions"].items()))
     board_level = getattr(args,"board_level",False)
     if board_level and (not args.refine or catalog["scope"]!=catalog["projectId"] or dimension!="电子" or "接口配接" not in definition["types"]):
-        raise ValueError("一键建立需要工程根对象及支持接口配接的电子维度")
+        raise ValueError("板间配接专项须在工程根对象的电子维度运行，启用 --refine，且该维度允许“接口配接”。")
     if args.relation_type:
         if not set(args.relation_type)<=set(definition["types"]):
             raise ValueError("任务关系类型超出当前维度定义")
@@ -503,12 +510,12 @@ def run(args):
     board_event(run_dir,"catalog",sum(bool(d["readable"]) for d in catalog["documents"]))
     if not any(d["readable"] for d in catalog["documents"]):
         reasons = "、".join(d["file"]+"（"+d["availability"]+"）" for d in catalog["documents"])
-        proposal = {"evidence":[],"edges":[],"ports":[],"deferred":[{"reason":"此对象没有可读取的已绑定原件。"+reasons,"evidence":[]}]}
+        proposal = {"evidence":[],"edges":[],"ports":[],"deferred":[note("reading.no_available_sources","当前对象没有可读取的关联原件。"+reasons,sorted(d["id"] for d in catalog["documents"]))]}
         save(run_dir/"proposal.json",proposal)
     else:
         cli = os.environ.get("TOPOLOGY_CODEX") or os.environ.get("LAYERDESK_CODEX") or shutil.which("codex.exe")
         if not cli:
-            raise ValueError("未找到 Codex，请设置 TOPOLOGY_CODEX")
+            raise DiagnosticError("model.not_found","未找到模型程序。请通过 TOPOLOGY_CODEX 指定 codex.exe 路径后重试。")
         schema, scoped_evidence = proposal_schema(args.refine, dimension, definition, board_level)
         def invoke(folder, text, shape):
             ask_model(cli, folder, text, shape)
@@ -525,27 +532,27 @@ def run(args):
                        + json.dumps(handoff, ensure_ascii=False))
         invoke(run_dir, prompt, schema)
         proposal,structural=model_rows(run_dir,schema)
-        proposal["deferred"].extend({"reason":"输出结构异常 · "+s,"evidence":[]} for s in structural)
+        proposal["deferred"].extend(note("proposal.invalid_structure","模型输出结构有误。"+s) for s in structural)
         if groups:
             (run_dir/"proposal.json").replace(run_dir/"汇总原始提案.json")
             merge_inherited(proposal,inherited)
             for failure in handoff["failures"]:
                 ids = "、".join(failure["documents"])
-                proposal["deferred"].append({"reason":f"分组初读失败（{ids}），分组详情见取证记录。","evidence":[]})
+                proposal["deferred"].append(note("reading.group_failed",f"分组阅读未完成（{ids}）。详情见任务记录。",sorted(failure["documents"])))
             save(run_dir/"proposal.json", proposal)
     board_event(run_dir,"proposal")
     events = journal(run_dir)
     for event in events:
         if event.get("tool")=="journal":
-            proposal["deferred"].append({"reason":event["error"],"evidence":[]})
+            proposal["deferred"].append(note("reading.journal_error",event["error"]))
     if catalog["documents"]:
         read_ids = {e["doc"] for e in events if "read_id" in e}
         missed = [d["id"] for d in catalog["documents"] if d["readable"] and d["id"] not in read_ids]
         if missed:
-            proposal["deferred"].append({"reason":"本轮未取得原文阅读记录："+"、".join(missed),"evidence":[]})
+            proposal["deferred"].append(note("reading.no_event","本次没有读取这些原件的记录："+"、".join(missed),sorted(missed)))
             save(run_dir/"proposal.json",proposal)
     for doc in catalog["documents"]:
-        if doc["readable"] and file_digest(doc["path"])!=doc["digest"]:raise ValueError("取证期间原件已更改，请重试："+doc["file"])
+        if doc["readable"] and file_digest(doc["path"])!=doc["digest"]:raise DiagnosticError("source.snapshot_changed","取证期间资料内容已改变，请重新读取原件。"+doc["file"])
     result = validate(proposal,events,catalog,contract,board_level)
     pointer=None
     if args.refine:
@@ -556,7 +563,7 @@ def run(args):
         if catalog.get("projectRoot") and catalog.get("projectId"):
             try:pointer=previous_run(base,run_dir,catalog,result)
             except (OSError,ValueError,TypeError,KeyError) as exc:
-                result["deferred"].append({"reason":"历史决定无法对照："+str(exc),"evidence":[]})
+                result["deferred"].append(note("review.history_unavailable","无法对照此前的处理记录。"+str(exc),[result["scope"],result["dimension"]]))
         print("可预览的变更 "+str(len(result["selectionRows"]))+" 项", flush=True)
     temp = run_dir/"待语义复核.tmp"
     save(temp,result)
@@ -567,7 +574,7 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="在给定对象及维度内，由模型自主读取原件并提出拓扑候选")
+    parser = argparse.ArgumentParser(description="让模型阅读指定对象和图类型范围内的资料，提出待人工复核的拓扑建议。")
     parser.add_argument("--project",required=True,type=Path)
     parser.add_argument("--scope",default="",help="对象固定标识，省略时使用工程根对象")
     parser.add_argument("--dimension",required=True,help="工程维度名称或固定标识")
@@ -577,7 +584,7 @@ def main():
     parser.add_argument("--show-contract",action="store_true",help="离线查看初始提示和来源清单")
     parser.add_argument("--refine",action="store_true",help="读取本层及后代绑定文献，提出子对象树、端口与连线供勾选")
     parser.add_argument("--board-level",action="store_true",help="整机电子维度的板卡、对外接口和板间配接")
-    parser.add_argument("--workers",type=int,choices=range(1,9),default=3,help="并行取证上限，默认 3；1 为顺序阅读")
+    parser.add_argument("--workers",type=int,choices=range(1,9),default=3,help="最多同时运行的阅读组数，默认 3；设为 1 时关闭分组并行，由一次模型任务处理清单。")
     try:
         run(parser.parse_args())
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:

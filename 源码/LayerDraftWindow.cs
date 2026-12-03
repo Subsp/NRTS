@@ -10,12 +10,12 @@ using System.Windows.Forms;
 
 namespace LayerDesk {
 internal sealed class LayerManifest {
-    public string scope; public List<LayerDimension> dimensions; public string[] skipped,errors;public bool failed;public int? documentCount;
+    public List<Dictionary<string,object>> errorNotes; public string scope; public List<LayerDimension> dimensions; public string[] skipped,errors;public bool failed;public int? documentCount;
 }
 internal sealed class LayerDimension {
     public string id,name,path; public override string ToString(){return name;}
 }
-internal sealed class LayerProgress {public string text,result,activity,directory;public int done,total;}
+internal sealed class LayerProgress {public string stage,errorCode,text,result,activity,directory;public int done,total;}
 
 internal sealed class LayerDraftWindow:WorkbenchForm {
     readonly Project project; readonly string scope;readonly Action<string,EvidenceSource> open;readonly Action changed;
@@ -24,34 +24,36 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     readonly Label status=new Label{Dock=DockStyle.Top,Height=40,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(10,0,0,0),AutoEllipsis=true};
     readonly TextBox activity=new TextBox{Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,AccessibleName="当前任务活动"};
     readonly Button reread=new Button{Text="指定重读 ▾",AutoSize=true};
-    readonly Button retry=new Button{Text="更新资料",AutoSize=true,Visible=false},records=new Button{Text="打开任务记录",AutoSize=true,Visible=false};
+    readonly Button retry=new Button{Text="更新草稿",AutoSize=true,Visible=false},records=new Button{Text="打开任务记录",AutoSize=true,Visible=false};
     readonly SplitContainer split=new SplitContainer{Dock=DockStyle.Fill,Size=new Size(940,610),SplitterDistance=490};
     readonly FlowLayoutPanel header=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true};
     readonly FlowLayoutPanel actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=38,Visible=false};
     readonly Timer clock=new Timer{Interval=500};
     readonly Stopwatch elapsed=new Stopwatch();
     string stage,runDirectory;int done,total;
-    readonly Button exclude=new Button{Text="排除选中行",AutoSize=true},conflicts=new Button{Text="排除冲突项",AutoSize=true};
-    readonly CheckBox showExcluded=new CheckBox{Text="显示已排除",AutoSize=true};
-    readonly Button previewGraph=new Button{Text="在主画布预览",AutoSize=true},selectAll=new Button{Text="勾选全部候选",AutoSize=true};
+    readonly Button exclude=new Button{Text="暂不采用选中项",AutoSize=true},conflicts=new Button{Text="检查并排除冲突",AutoSize=true};
+    readonly CheckBox showExcluded=new CheckBox{Text="显示暂不采用项",AutoSize=true};
+    readonly Button previewGraph=new Button{Text="在主画布预览",AutoSize=true},selectAll=new Button{Text="勾选全部建议",AutoSize=true};
     readonly ListView rows=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,CheckBoxes=true,MultiSelect=true};
     readonly TextBox detail=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
     readonly ComboBox citations=new WorkbenchTheme.Choices{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
-    readonly Button original=new Button{Text="打开选中原文",AutoSize=true},apply=new Button{Text="采纳本维度勾选项",AutoSize=true};
+    readonly Button original=new Button{Text="打开选中原文",AutoSize=true},apply=new Button{Text="应用勾选项",AutoSize=true};
     readonly Dictionary<string,ListViewItem> items=new Dictionary<string,ListViewItem>();
     readonly Dictionary<string,HashSet<string>> checks=new Dictionary<string,HashSet<string>>();
     RefinementPlan plan;LayerManifest manifest;Process process; OwnedProcess owned;string manifestFile,decisionFile;bool filling,busy,stopping,checking;
     LayerReview reviewState=new LayerReview();
     readonly Action<string,List<RefinementRow>,bool> preview;
+    internal string LastApplication {get;private set;}
     public LayerDraftWindow(Project project,string scope,Action<string,EvidenceSource> open,Action changed,Action<string,List<RefinementRow>,bool> preview){
         this.project=project;this.scope=scope;this.open=open;this.changed=changed;this.preview=preview;
         Text=project.Items[scope].Part.name+" · 一键建立";Size=new Size(1000,730);MinimumSize=new Size(720,540);
-        header.Controls.Add(new Label{Text="维度",AutoSize=true,Margin=new Padding(10,9,3,0)});header.Controls.Add(dims);
+        header.Controls.Add(new Label{Text="应用范围：当前图类型",AutoSize=true,Margin=new Padding(10,9,3,0)});header.Controls.Add(dims);
+        apply.AccessibleDescription="只应用当前图类型下勾选的建议。";
         WorkbenchTheme.Primary(apply);header.Controls.Add(apply);header.Controls.Add(original);
         header.Controls.Add(previewGraph);
         var tools=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
         tools.Controls.AddRange(new Control[]{selectAll,conflicts,exclude,showExcluded});
-        rows.Columns.Add("候选或待核项",420);rows.Resize+=(s,e)=>rows.Columns[0].Width=Math.Max(80,rows.ClientSize.Width-5);
+        rows.Columns.Add("建议和待确认内容",420);rows.Resize+=(s,e)=>rows.Columns[0].Width=Math.Max(80,rows.ClientSize.Width-5);
         split.Panel1.Controls.Add(rows);split.Panel2.Controls.Add(detail);split.Panel2.Controls.Add(citations);
         actions.Controls.AddRange(new Control[]{retry,reread,records});
         activity.Visible=false;Controls.Add(split);Controls.Add(activity);Controls.Add(tools);Controls.Add(actions);Controls.Add(header);Controls.Add(progress);Controls.Add(status);
@@ -60,14 +62,14 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         retry.Click+=(s,e)=>Generate(true);
         reread.Click+=(s,e)=>{if(plan==null)return;
             var menu=new WorkbenchTheme.Menu{ShowImageMargin=false};string dim=plan.dimension;
-            menu.Items.Add("重读本维度所有资料",null,(a,b)=>Generate(true,dim));
+            menu.Items.Add("重读当前图类型的全部资料",null,(a,b)=>Generate(true,dim));
             foreach(var r in plan.readings??new List<LayerReading>()){
                 var token=(String.IsNullOrEmpty(r.documentId)?r.file:r.documentId)+"/"+dim;
                 menu.Items.Add(r.file.Replace("&","&&"),null,(a,b)=>Generate(true,token));
             }
             menu.Closed+=(a,b)=>PostIfOpen(this,menu.Dispose);menu.Show(reread,new Point(0,reread.Height));
         };
-        records.Click+=(s,e)=>Try(()=>{Project.Check(Directory.Exists(runDirectory),"任务目录已移动。");Process.Start(new ProcessStartInfo(runDirectory){UseShellExecute=true});});
+        records.Click+=(s,e)=>Try(()=>{Project.Check(Directory.Exists(runDirectory),"找不到任务记录目录，可能已移动或删除。");Process.Start(new ProcessStartInfo(runDirectory){UseShellExecute=true});});
         rows.SelectedIndexChanged+=(s,e)=>Describe();dims.SelectedIndexChanged+=(s,e)=>{if(!filling)Try(Choose);};
         rows.ItemCheck+=(s,e)=>Cascade(e);rows.ItemChecked+=(s,e)=>{if(!filling&&IsHandleCreated)PostIfOpen(this,State);};
         selectAll.Click+=(s,e)=>{foreach(var i in items.Values)if(i.Tag is RefinementRow&&!reviewState.excluded.ContainsKey(i.Name))i.Checked=true;};
@@ -86,7 +88,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     }
     void UpdateStatus(){
         var t=elapsed.Elapsed;
-        status.Text=stage+(total>0?"　已结束 "+done+" / "+total+" 个子任务":"")+"　已用 "+(int)t.TotalMinutes+" 分 "+t.Seconds+" 秒";
+        status.Text=stage+(total>0?"　已结束 "+done+"/"+total+" 个任务":"")+" · 用时 "+(int)t.TotalMinutes+" 分 "+t.Seconds+" 秒";
     }
     void SetActivity(string text){
         string value=(text??"").Replace("\r\n","\n").Replace("\n",Environment.NewLine);
@@ -94,8 +96,9 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     }
     public async void Generate(bool update=false,string rereadTarget=null){
         if(busy||checking||stopping||!update&&manifest!=null)return;busy=true;State();retry.Visible=records.Visible=actions.Visible=false;
-        stage="正在启动一键建立";runDirectory=null;done=total=0;elapsed.Restart();clock.Start();UpdateStatus();
-        SetActivity("当前层："+project.Items[scope].Part.name+Environment.NewLine+"正在准备文献阅读器。关闭此任务窗口会取消本次生成。");
+        string failureCode=null;bool partial=false,failed=false;
+        stage="正在准备生成草稿…";runDirectory=null;done=total=0;elapsed.Restart();clock.Start();UpdateStatus();
+        SetActivity("当前层："+project.Items[scope].Part.name+Environment.NewLine+"正在准备读取资料。");
         ShowActivity(true);progress.Value=0;progress.Style=ProgressBarStyle.Marquee;
         try{
             string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体","layer_build.py");
@@ -109,7 +112,11 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
             process=Process.Start(start);owned=new OwnedProcess(process);var stderr=process.StandardError.ReadToEndAsync();string line,path=null;
             while((line=await process.StandardOutput.ReadLineAsync())!=null){
                 if(stopping)continue;var p=Project.Decode<LayerProgress>(line);
-                total=p.total;done=p.done;stage=p.text;UpdateStatus();
+                total=p.total;done=p.done;
+                if(!String.IsNullOrWhiteSpace(p.text))stage=p.text;
+                if(p.stage=="failed"||p.stage=="busy"){failed=true;if(failureCode==null)failureCode=p.errorCode;}
+                if(p.stage=="partial"){partial=true;failureCode=p.errorCode;}
+                UpdateStatus();
                 progress.Style=p.total<=0?ProgressBarStyle.Marquee:ProgressBarStyle.Continuous;
                 progress.Maximum=Math.Max(1,p.total);progress.Value=Math.Max(0,Math.Min(p.done,progress.Maximum));
                 if(!String.IsNullOrEmpty(p.activity))SetActivity(p.activity);
@@ -117,17 +124,19 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
                 if(p.result!=null)path=p.result;
             }
             await Task.Run(()=>process.WaitForExit());string errors=await stderr;if(stopping)return;
-            Project.Check(process.ExitCode==0,"任务进程退出（代码 "+process.ExitCode+"）。"+Environment.NewLine+
+            Project.Check(process.ExitCode==0,"生成中断（退出代码 "+process.ExitCode+"）。"+Environment.NewLine+
                 (String.IsNullOrWhiteSpace(errors)?"最后阶段："+stage:errors.Trim()));
-            Project.Check(path!=null,"任务进程已结束，但没有返回草稿位置。最后阶段："+stage);
+            Project.Check(!failed,stage);
+            Project.Check(path!=null,"生成任务已结束，但没有返回可打开的草稿。最后阶段："+stage);
             LoadManifest(path);runDirectory=Path.GetDirectoryName(path);actions.Visible=records.Visible=true;
-            bool issues=manifest.errors.Length>0;
+            bool issues=partial||manifest.failed||manifest.errors.Length>0;
             ShowActivity(manifest.failed);retry.Visible=true;
             if(issues){
-                status.Text=manifest.failed?"本次未完成，点击「更新资料」可重试":"已打开部分草稿。点击「更新资料」可补充取证";
+                status.Text=manifest.failed?"本次生成未完成。可点击“更新草稿”重试。":"已打开部分草稿。可点击“更新草稿”继续尝试。";
                 if(manifest.failed)SetActivity(String.Join(Environment.NewLine,manifest.errors));
-            }else status.Text=manifest.documentCount==0?"当前层没有可整理的文献":stage+"　·　"+project.Items[scope].Part.name;
-        }catch(Exception ex){if(!stopping){status.Text="一键建立未完成，可查看原因后重试";ShowActivity(true);SetActivity(ex.GetBaseException().Message);actions.Visible=retry.Visible=true;}}
+                if(!String.IsNullOrEmpty(failureCode))status.Text+=" 记录代码："+failureCode;
+            }else status.Text=manifest.documentCount==0?"本次没有找到可用于生成的资料。":stage+"　·　"+project.Items[scope].Part.name;
+        }catch(Exception ex){if(!stopping){status.Text="草稿生成未完成，请查看下方原因后重试。";ShowActivity(true);SetActivity(ex.GetBaseException().Message+(String.IsNullOrEmpty(failureCode)?"":Environment.NewLine+"记录代码："+failureCode));actions.Visible=retry.Visible=true;}}
         finally{if(owned!=null){owned.Dispose();owned=null;}if(process!=null){process.Dispose();process=null;}busy=false;if(!stopping){clock.Stop();elapsed.Stop();progress.Style=ProgressBarStyle.Continuous;State();}}
     }
     internal void LoadManifest(string file){
@@ -143,11 +152,33 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         decisionFile=null;reviewState=new LayerReview();
         if(d!=null&&d.path!=null){
             decisionFile=LayerReview.StatePath(d.path);reviewState=LayerReview.Read(decisionFile);
-            plan=RefinementArchive.Read(d.path);Project.Check(plan.scope==scope&&plan.dimension==d.id,"维度草稿与当前层不符。");
-            foreach(var entry in plan.deferred??new List<Dictionary<string,object>>())notes.Add(new ReviewNote(entry));
-            if(plan.invalidEvidence!=null&&plan.invalidEvidence.Count>0)notes.Add(new ReviewNote(plan.invalidEvidence.Count+" 条引文未通过校验"));
+            plan=RefinementArchive.Read(d.path);Project.Check(plan.scope==scope&&plan.dimension==d.id,"这份草稿的对象或图类型与当前选择不符。");
+            notes.AddRange(plan.DeferredNotes());
+            if(plan.invalidEvidence!=null&&plan.invalidEvidence.Count>0){
+                string oldLabel=plan.invalidEvidence.Count+" 条引文未通过校验";
+                var note=new ReviewNote(new Dictionary<string,object>{{"subject",plan.invalidEvidence},{"category","unresolved"},
+                    {"issueCode","evidence.invalid"},{"reason",plan.invalidEvidence.Count+" 条引文未通过检查，请核对引用位置和原文。"}},scope,d.id);
+                note.legacyKey=LayerReview.NoteId(oldLabel);notes.Add(note);
+            }
         }
-        if(manifest!=null)notes.AddRange(manifest.errors.Concat(manifest.skipped.Select(n=>n+" · 维度定义待补齐")).Select(n=>new ReviewNote(n)));
+        if(manifest!=null){
+            string dimension=d==null?"":d.id;
+            if(manifest.errorNotes!=null){
+                foreach(var entry in manifest.errorNotes){
+                    if(entry==null)continue;
+                    var note=new ReviewNote(entry,scope,dimension);
+                    note.legacyKey=LayerReview.NoteId(note.detail);
+                    notes.Add(note);
+                }
+            }else notes.AddRange((manifest.errors??new string[0]).Select(n=>new ReviewNote(n)));
+            foreach(var skipped in manifest.skipped??new string[0]){
+                var note=new ReviewNote(new Dictionary<string,object>{{"subject",skipped},{"issueCode","dimension.incomplete"},
+                    {"category","unresolved"},{"reason",skipped+" · 请补全此图类型的生成规则。"}},scope,dimension);
+                note.legacyKey=LayerReview.NoteId(skipped+" · 维度定义待补齐");notes.Add(note);
+            }
+        }
+        ReviewNote.Disambiguate(notes);
+        if(decisionFile!=null)reviewState=LayerReview.ReconcileNotes(decisionFile,notes,plan);
         var data=plan==null?new List<RefinementRow>():plan.selectionRows;HashSet<string> keep=null;
         if(d!=null){
             if(!checks.TryGetValue(d.id,out keep))checks[d.id]=keep=new HashSet<string>();
@@ -158,15 +189,15 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
             foreach(var r in data){
                 string reason;bool omitted=reviewState.excluded.TryGetValue(r.key,out reason);
                 if(omitted&&!showExcluded.Checked)continue;
-                string label=r.kind=="sketch"?r.left+"  "+r.name+"  "+r.right:r.kind=="binding"?"文献 · "+r.name:r.kind=="object"?"对象 · "+r.name:r.kind=="port"?"端口 · "+r.name:"连线 · "+r.name;
+                string label=r.kind=="sketch"?r.left+"  "+r.name+"  "+r.right:r.kind=="binding"?"资料 · "+r.name:r.kind=="object"?"对象 · "+r.name:r.kind=="port"?"端口 · "+r.name:"连线 · "+r.name;
                 if(!String.IsNullOrEmpty(r.conflictGroup))label+=" · 竞争主张 "+r.conflictGroup.Substring(0,Math.Min(6,r.conflictGroup.Length))+" · "+r.direction+" "+r.pathKind+" "+r.via;
                 if(r.kind=="edge"){var src=data.First(x=>x.key==r.source);var dst=data.First(x=>x.key==r.target);label+="　"+src.name+" — "+dst.name;}
-                if(omitted)label="已排除 · "+label;else if(reviewState.accepted.Contains(r.key))label="已采纳 · "+label;
+                label=reviewState.Caption(r.key)+label;
                 var item=new ListViewItem(label){Name=r.key,Tag=r};items.Add(r.key,item);rows.Items.Add(item);
             }
             foreach(var note in notes){
                 bool omitted=reviewState.excluded.ContainsKey(note.key);
-                if(!omitted||showExcluded.Checked)rows.Items.Add(new ListViewItem((omitted?"已排除 · ":note.conflict?"冲突 · ":"待核 · ")+note.caption){Name=note.key,Tag=note,ForeColor=WorkbenchTheme.Muted});
+                if(!omitted||showExcluded.Checked)rows.Items.Add(new ListViewItem((omitted?"暂不采用 · ":note.conflict?"冲突 · ":"待确认 · ")+note.caption){Name=note.key,Tag=note,ForeColor=WorkbenchTheme.Muted});
             }
             if(plan!=null&&plan.readings!=null)foreach(var reading in plan.readings){
                 string label=reading.file+" · "+reading.finding;
@@ -210,7 +241,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         }
         if(citations.Items.Count>0)citations.SelectedIndex=0;
         AdoptionResult accepted;if(item!=null&&reviewState.applied.TryGetValue(item.Name,out accepted))detail.AppendText(Environment.NewLine+accepted.status+" · 工程标识 "+accepted.modelId);
-        string reason;if(item!=null&&reviewState.excluded.TryGetValue(item.Name,out reason))detail.Text="已排除 · "+reason+Environment.NewLine+detail.Text;
+        string reason;if(item!=null&&reviewState.excluded.TryGetValue(item.Name,out reason))detail.Text="暂不采用 · "+reason+Environment.NewLine+detail.Text;
         State();
     }
     void State(){
@@ -220,7 +251,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         apply.Enabled=ready&&CheckedKeys().Any();conflicts.Enabled=ready&&plan!=null;original.Enabled=citations.SelectedIndex>=0;
         var sel=rows.SelectedItems.Cast<ListViewItem>().Where(i=>i.Name!="").ToList();
         exclude.Enabled=ready&&decisionFile!=null&&sel.Count>0;
-        exclude.Text=sel.Count>0&&sel.All(i=>reviewState.excluded.ContainsKey(i.Name))?"恢复选中行":"排除选中行";
+        exclude.Text=sel.Count>0&&sel.All(i=>reviewState.excluded.ContainsKey(i.Name))?"恢复选中项":"暂不采用选中项";
     }
     IEnumerable<string> CheckedKeys(){
         HashSet<string> chosen;return plan!=null&&checks.TryGetValue(plan.dimension,out chosen)?chosen.AsEnumerable():Enumerable.Empty<string>();
@@ -239,7 +270,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         if(busy||checking||plan==null)return;
         var keys=CheckedKeys().ToArray();var current=plan;
         if(keys.Length==0)keys=plan.selectionRows.Where(r=>!reviewState.excluded.ContainsKey(r.key)).Select(r=>r.key).ToArray();
-        checking=true;State();status.Text="正在本地校验勾选项…";
+        checking=true;State();status.Text="正在检查建议是否可以应用…";
         Task.Run(()=>project.CheckSelection(current,keys)).ContinueWith(task=>{
             PostIfOpen(this,()=>FinishConflictCheck(task));
         },TaskScheduler.Default);
@@ -250,13 +281,13 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
             var problems=task.GetAwaiter().GetResult();
             foreach(var note in rows.Items.Cast<ListViewItem>().Select(i=>i.Tag).OfType<ReviewNote>().Where(n=>n.conflict&&!reviewState.excluded.ContainsKey(n.key)))problems[note.key]=note.detail;
             foreach(var group in problems.GroupBy(p=>p.Value))LayerReview.Decide(decisionFile,group.Select(p=>p.Key),"排除",group.Key);
-            Choose();status.Text=problems.Count==0?"勾选项通过本地校验":"已排除 "+problems.Count+" 个冲突或依赖项，可采纳其余勾选项。「显示已排除」可查看原因或恢复。";
+            Choose();status.Text=problems.Count==0?"本次检查未发现阻止应用的问题，请继续核对原文。":"已排除 "+problems.Count+" 个问题或关联项。「显示暂不采用项」可查看原因或恢复。";
         }catch(Exception ex){if(!stopping)status.Text=ex.GetBaseException().Message;}
         finally{checking=false;State();}
     }
     void OpenProof(){var tag=rows.SelectedItems[0].Tag;var r=tag as RefinementRow;
         var c=(r!=null?r.evidence:((ReviewNote)tag).proofs)[citations.SelectedIndex].Citation();
-        string file=LayerLiterature.Resolve(new Project(project.Root),c);Project.Check(file!=null,"工程中找不到引用原件。");open(file,c);}
+        string file=LayerLiterature.Resolve(new Project(project.Root),c);Project.Check(file!=null,"工程中找不到这条引用对应的资料文件。");open(file,c);}
     void Apply(){
         var keys=CheckedKeys().ToArray();
         List<AdoptionResult> results;
@@ -264,19 +295,25 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         catch(Project.RowConflict ex){
             foreach(ListViewItem i in rows.SelectedItems.Cast<ListViewItem>().ToList())i.Selected=false;
             var item=items[ex.Key];item.Selected=true;item.EnsureVisible();detail.Text=ex.Message+Environment.NewLine+detail.Text;
-            status.Text="已定位冲突，可排除选中行或检查全部勾选项。";return;
+            status.Text="这项建议暂时无法应用。已选中相关项，请查看原因。";return;
         }
+        LastApplication=ApplicationSummary(results,project.Items[scope].Part.name);
         if(changed!=null)changed();
         checks[plan.dimension].Clear();filling=true;
         try{foreach(var item in items.Values)item.Checked=false;}finally{filling=false;}
-        Choose();status.Text="复核完成 · "+String.Join("，",results.GroupBy(x=>x.status).Select(g=>g.Key+" "+g.Count()+" 项"));State();
+        Choose();status.Text=LastApplication;State();
+    }
+    internal static string ApplicationSummary(List<AdoptionResult> results,string objectName){
+        string counts=String.Join("，",results.GroupBy(x=>x.status).Select(g=>g.Key+" "+g.Count()+" 项"));
+        return (results.Any(r=>r.status=="新增"||r.status=="更新")?"已将勾选项应用到「"+objectName+"」。":"本次没有更改工程对象或关系。")+counts;
     }
 }
 public partial class MainForm {
     void OpenLayerBuild(){
         var origin=model;var scope=canvas.Scope;
-        var window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
-            ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,"已采纳本层候选");},
+        LayerDraftWindow window=null;
+        window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
+            ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
                 (dim,rows,activate)=>PreviewLayer(origin,scope,dim,rows,activate)));
         window.Generate();
     }

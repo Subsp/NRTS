@@ -23,7 +23,7 @@ internal static partial class PdfPages {
                 var doc=FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(),new UIntPtr((uint)bytes.Length),IntPtr.Zero);
                 Project.Check(doc!=IntPtr.Zero,"无法读取原件。");
                 try{
-                    count=FPDF_GetPageCount(doc);Project.Check(number>=1&&number<=count,"引用页超出原件范围。");
+                    count=FPDF_GetPageCount(doc);Project.Check(number>=1&&number<=count,"引用的页码不在当前文件范围内。");
                     var page=FPDF_LoadPage(doc,number-1);Project.Check(page!=IntPtr.Zero,"原件页面无法读取。");
                     try{
                         float w=FPDF_GetPageWidthF(page),h=FPDF_GetPageHeightF(page);Project.Check(w>0&&h>0,"原件页面尺寸无效。");
@@ -84,10 +84,10 @@ internal sealed class OriginalReader:WorkbenchForm {
                 },cancel.Token);
                 if(IsDisposed||Disposing)return;
                 bytes=snapshot.Item1;
-                BuildContent(file,snapshot.Item2?citation:null,!snapshot.Item2?"原件版本已变更，已打开文档开头。":citation==null?"":citation.location);
+                BuildContent(file,snapshot.Item2?citation:null,!snapshot.Item2?"文件内容与引用时不同，已从开头打开。":citation==null?"":citation.location);
                 Controls.Remove(loading);loading.Dispose();
                 if(SnapshotReady!=null)SnapshotReady(this,EventArgs.Empty);
-            }catch(Exception ex){if(!IsDisposed&&!Disposing){loading.Text=ex.GetBaseException().Message;loading.BringToFront();}}
+            }catch(Exception ex){if(!IsDisposed&&!Disposing){loading.Text=ex.Message;loading.BringToFront();}}
         };
     }
     void BuildContent(string file,EvidenceSource citation,string status){
@@ -119,14 +119,14 @@ internal sealed class OriginalReader:WorkbenchForm {
             smaller.Click+=(s,e)=>{zoom=Math.Max(.5f,zoom*.8f);show();};larger.Click+=(s,e)=>{zoom=Math.Min(4f,zoom*1.25f);show();};
             SnapshotReady+=async(s,e)=>{try{var png=await Task.Run(()=>SourceDocument.ImagePage(bytes,false,cancel.Token));if(IsDisposed||Disposing)return;
                 using(var source=new MemoryStream(png))using(var image=Image.FromStream(source))original=new Bitmap(image);show();pages.Text="第 1 页";
-            }catch(Exception ex){if(!IsDisposed)pages.Text=ex.GetBaseException().Message;}};
+            }catch(Exception ex){if(!IsDisposed)pages.Text=ex.Message;}};
             ResizeEnd+=(s,e)=>show();Disposed+=(s,e)=>{if(original!=null)original.Dispose();};
         }else if(slides){
             BuildSlides(bar,at[0],citation!=null&&citation.region==null);
         }else if(SourceDocument.IsEasyEda(file)){
             var text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,WordWrap=false,DetectUrls=false,BackColor=Color.White,Font=Font};
-            Controls.Add(text);bar.Controls.Add(new Label{Text="从记录行",AutoSize=true});bar.Controls.Add(number);bar.Controls.Add(pages);
-            var next=new Button{Text="下 160 行",AutoSize=true};bar.Controls.Add(next);next.Enabled=number.Enabled=false;
+            Controls.Add(text);bar.Controls.Add(new Label{Text="起始记录行",AutoSize=true});bar.Controls.Add(number);bar.Controls.Add(pages);
+            var next=new Button{Text="后 160 行",AutoSize=true};bar.Controls.Add(next);next.Enabled=number.Enabled=false;
             pages.Text="正在读取嘉立创工程…";
             SnapshotReady+=async(s,e)=>{
                 try{
@@ -138,13 +138,13 @@ internal sealed class OriginalReader:WorkbenchForm {
                     number.Enabled=true;number.ValueChanged+=(sender,args)=>show();
                     next.Click+=(sender,args)=>number.Value=Math.Min(number.Maximum,number.Value+160);
                     pages.Text="/ "+lines.Length+" 行";show();
-                }catch(Exception ex){if(!IsDisposed)pages.Text=ex.GetBaseException().Message;}
+                }catch(Exception ex){if(!IsDisposed)pages.Text=ex.Message;}
             };
         }else{
             var text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,WordWrap=false,DetectUrls=false,BackColor=Color.White,Font=Font};
             text.Text=Regex.Replace(SourceDocument.DecodeText(bytes),@"\r\n|[\r\n\v\f\x1C-\x1E\x85\u2028\u2029]","\n");
             Controls.Add(text);SnapshotReady+=(s,e)=>{
-                int start=text.GetFirstCharIndexFromLine(at[0]-1);if(start<0){pages.Text="引用行超出原件范围";return;}
+                int start=text.GetFirstCharIndexFromLine(at[0]-1);if(start<0){pages.Text="引用的行号不在当前文件范围内。";return;}
                 if(citation!=null)SelectLines(text,at[0],at[1]);text.Focus();
             };bar.Controls.Add(pages);
         }
@@ -152,7 +152,7 @@ internal sealed class OriginalReader:WorkbenchForm {
     }
     void BuildSlides(FlowLayoutPanel bar,int first,bool preferText){
         var text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,DetectUrls=false,AccessibleName="本页正文"};
-        var toggle=new Button{AutoSize=true,Text="查看图面",Enabled=false};
+        var toggle=new Button{AutoSize=true,Text="查看页面图像",Enabled=false};
         var larger=new Button{AutoSize=true,Text="放大",Enabled=false};var smaller=new Button{AutoSize=true,Text="缩小",Enabled=false};
         scroll.Controls.Add(picture);Controls.Add(scroll);Controls.Add(text);text.BringToFront();
         number.Enabled=false;bar.Controls.Add(number);bar.Controls.Add(pages);bar.Controls.Add(toggle);
@@ -162,11 +162,11 @@ internal sealed class OriginalReader:WorkbenchForm {
         Action show=()=>{
             if(content==null)return;
             int page=(int)number.Value;
-            text.Text=String.IsNullOrWhiteSpace(content[page-1])?"本页没有可检索的正文。":content[page-1];
+            text.Text=String.IsNullOrWhiteSpace(content[page-1])?"没有读取到本页文字，可切换到页面图像查看。":content[page-1];
             if(showImage&&rendered!=null){
                 try{
                     int count;var bmp=PdfPages.Render(rendered,page,PageWidth(),out count);
-                    if(count!=content.Length){bmp.Dispose();throw new InvalidDataException("渲染页序与原件不一致。");}
+                    if(count!=content.Length){bmp.Dispose();throw new InvalidDataException("转换后的页数与原文件不同，无法显示对应页面。");}
                     var old=picture.Image;picture.Image=bmp;if(old!=null)old.Dispose();scroll.AutoScrollPosition=Point.Empty;
                 }catch(Exception ex){showImage=false;renderStatus=ex.Message;}
             }
@@ -174,16 +174,16 @@ internal sealed class OriginalReader:WorkbenchForm {
             larger.Enabled=showImage&&zoom<4;smaller.Enabled=showImage&&zoom>.5f;
             if(showImage)scroll.BringToFront();else text.BringToFront();
             pages.Text="/ "+content.Length+" 页  "+renderStatus;
-            toggle.Text=showImage?"查看正文":"查看图面";
+            toggle.Text=showImage?"查看页面文字":"查看页面图像";
         };
         pages.Text=renderStatus;scroll.Visible=false;
         Func<Task> openImage=async()=>{
-            toggle.Enabled=false;renderStatus=warning+"正在准备图面…";show();
+            toggle.Enabled=false;renderStatus=warning+"正在生成页面图像…";show();
             try{
                 if(rendered==null)rendered=await Task.Run(()=>SourceDocument.SlidePdf(bytes,cancel.Token));
                 if(IsDisposed||Disposing)return;
                 showImage=true;renderStatus=warning;
-            }catch(Exception ex){showImage=false;renderStatus=ex.GetBaseException().Message;}
+            }catch(Exception ex){showImage=false;renderStatus=ex.Message;}
             if(!IsDisposed&&!Disposing){toggle.Enabled=true;show();}
         };
         number.ValueChanged+=(s,e)=>show();
@@ -194,10 +194,10 @@ internal sealed class OriginalReader:WorkbenchForm {
             try{
                 content=await Task.Run(()=>SourceDocument.SlideText(bytes,cancel.Token));if(IsDisposed||Disposing)return;
                 number.Maximum=content.Length;number.Value=first<=content.Length?first:1;number.Enabled=true;
-                warning=first>content.Length?"引文页码超出原件范围，显示首页。":"";
+                warning=first>content.Length?"引用的页码不在当前文件范围内，已显示第 1 页。":"";
                 renderStatus=warning;toggle.Enabled=true;show();
                 if(!preferText)await openImage();
-            }catch(Exception ex){if(!IsDisposed&&!Disposing){renderStatus=ex.GetBaseException().Message;if(content==null)pages.Text=renderStatus;else show();}}
+            }catch(Exception ex){if(!IsDisposed&&!Disposing){renderStatus=ex.Message;if(content==null)pages.Text=renderStatus;else show();}}
         };
     }
     // The host has its final width even before the hidden slide panel is first laid out.
@@ -214,7 +214,7 @@ internal sealed class OriginalReader:WorkbenchForm {
                 number.Maximum=count;pages.Text="/ "+count+" 页";scroll.AutoScrollPosition=Point.Empty;
                 if(version==renderRequest)break;
             }
-        }catch(Exception ex){if(!IsDisposed&&!Disposing)pages.Text=ex.GetBaseException().Message;}
+        }catch(Exception ex){if(!IsDisposed&&!Disposing)pages.Text=ex.Message;}
         finally{drawing=false;}
     }
     protected override void Dispose(bool disposing){if(disposing)cancel.Cancel();if(disposing&&picture.Image!=null){picture.Image.Dispose();picture.Image=null;}base.Dispose(disposing);}

@@ -7,42 +7,65 @@ using System.Threading.Tasks;
 
 namespace LayerDesk {
 internal sealed class EvidenceStatus {
-    Dictionary<string,string> byProof;
-    static string Key(EvidenceSource s){return s.owner+"\n"+s.file+"\n"+s.sha256;}
-    internal string Describe(IEnumerable<EvidenceSource> sources){
-        var records=byProof;
-        if(sources==null)return "";
-        foreach(var s in sources.Where(x=>x!=null)){
-            string value;if(records==null||!records.TryGetValue(Key(s),out value))return "原件待核验";
-            if(value!="原件有效")return value;
-        }
-        return sources.Any()?"原件有效":"";
+    internal enum FileState { None, Match, Pending, NotLocated, Changed, Unreadable }
+    volatile Dictionary<string,FileState> byProof;
+    static string Key(EvidenceSource s){
+        var v=s.versionScope;
+        return Project.Json(new[]{s.owner,s.file,s.sha256,s.documentId,v==null?null:v.owner,v==null?null:v.file,v==null?null:v.sha256,v==null?null:v.documentId});
     }
-    internal bool Stale(IEnumerable<EvidenceSource> sources){string s=Describe(sources);return s=="原件缺失"||s=="原件已变化"||s=="无法读取原件";}
+    internal FileState Inspect(IEnumerable<EvidenceSource> sources){
+        var records=byProof;var worst=FileState.None;
+        foreach(var s in sources??Enumerable.Empty<EvidenceSource>()){
+            if(s==null)continue;FileState value;
+            if(records==null||!records.TryGetValue(Key(s),out value))value=FileState.Pending;
+            if(value>worst)worst=value;
+        }
+        return worst;
+    }
+    internal string Describe(IEnumerable<EvidenceSource> sources){
+        switch(Inspect(sources)){
+            case FileState.Match:return "来源文件内容与取证时一致";
+            case FileState.Changed:return "来源文件内容与取证时不同";
+            case FileState.NotLocated:return "无法定位引用的来源文件";
+            case FileState.Unreadable:return "无法读取来源文件";
+            case FileState.Pending:return "来源文件内容尚未核对";
+            default:return "";
+        }
+    }
+    internal bool Stale(IEnumerable<EvidenceSource> sources){return Inspect(sources)>=FileState.NotLocated;}
     internal void Refresh(Project p,CancellationToken token){
-        var results=new Dictionary<string,string>();var hashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var results=new Dictionary<string,FileState>();var hashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var paths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var item in p.Items.Values)foreach(var f in item.Files)paths[item.Part.id+"\n"+Project.DocumentKey(item,f)]=f;
+        foreach(var item in p.Items.Values)foreach(var f in item.Files)paths[item.Part.id+"\\n"+Project.DocumentKey(item,f)]=f;
         var parts=p.Items.Values.Select(it=>it.Part);
         var empty=new List<EvidenceSource>();
         var sources=parts.SelectMany(part=>(part.literature??empty).Concat(part.nameSources??empty).Concat(part.ports.SelectMany(port=>port.sources??empty)))
             .Concat(p.Links.edges.Where(e=>e.review!=null).SelectMany(e=>e.review.sources??empty))
             .Concat((p.Links.layerSketches??new List<RefinementRow>()).SelectMany(r=>r.evidence.Select(x=>x.Citation())));
-        Func<string,string,string,string> check=(owner,file,digest)=>{
-            string path,actual;if(!paths.TryGetValue(owner+"\n"+file,out path)||!File.Exists(path))return "原件缺失";
-            if(String.IsNullOrEmpty(digest))return "原件待核验";
+        Func<string,string,string,string,FileState> check=(owner,file,digest,id)=>{
+            string path,actual;
+            if(!paths.TryGetValue(owner+"\\n"+file,out path)||(!String.IsNullOrEmpty(id)&&p.DocumentId(owner,file)!=id))
+                path=LayerLiterature.Resolve(p,new EvidenceSource{owner=owner,file=file,sha256=digest,documentId=id});
+            if(path==null)return FileState.NotLocated;
             if(!hashes.TryGetValue(path,out actual)){
-                try{using(var f=File.OpenRead(path))actual=SourceDocument.Hash(f);}
-                catch(IOException){actual="";}catch(UnauthorizedAccessException){actual="";}
+                try{using(var stream=File.OpenRead(Project.DiskPath(path)))actual=SourceDocument.Hash(stream);}
+                catch(FileNotFoundException){return FileState.NotLocated;}catch(DirectoryNotFoundException){return FileState.NotLocated;}
+                catch(IOException){return FileState.Unreadable;}catch(UnauthorizedAccessException){return FileState.Unreadable;}
                 hashes[path]=actual;
             }
-            return actual==""?"无法读取原件":String.Equals(digest,actual,StringComparison.OrdinalIgnoreCase)?"原件有效":"原件已变化";
+            if(String.IsNullOrEmpty(digest))return FileState.Pending;
+            if(String.Equals(digest,actual,StringComparison.OrdinalIgnoreCase))return FileState.Match;
+            var matched=LayerLiterature.Resolve(p,new EvidenceSource{owner=owner,file=file,sha256=digest,documentId=id});
+            return matched==null?FileState.Changed:FileState.Match;
         };
         foreach(var s in sources.Where(x=>x!=null)){
-            token.ThrowIfCancellationRequested();var k=Key(s);
-            var value=check(s.owner,s.file,s.sha256);
-            if(value=="原件有效"&&s.versionScope!=null)value=check(s.versionScope.owner,s.versionScope.file,s.versionScope.sha256);
-            string previous;if(!results.TryGetValue(k,out previous)||previous=="原件有效")results[k]=value;
+            token.ThrowIfCancellationRequested();string k=Key(s);if(results.ContainsKey(k))continue;
+            var value=check(s.owner,s.file,s.sha256,s.documentId);
+            if(s.versionScope!=null){
+                var v=s.versionScope;var version=check(v.owner,v.file,v.sha256,v.documentId);
+                if(version>value)value=version;
+            }
+            results[k]=value;
         }
         byProof=results;
     }

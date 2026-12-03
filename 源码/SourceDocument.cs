@@ -51,7 +51,8 @@ public sealed class SourceDocument {
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
         if(cancelMarker!=null)start.EnvironmentVariables["NRTS_SLIDE_CANCEL"]=cancelMarker;
-        return OwnedProcess.Run(start,bytes,cancel,180000);
+        try{return OwnedProcess.Run(start,bytes,cancel,180000);}
+        catch(IOException ex){throw new IOException("未能完成来源文件处理。请根据以下错误检查文件及读取环境，再重试。"+Environment.NewLine+ex.Message,ex);}
     }
     static readonly HashSet<string> lineExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
         ".txt",".md",".csv",".tsv",".svg",".dxf",".net",".kicad_sch",".c",".h",".cpp",".hpp",".cs",".py",".rs",".js",".ts",
@@ -61,12 +62,12 @@ public sealed class SourceDocument {
     public static SourceDocument Open(string file){return Open(file,CancellationToken.None);}
     internal static SourceDocument Open(string file,CancellationToken cancel){
         cancel.ThrowIfCancellationRequested();
-        Project.Check(Supports(file),"支持演示文稿（.pptx）、有文本层的 PDF、Markdown 和纯文本。");
+        Project.Check(Supports(file),"此格式暂不支持参数提取。请选择 PowerPoint 演示文稿（.pptx）、含文字的 PDF、Markdown（.md）或纯文本（.txt）文件。");
         byte[] data=ReadSnapshot(file,cancel);string[] pages;
         if(IsPresentation(file))pages=SlideText(data,cancel);
         else if(Path.GetExtension(file).Equals(".pdf",StringComparison.OrdinalIgnoreCase))pages=PdfPages.Read(data,cancel);
         else pages=TextSections(DecodeText(data)).ToArray();
-        Project.Check(pages.Any(s=>!String.IsNullOrWhiteSpace(s)),"文档未发现可提取的文字。扫描件需要先做文字识别。");
+        Project.Check(pages.Any(s=>!String.IsNullOrWhiteSpace(s)),"未能从这份资料中提取到文字。请检查文件内容；如果是扫描件或以图片为主的文档，请先在外部完成文字识别，再导入处理后的文件。");
         using(var stream=new MemoryStream(data))return new SourceDocument{FileName=Path.GetFileName(file),Digest=Hash(stream),Pages=pages};
     }
     internal static string DecodeText(byte[] data){
@@ -107,16 +108,16 @@ public sealed class SourceDocument {
             for(int i=2;selected.Count<Math.Min(4,Pages.Length)&&i<=Pages.Length;i++)selected.Add(i);
         }else{
             foreach(string token in range.Replace('，',',').Split(',')){
-                var m=Regex.Match(token,@"^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$");int a,b;
-                Project.Check(m.Success&&int.TryParse(m.Groups[1].Value,out a),"页码格式示例：1,3-5");
-                a=int.Parse(m.Groups[1].Value);b=m.Groups[2].Success?int.Parse(m.Groups[2].Value):a;
-                Project.Check(a>=1&&b>=a&&b<=Pages.Length&&b-a<12,"请在文档范围内选取最多 12 页。");
+                var m=Regex.Match(token,@"^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$");int a=0,b=0;
+                Project.Check(m.Success&&int.TryParse(m.Groups[1].Value,out a)&&(!m.Groups[2].Success||int.TryParse(m.Groups[2].Value,out b)),"范围格式无法识别。请输入"+Locator+"序号，例如 1,3-5，表示第 1 "+Locator+"及第 3–5 "+Locator+"。");
+                if(!m.Groups[2].Success)b=a;
+                Project.Check(a>=1&&b>=a&&b<=Pages.Length&&b-a<12,"请输入 1–"+Pages.Length+" 之间的"+Locator+"序号，每次最多选择 12 "+Locator+"。范围的起始序号不能大于结束序号。");
                 for(int i=a;i<=b;i++)selected.Add(i);
-            }Project.Check(selected.Count<=12,"一次最多选取 12 页。");
+            }Project.Check(selected.Count<=12,"一次最多选择 12 "+Locator+"。请缩小范围后重试。");
         }
         var pages=new SortedDictionary<int,string>();foreach(int i in selected){string s=Pages[i-1];
             if(!String.IsNullOrWhiteSpace(s))pages.Add(i,s);}
-        Project.Check(pages.Count>0,"所选页没有文本层。");return pages;
+        Project.Check(pages.Count>0,"所选"+Locator+"中没有可提取的文字。请换一个范围；如果内容在图片中，请先完成文字识别。");return pages;
     }
 }
 internal static partial class PdfPages {
@@ -138,7 +139,7 @@ internal static partial class PdfPages {
             if(!ready){FPDF_InitLibrary();ready=true;}
             var pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);
             try{var doc=FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(),new UIntPtr((uint)bytes.Length),IntPtr.Zero);
-                Project.Check(doc!=IntPtr.Zero,"无法读取文档，文件可能损坏或需要密码。");
+                Project.Check(doc!=IntPtr.Zero,"无法读取这份 PDF。文件可能已损坏、受密码保护，或使用了当前读取组件不支持的格式。请先用 PDF 阅读器确认文件可打开，再提供可读取的文件。");
                 try{return Enumerable.Range(0,FPDF_GetPageCount(doc)).Select(i=>{cancel.ThrowIfCancellationRequested();return ReadPage(doc,i);}).ToArray();}
                 finally{FPDF_CloseDocument(doc);}
             }finally{pin.Free();}

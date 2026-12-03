@@ -37,18 +37,18 @@ public sealed class RefinementRow {
     public string relationType,carrier,basis,direction,pathKind,via,variant,condition,dimension,claimLevel;
     public List<RefinementProof> evidence;
     public void CheckTerminals(){
-        Project.Check(members!=null&&new[]{"单脚","同用途脚组","网络或边界"}.Contains(terminalKind),"电子端口缺少逐脚声明，请按当前规则重新生成："+name);
+        Project.Check(members!=null&&new[]{"单脚","同用途脚组","网络或边界"}.Contains(terminalKind),"电子端口“"+name+"”缺少可识别的端口类别或引脚清单。请按当前建模规则重新生成建议，并核对端口类别和每个引脚的记录。");
         const string pinList=@"^\s*(?:[Pp][Ii][Nn]\s+|引脚\s*|触点\s*)?[A-Za-z]{0,2}\d+(?:\s*[,，、/／;；]\s*[A-Za-z]{0,2}\d+)+(?=$|\s|[（(])";
         Project.Check(terminalKind=="同用途脚组"||!Regex.IsMatch(name,pinList),"列举多个引脚的端口需要逐脚声明："+name);
         if(terminalKind=="网络或边界"){Project.Check(members.Count==0,"网络或边界不能代替一组器件引脚。");return;}
         Project.Check(terminalKind=="单脚"?members.Count==1:members.Count>=2,"端口类别与引脚数不符："+name);
         Project.Check(members.All(m=>m!=null&&!String.IsNullOrWhiteSpace(m.pin)&&!String.IsNullOrWhiteSpace(m.role)&&!Regex.IsMatch(m.pin,pinList))&&
-            members.Select(m=>m.pin.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()==members.Count,"引脚号或用途缺失，或成员重复："+name);
+            members.Select(m=>m.pin.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()==members.Count,"端口“"+name+"”的引脚清单不完整或有重复。请每条记录只填一个引脚号及其用途，并检查是否重复列出了同一引脚。");
         if(terminalKind=="同用途脚组"){
             var first=members[0];
             Project.Check(!String.IsNullOrWhiteSpace(first.domain)&&!String.IsNullOrWhiteSpace(first.net)&&
                 members.All(m=>m.role.Trim()==first.role.Trim()&&(m.domain??"").Trim()==first.domain.Trim()&&(m.net??"").Trim()==first.net.Trim()),
-                "组内引脚用途、电气域或网络不同或待核："+name);
+                "端口“"+name+"”暂不能合并为同用途脚组：各引脚的用途、电气域或网络信息不完整，或记录彼此不同。请逐个核对，再决定是否分成不同端口。");
         }
     }
     public IEnumerable<string> Dependencies(){
@@ -60,10 +60,18 @@ public sealed class RefinementRow {
 }
 public sealed class RefinementPlan {
     public int refinementVersion,layerVersion;
-    public string scope,scopeName,dimension,policyVersion;
+    public string scope,scopeName,dimension,policyVersion,previousArchive;
     public DimensionDefinition definition;
     public List<RefinementRow> selectionRows;
-    public List<Dictionary<string,object>> deferred,invalidEvidence;
+    public List<Dictionary<string,object>> deferred,invalidEvidence,evidence;
+    internal IEnumerable<ReviewNote> DeferredNotes(){
+        var catalog=new Dictionary<string,Dictionary<string,object>>(StringComparer.Ordinal);
+        foreach(var proof in evidence??new List<Dictionary<string,object>>()){
+            object id;if(proof!=null&&proof.TryGetValue("id",out id)&&id is string)
+                catalog[(string)id]=catalog.ContainsKey((string)id)?null:proof;
+        }
+        foreach(var entry in deferred??new List<Dictionary<string,object>>())if(entry!=null)yield return new ReviewNote(entry,scope,dimension,catalog);
+    }
     public List<LayerReading> readings;
     public Dictionary<string,string> previousDecisions;
     internal string archiveFolder,decisionFile;
@@ -78,10 +86,10 @@ public sealed class RefinementPlan {
             Project.Check(r!=null&&!String.IsNullOrWhiteSpace(r.key)&&!rows.ContainsKey(r.key)&&!String.IsNullOrWhiteSpace(r.name),"候选缺少名称或标识重复。");
             Project.Check(r.kind=="port"||r.kind=="edge"||r.kind=="object"||(layerVersion==1&&(r.kind=="binding"||r.kind=="sketch"&&dimension=="示意图")),"未知候选类型。");
             Project.Check(r.kind=="object"?r.key.StartsWith("@new:",StringComparison.Ordinal):!r.key.StartsWith("@",StringComparison.Ordinal),"候选标识无效。");
-            Project.Check(r.evidence!=null&&r.evidence.Count>0&&r.evidence.All(p=>p!=null&&(!String.IsNullOrWhiteSpace(p.text)||p.HasVisualObservation())),"候选缺少有效证据。");
+            Project.Check(r.evidence!=null&&r.evidence.Count>0&&r.evidence.All(p=>p!=null&&(!String.IsNullOrWhiteSpace(p.text)||p.HasVisualObservation())),"建议“"+r.name+"”缺少可核对的依据。请提供引用原文；仅有图像时，还需记录观察内容和图中范围。");
             foreach(string k in r.Dependencies()){
                 if(r.kind=="edge")Project.Check(k!=null&&rows.ContainsKey(k)&&rows[k].kind=="port","候选连线缺少来源或目标端口。");
-                else Project.Check(k!=null&&(k=="@module"||k.StartsWith("@id:",StringComparison.Ordinal)||(rows.ContainsKey(k)&&rows[k].kind=="object")),"候选的上级对象无效。");
+                else Project.Check(k!=null&&(k=="@module"||k.StartsWith("@id:",StringComparison.Ordinal)||(rows.ContainsKey(k)&&rows[k].kind=="object")),"建议“"+r.name+"”引用的对象“"+k+"”无法识别。请检查该对象是否属于本次生成范围，以及新增对象是否已列在它之前。");
             }
             rows.Add(r.key,r);
         }
@@ -110,7 +118,7 @@ public partial class Project {
                 try{snapshot.CommitRefinement(plan,active,files,true);break;}
                 catch(RowConflict ex){
                     foreach(var key in Dependents(plan,new[]{ex.Key})){
-                        active.Remove(key);issues[key]=key==ex.Key?ex.Message:"依赖冲突项："+ex.Message;
+                        active.Remove(key);issues[key]=key==ex.Key?ex.Message:"此建议依赖的对象或端口暂时无法应用。请先处理以下问题："+ex.Message;
                     }
                 }
             }
@@ -130,7 +138,7 @@ public partial class Project {
     }
     static void CheckVersions(IEnumerable<RevisionScope> versions){
         foreach(var group in versions.Where(v=>v!=null).GroupBy(v=>ComponentKey(v.component),StringComparer.OrdinalIgnoreCase))
-            Check(group.Select(v=>v.revision.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()==1,"同一部件存在不同版本的依据："+group.Key+" · "+
+            Check(group.Select(v=>v.revision.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()==1,"部件“"+group.Key+"”的依据涉及不同版本，请核对各版本的适用范围后分别处理。依据版本："+
                 String.Join(" / ",group.Select(v=>v.revision+"（"+v.file+" "+v.location+"）").Distinct()));
     }
     static List<Dictionary<string,object>> Entries(Dictionary<string,object> data,string field){
@@ -175,13 +183,13 @@ public partial class Project {
                 var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
                 handles.Add(path,stream);hashes.Add(path,SourceDocument.Hash(stream));
             }
-            Check(Eq(hashes[path],proof.sha256),"原件内容已变更，请重新生成候选："+proof.doc);
+            Check(Eq(hashes[path],proof.sha256),"来源文件“"+proof.doc+"”的内容与生成建议时不同。请核对文件，并基于当前内容重新生成建议。");
             var ext=Path.GetExtension(path).ToLowerInvariant();
             bool text=SourceDocument.HasSourceLines(path);
             bool slide=SourceDocument.IsPresentation(path);
             Check(text||slide||new[]{".pdf",".png",".jpg",".jpeg",".webp"}.Contains(ext),"无法核对该格式的证据。");
             string at=text?"第"+proof.start+"-"+proof.end+"行":"第"+proof.start+"页";
-            Check(proof.start>0&&proof.end>=proof.start&&at==proof.location&&(text||proof.start==proof.end),"原文定位无效："+proof.doc);
+            Check(proof.start>0&&proof.end>=proof.start&&at==proof.location&&(text||proof.start==proof.end),"来源文件“"+proof.doc+"”的引用位置无法核对：记录为“"+proof.location+"”。请检查页码或起止行号是否与建议中的位置记录一致。");
             if(!text&&!slide&&ext!=".pdf"){
                 if(!lines.ContainsKey(path)){SourceDocument.ImagePage(File.ReadAllBytes(path),true);lines[path]=new string[0];}
                 Check(proof.start==1&&proof.HasVisualObservation(),"图片证据只允许第 1 页并须提供图面观察范围。");
@@ -197,7 +205,10 @@ public partial class Project {
             Check(!proof.needsVisualReview,"行文本没有对应图页。");
             Check(!String.IsNullOrWhiteSpace(proof.text),"文本引文为空。");
             string fragment=String.Join(" ",contents.Skip(proof.start-1).Take(proof.end-proof.start+1));
-            Check(Regex.Replace(fragment,@"\s+"," ").Contains(Regex.Replace(proof.text.Trim(),@"\s+"," ")),"引文与对应行不符："+proof.doc+" "+at);
+            if(!(Regex.Replace(fragment,@"\s+"," ").Contains(Regex.Replace(proof.text.Trim(),@"\s+"," ")))){
+                var error=new InvalidDataException("在“"+proof.doc+"”的"+at+"中找不到这段引文。请核对引用文字和位置，必要时重新生成建议。");
+                error.Data["issueCode"]="evidence.quote_mismatch";throw error;
+            }
         }
         public void Dispose(){foreach(var stream in handles.Values)stream.Dispose();}
     }
@@ -215,12 +226,12 @@ public partial class Project {
         Check(selected.Count>0&&selected.All(index.ContainsKey),"请选择有效的候选项。");
         Check(Items.ContainsKey(plan.scope)&&Dimension(plan.dimension),"工程中找不到原对象或所选维度。");
         var rule=Registry.dimensions[plan.dimension];var previous=plan.definition;
-        Check(CompatibleContract(plan.dimension,previous,rule),"维度规则已变更，请重新生成候选。");
+        Check(CompatibleContract(plan.dimension,previous,rule),"图类型“"+DimensionName(plan.dimension)+"”的当前建模规则与这份生成结果使用的规则不同。请按当前规则重新生成建议。");
         if(!checkOnly)StorageStep("contract-checked");
         var rows=plan.selectionRows.Where(r=>selected.Contains(r.key)).Select(r=>Decode<RefinementRow>(Json(r))).ToList();
         foreach(var group in rows.Where(r=>!String.IsNullOrWhiteSpace(r.conflictGroup)).GroupBy(r=>r.conflictGroup))
             if(group.Count()>1)throw new RowConflict(group.First(),"同一关系的方向或通路存在相互竞争的主张，请核对各项证据后仅选择一项。组 "+group.Key);
-        foreach(var r in rows)Check(r.Dependencies().All(k=>!index.ContainsKey(k)||selected.Contains(k)),"勾选项缺少依赖的对象或端口。");
+        foreach(var r in rows)Check(r.Dependencies().All(k=>!index.ContainsKey(k)||selected.Contains(k)),"建议“"+r.name+"”依赖的对象或端口没有一并勾选。请同时勾选这些前置项，或取消勾选此建议。");
         var all=new List<RefinementNode>();var nodes=new Dictionary<string,RefinementNode>();
         var files=new Dictionary<string,string>();
         foreach(var id in Order.Where(x=>plan.layerVersion==1?x==plan.scope||Items[x].Parent==plan.scope:Below(x,plan.scope))){
@@ -248,7 +259,7 @@ public partial class Project {
             if(!checkOnly&&SemanticReview.Required(r))r.semanticReview=SemanticReview.Require(plan,r,index,latestSemantics);
             foreach(var proof in r.evidence){
                 if(proof.needsVisualReview)SemanticReview.VerifyVisual(plan,proof);
-                string path;Check(files.TryGetValue(proof.owner+"\n"+proof.doc,out path)&&File.Exists(DiskPath(path)),"找不到本范围内的证据："+proof.doc);
+                string path;Check(files.TryGetValue(proof.owner+"\n"+proof.doc,out path)&&File.Exists(DiskPath(path)),"在本次对象范围内找不到来源文件“"+proof.doc+"”。请核对文件是否仍在本次范围包含的对象资料中，以及相关引用是否完整，再重新生成建议。");
                 CheckLocation(Path.GetDirectoryName(path));Check(!IsLink(path),"原件已改为链接。");
                 proofFiles.Verify(path,proof);
                 string actualId=DocumentId(proof.owner,proof.doc);Check(String.IsNullOrEmpty(proof.documentId)||actualId==proof.documentId,"文献身份已变更："+proof.doc);proof.documentId=actualId;
@@ -262,7 +273,7 @@ public partial class Project {
             }
             var versions=r.evidence.Where(p=>p.versionScope!=null).Select(p=>p.versionScope).ToList();
             if(r.kind=="binding"){
-                RefinementNode owner;Check(nodes.TryGetValue(r.owner,out owner)&&r.evidence.Any(p=>p.text!=null&&p.text.Contains(owner.Name)),"文献绑定的对象已更改。");
+                RefinementNode owner;Check(nodes.TryGetValue(r.owner,out owner)&&r.evidence.Any(p=>p.text!=null&&p.text.Contains(owner.Name)),"无法关联建议“"+r.name+"”的资料：目标对象不存在于本次范围内，或引用文字中找不到该对象的名称。请核对对象和引用内容后重新生成。");
                 string role=r.bindingRole??"reference";
                 Check(new[]{"reference","contradiction","applicability"}.Contains(role),"未知文献绑定用途。");
                 if(role=="applicability"){Check(versions.Count>0&&versions.All(v=>Eq(v.component.Trim(),owner.Name.Trim())),"适用版本必须直接指认当前对象。");CheckVersions(ancestry(owner).Concat(owner.PortVersions).Concat(versions));owner.Versions.AddRange(versions);}
@@ -285,7 +296,7 @@ public partial class Project {
                 Check(n1==null||n1.Parent==parent.Id&&Field(n1.Data,"acceptedCandidate")==candidateId,"候选对象身份或父级已变化。");
                 bool added=n1==null;
                 if(added){
-                    Check(!all.Any(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)),"同层已有同名对象，无法仅凭名称复用。请引用现有对象标识，或在相应工位建立独立实例："+r.name);
+                    Check(!all.Any(n=>n.Parent==parent.Id&&Eq(n.Name,r.name)),"“"+parent.Name+"”下已有名为“"+r.name+"”的对象。请核对来源，引用已有对象的标识，或在对应工位建立独立实例。");
                     GraphNames.CheckNew(r,plan.dimension,rule.types);
                     string dir=ObjectDirectory(parent.Dir,r.name);CheckLocation(dir);
                     Check(!Directory.Exists(DiskPath(dir))&&!File.Exists(DiskPath(dir))&&!all.Any(n=>Eq(n.Dir,dir)),"目标名称已被占用："+r.name);
@@ -298,7 +309,7 @@ public partial class Project {
                 RefinementNode node;Check(nodes.TryGetValue(r.owner,out node),"端口所属对象已移动或不存在："+r.owner);
                 node.PortVersions.AddRange(versions);CheckVersions(ancestry(node).Concat(node.PortVersions));
                 var ports=Entries(node.Data,"ports");var matches=ports.Where(p=>Field(p,"name")==r.name&&Field(p,"dimension")==plan.dimension).ToList();
-                Check(matches.Count<=1,"同名端口不唯一："+node.Name+" / "+r.name);
+                Check(matches.Count<=1,"对象“"+node.Name+"”在“"+DimensionName(plan.dimension)+"”中有多个端口叫“"+r.name+"”。请核对端口标识和用途，再应用建议。");
                 var port=matches.FirstOrDefault();bool added=port==null;string previousPort=added||results==null?null:Json(port);
                 if(port==null){GraphNames.CheckNew(r,plan.dimension,rule.types);port=Raw(new Port{id=Key(),name=r.name,side=r.side=="right"?"right":"left",dimension=plan.dimension});ports.Add(port);node.Changed=true;}
                 if(plan.dimension==Electric&&rule.basis.Contains("文本网络表")){
@@ -309,7 +320,7 @@ public partial class Project {
                         var saved=Decode<Port>(Json(port));
                         Check(saved.terminalKind==r.terminalKind&&saved.members!=null&&
                             Json(saved.members.OrderBy(m=>m.pin,StringComparer.Ordinal).ToList())==Json(r.members.OrderBy(m=>m.pin,StringComparer.Ordinal).ToList()),
-                            "已有端口的引脚声明与候选不同，请复核："+node.Name+" / "+r.name);
+                            "对象“"+node.Name+"”的端口“"+r.name+"”已有引脚记录，与建议中的端口类别或引脚清单不同。请对照原资料核对两份记录，再决定采用哪份内容。");
                     }
                 }
                 node.Changed|=MergeProofs(port,"sources",r.evidence);node.Changed|=MergeProofs(node.Data,"literature",r.evidence);
@@ -318,12 +329,12 @@ public partial class Project {
                 var a=pins[r.source];var b=pins[r.target];
                 CheckVersions(versions.Concat(ancestry(byId[a.node])).Concat(ancestry(byId[b.node])).Concat(
                     index[r.source].evidence.Concat(index[r.target].evidence).Select(p=>p.versionScope)));
-                Check(!a.Same(b)&&r.dimension==plan.dimension&&rule.types.Contains(r.relationType)&&rule.basis.Contains(r.basis),"连线端点或维度依据已失效。");
+                Check(!a.Same(b)&&r.dimension==plan.dimension&&rule.types.Contains(r.relationType)&&rule.basis.Contains(r.basis),"连线“"+r.name+"”未通过端点或建模规则检查。请确认两端不同，并核对图类型、关系类型和依据类型是否符合当前规则。");
                 Check(new[]{"单向","双向","无向"}.Contains(r.direction)&&!String.IsNullOrWhiteSpace(r.carrier),"连线缺少方向或载荷。");
                 Version policy;
                 bool versioned=Version.TryParse(plan.policyVersion,out policy);
                 if(versioned&&policy>=new Version(1,4)){
-                    Check(new[]{"确定","参考构型","择一"}.Contains(r.variant)&&(r.variant!="择一"||!String.IsNullOrWhiteSpace(r.condition)),"构型或择一条件不完整。");
+                    Check(new[]{"确定","参考构型","择一"}.Contains(r.variant)&&(r.variant!="择一"||!String.IsNullOrWhiteSpace(r.condition)),"连线“"+r.name+"”没有有效的构型说明。请确认它属于已确定的构型、参考构型还是备选分支；若为备选分支，还需说明选择条件。");
                     if(plan.dimension==Electric||plan.dimension==Mechanical)Check(r.pathKind=="直接"||r.pathKind=="经中介","电子及机械连线的通路性质无效。");
                 }
                 if(plan.dimension=="示意图"&&rule.basis.Contains("多处原文归纳"))
@@ -336,12 +347,12 @@ public partial class Project {
                         (r.pathKind=="直接"&&String.IsNullOrWhiteSpace(r.via)||r.pathKind=="经中介"&&!String.IsNullOrWhiteSpace(r.via))&&
                         r.evidence.Any(p=>(p.roles??new string[0]).Contains("电气连通"))&&
                         (r.pathKind!="经中介"||r.evidence.Any(p=>(p.roles??new string[0]).Contains("中介")))&&
-                        new[]{"文档明确说明互连","原理图连通","引脚对照"}.Contains(r.basis),"接口配接的边界端口、实际接线或中介证据不完整。");
+                        new[]{"文档明确说明互连","原理图连通","引脚对照"}.Contains(r.basis),"接口配接“"+r.name+"”未通过检查。请核对两端是否为边界端口、方向是否为无向、连接路径是否写清，并补齐实际接线及必要的中间连接件依据。");
                 }
                 if(versioned&&policy>=new Version(1,2)&&plan.dimension=="数据流"&&rule.basis.Contains("源码与配置闭合路径")){
                     var roles=new HashSet<string>(r.evidence.SelectMany(p=>p.roles??new string[0]));
                     Check(r.direction=="单向"&&new[]{"设计交付","运行观测"}.Contains(r.claimLevel)&&
-                        roles.IsSupersetOf(new[]{"发送","载荷","接收"}),"软件交付缺少单向收发、载荷或交付级别。");
+                        roles.IsSupersetOf(new[]{"发送","载荷","接收"}),"数据流“"+r.name+"”的信息不完整。请分别提供发送方、传递的数据和接收方的依据，确认单向传递，并说明这是设计规定的路径，还是某次运行中的观测。");
                     Check((r.claimLevel=="运行观测")==(r.basis=="运行收发记录")&&
                         (r.claimLevel!="运行观测"||roles.Contains("运行收发")),"运行观测缺少本次收发记录。");
                     Check(r.basis!="源码与配置闭合路径"||roles.Contains("路由匹配"),"源码与配置没有闭合路由。");
@@ -364,7 +375,7 @@ public partial class Project {
                         (String.Equals(existing.review.via??"",r.via??"",StringComparison.Ordinal)||
                          existing.review.via==null&&!String.IsNullOrEmpty(r.via)&&existing.review.note==String.Join(" · ",new[]{r.basis,r.via}.Where(x=>!String.IsNullOrWhiteSpace(x)))),
                         byId[a.node].Name+" / "+index[r.source].name+" 与 "+byId[b.node].Name+" / "+index[r.target].name+
-                        " 已有连线「"+existing.name+"」，与候选「"+r.name+"」的定义不同。");
+                        " 之间已有连线“"+existing.name+"”，与建议“"+r.name+"”的定义不同。请核对方向、传递内容、构型和路径。");
                     var record=edgeRecords.First(e=>Field(e,"id")==existing.id);
                     var reviewRecord=(Dictionary<string,object>)record["review"];string before=results==null?null:Json(reviewRecord);
                     var bases=(existing.review.supportingBases??new string[0]).Concat(r.supportingBases??new string[0])

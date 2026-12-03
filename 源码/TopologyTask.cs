@@ -12,7 +12,7 @@ internal static class TopologyTask {
     public static void ExportCatalog(string root,string scope,string destination,bool subtree=false,bool layer=false){
         var project=new Project(root);
         if(scope=="")scope=project.RootId;
-        Project.Check(project.Items.ContainsKey(scope),"工程中没有指定对象。");
+        Project.Check(project.Items.ContainsKey(scope),"工程中找不到指定的对象。");
         var objects=project.Order.Where(id=>id==scope||(layer?project.Items[id].Parent==scope:subtree&&project.Below(id,scope))).ToList();
         var docs=objects.SelectMany(id=>LayerLiterature.Collect(project,id)).GroupBy(d=>d.Owner+"\n"+d.FileName).Select(g=>g.First()).Where(d=>{
             Item owner;string[] tags;
@@ -57,7 +57,7 @@ public partial class MainForm {
     }
     void ReadTopology(string id,string dimension,string archive=null,bool boardLevel=false,Project origin=null){
         origin=origin??model;
-        Project.Check(origin.Dimension(dimension),"工程缺少所需维度："+dimension);
+        Project.Check(origin.Dimension(dimension),"工程中没有以下图类型："+dimension);
         string key=archive==null?PageKey(boardLevel?"一键建立":"生成",origin.Root,id,dimension):PageKey("归档",origin.Root,RefinementArchive.ResultPath(archive));
         var current=(RefinementDialog)ShowPage(key,()=>{
             var dialog=new RefinementDialog(origin,id,dimension,ShowOriginal);
@@ -66,12 +66,12 @@ public partial class MainForm {
             dialog.OpenOtherArchive=file=>ReadTopology(dialog.TargetScope,dialog.TargetDimension,file,false,dialog.TargetProject);
             if(boardLevel)dialog.StartBoardOverview();
             try{if(archive!=null)dialog.OpenArchive(archive);return dialog;}catch{dialog.Dispose();throw;}
-        },page=>RefreshAfter(((RefinementDialog)page).TargetProject,"已采纳子对象与拓扑"));
+        },page=>{var applied=(RefinementDialog)page;RefreshAfter(applied.TargetProject,applied.LastApplication);});
         if(archive!=null){
             if(!IsCurrent(current.TargetProject)){Bind(new Project(current.TargetProject.Root),true);StartWatch();}
             if(canvas.Scope!=current.TargetScope)Navigate(current.TargetScope,null,true);
             if(canvas.Mode!=current.TargetDimension)Mode(current.TargetDimension);
-            SetStatus("已定位到候选记录所属对象和维度");
+            SetStatus("已切换到这份结果对应的对象和图类型");
         }
     }
 }

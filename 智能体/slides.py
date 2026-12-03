@@ -11,6 +11,7 @@ import tempfile
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
+from diagnostics import DiagnosticError
 
 
 def _tag(element):
@@ -88,6 +89,7 @@ def render(data, timeout=150):
                               creationflags=subprocess.CREATE_NO_WINDOW) as worker:
             deadline = time.monotonic() + timeout
             stopping = None
+            timed_out = False
             while True:
                 try:
                     _, errors = worker.communicate(timeout=.25)
@@ -96,13 +98,16 @@ def render(data, timeout=150):
                     now = time.monotonic()
                     if stopping is None and (marker.exists() or now >= deadline):
                         stopping = now
+                        timed_out = not marker.exists()
                         marker.touch()
                     if stopping is not None and now - stopping >= 10:
                         worker.kill()
+            if timed_out:
+                raise DiagnosticError("slides.timeout","PowerPoint 未在限定时间内完成图页渲染。仍可按页读取幻灯片正文。")
             if stopping is not None or marker.exists():
-                raise ValueError("演示文稿图面渲染已取消或超时；仍可按页读取正文")
+                raise DiagnosticError("slides.cancelled","PowerPoint 图页渲染已取消。仍可按页读取幻灯片正文。")
             if worker.returncode or not dest.is_file():
-                raise ValueError("PowerPoint 图面渲染失败；仍可按页读取正文。" +
+                raise ValueError("PowerPoint 未能生成图页。仍可按页读取幻灯片正文。" +
                                  errors.decode("utf-8", errors="replace").strip())
         return dest.read_bytes()
 

@@ -101,7 +101,11 @@ internal static class WorkbenchTheme {
 }
 
 internal static class WorkbenchNotice {
-    internal static void Show(WorkbenchForm owner,string message,string title,Action confirm=null,string context=null){
+    internal static void Show(WorkbenchForm owner,string message,string title){Present(owner,message,title,null,null,null);}
+    internal static void Confirm(WorkbenchForm owner,string message,string title,string actionText,Action confirm,string context=null){
+        Present(owner,message,title,actionText,confirm,context);
+    }
+    static void Present(WorkbenchForm owner,string message,string title,string actionText,Action confirm,string context){
         Func<WorkbenchForm> create=()=>{
             var dialog=new WorkbenchForm{Text=title,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
                 ShowInTaskbar=false,StartPosition=owner==null?FormStartPosition.CenterScreen:FormStartPosition.CenterParent,
@@ -109,12 +113,12 @@ internal static class WorkbenchNotice {
             var content=new Panel{Dock=DockStyle.Fill,Padding=new Padding(14)};
             var body=new TextBox{Text=message,ReadOnly=true,Multiline=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical,
                 BorderStyle=BorderStyle.None,TabStop=false,AccessibleName=title};
-            var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=36,FlowDirection=FlowDirection.RightToLeft};
-            var safe=new Button{Text=confirm!=null?"否":"确定",AutoSize=true};
+            var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,FlowDirection=FlowDirection.RightToLeft};
+            var safe=new Button{Text=confirm!=null?"取消":"确定",AutoSize=true};
             WorkbenchTheme.Primary(safe);actions.Controls.Add(safe);
             safe.Click+=(s,e)=>dialog.Complete(confirm!=null?DialogResult.No:DialogResult.OK);
             if(confirm!=null){
-                var yes=new Button{Text="是",AutoSize=true};actions.Controls.Add(yes);
+                var yes=new Button{Text=actionText,AutoSize=true};actions.Controls.Add(yes);
                 yes.Click+=(s,e)=>dialog.Complete(DialogResult.OK);
             }
             content.Controls.Add(body);content.Controls.Add(actions);dialog.Controls.Add(content);

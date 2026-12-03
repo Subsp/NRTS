@@ -112,7 +112,7 @@ public partial class Project {
             else if(c==','){b.Append(c);b.AppendLine();b.Append(' ',d*2);}else if(c==':')b.Append(": ");else b.Append(c);
         }return b.AppendLine().ToString();
     }
-    static bool Eq(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
+    internal static bool Eq(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
     public static bool Reserved(string file){return new[]{ObjectFile,LinksFile,LayoutFile,DimensionFile}.Any(f=>Eq(f,file));}
     internal static string DiskPath(string path,bool force=false){
         if(path==null||path.StartsWith(@"\\?\")||(!force&&path.Length<238))return path;
@@ -131,7 +131,7 @@ public partial class Project {
     public static void Check(bool yes,string message){if(!yes)throw new InvalidDataException(message);}
     public bool Dimension(string d){return d!=null&&Registry.dimensions.ContainsKey(d);}
     public static void SafeName(string name){
-        Check(!String.IsNullOrWhiteSpace(name)&&name==name.Trim()&&name.Length<=90&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&!name.EndsWith(".")&&!System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",System.Text.RegularExpressions.RegexOptions.IgnoreCase),"请输入有效且不超过 90 字的 Windows 名称。");
+        Check(!String.IsNullOrWhiteSpace(name)&&name==name.Trim()&&name.Length<=90&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&!name.EndsWith(".")&&!System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",System.Text.RegularExpressions.RegexOptions.IgnoreCase),"名称须为 1–90 个字符。请去掉首尾空格、末尾句点以及 Windows 不允许的符号（如 \\ / : * ? \" < > |），并避开 CON、NUL 等保留名称。");
     }
     static bool PlainFolderName(string name){
         return name==name.Trim()&&name.Length<=90&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&
@@ -158,8 +158,8 @@ public partial class Project {
         using(var gate=new Mutex(false,"Local\\LayerDesk-"+hash)){
             bool locked=false;
             try{ try{locked=gate.WaitOne(3000);}catch(AbandonedMutexException){locked=true;}
-                Check(locked,"其他进程正在保存此文件，请稍后重试。");
-                Check(Read(file)==expected,"文件已在其他窗口中修改。请刷新并重新编辑。");
+                Check(locked,"等待保存文件“"+file+"”超时。请稍后重试。");
+                Check(Read(file)==expected,"文件“"+file+"”的内容与当前窗口读取时不同，无法继续保存。请先保留当前编辑内容，刷新后核对差异，再重新编辑。");
                 string tmp=DiskPath(Path.Combine(Path.GetDirectoryName(file),".layer-"+Path.GetRandomFileName()));
                 file=DiskPath(file);
                 using(var stream=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
@@ -172,7 +172,7 @@ public partial class Project {
         }
     }
     public Project(string root,bool repairLinks=false){
-        string absolute=NormalPath(Path.GetFullPath(root));Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"请选择含有“对象.json”的工程根目录。");
+        string absolute=NormalPath(Path.GetFullPath(root));Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
         using(new ProjectGate(Root)){
         RecoverPending();LoadDimensions();
         Scan(Root,null); RootId=Order[0]; LinkText=Read(Path.Combine(Root,LinksFile)); try{Links=ReadLinks(repairLinks?null:LinkText);}catch(Exception ex){LinkDiagnostic=ex.Message;Links=ReadLinks(null);}
@@ -187,12 +187,12 @@ public partial class Project {
         Folders[directory]=new List<string>();
         string file=Path.Combine(directory,ObjectFile),text=Read(file);
         if(text!=null){
-            CheckSchema(text,file);Part part;try{part=Decode<Part>(text);}catch(Exception e){throw new InvalidDataException(file+" 的对象格式无法读取："+e.Message);}
+            CheckSchema(text,file);Part part;try{part=Decode<Part>(text);}catch(Exception e){throw new InvalidDataException("无法读取对象文件“"+file+"”。请检查文件中的字段和格式。详细原因："+e.Message);}
             Check(part!=null&&!String.IsNullOrWhiteSpace(part.id)&&!String.IsNullOrWhiteSpace(part.name),"对象缺少标识或名称："+file);
-            Check(!Items.ContainsKey(part.id),"对象标识重复，请检查复制的目录："+directory);
+            Check(!Items.ContainsKey(part.id),"目录“"+directory+"”中的对象“"+part.name+"”与工程中另一个对象使用了相同标识。请核对是否重复复制了对象目录，再处理重复项。");
             if(part.ports==null)part.ports=new List<Port>();
             var keys=new HashSet<string>();
-            foreach(var p in part.ports)Check(p!=null&&!String.IsNullOrWhiteSpace(p.id)&&!String.IsNullOrWhiteSpace(p.name)&&Dimension(p.dimension)&&keys.Add(p.id),"端口无效或重复："+file);
+            foreach(var p in part.ports)Check(p!=null&&!String.IsNullOrWhiteSpace(p.id)&&!String.IsNullOrWhiteSpace(p.name)&&Dimension(p.dimension)&&keys.Add(p.id),"对象文件“"+file+"”中的端口未通过校验。请检查端口是否有名称和标识、引用的图类型是否存在，以及端口标识是否重复。");
             Items.Add(part.id,new Item{Part=part,Dir=directory,Parent=parent,Original=text});Order.Add(part.id);
             children.Add(part.id,new List<string>());if(parent!=null)children[parent].Add(part.id);parent=part.id;
         }
@@ -221,7 +221,7 @@ public partial class Project {
         Check(r!=null&&r.edges!=null,"关系文件需要一个 edges 列表。");var ids=new HashSet<string>();
         foreach(Edge edge in r.edges){
             Check(edge!=null&&!String.IsNullOrWhiteSpace(edge.id)&&ids.Add(edge.id)&&Dimension(edge.dimension),"连线标识或维度无效。");
-            foreach(End e in new[]{edge.from,edge.to})Check(e!=null&&e.node!=null&&Items.ContainsKey(e.node)&&Items[e.node].Part.ports.Any(p=>p.id==e.port&&p.dimension==edge.dimension),"关系 "+edge.id+" 的端口不存在或维度不匹配。");
+            foreach(End e in new[]{edge.from,edge.to})Check(e!=null&&e.node!=null&&Items.ContainsKey(e.node)&&Items[e.node].Part.ports.Any(p=>p.id==e.port&&p.dimension==edge.dimension),"连线“"+edge.id+"”的一个端点无法匹配当前工程中的对象和端口，或端口不属于该连线的图类型。请检查“关系.json”中的两端引用和图类型。");
             Check(!edge.from.Same(edge.to),"一条线的两个端点必须不同。");
         }ValidateSketches(r,ids);ValidateIdentityHistory(r);return r;
     }
@@ -250,7 +250,7 @@ public partial class Project {
     public void EditPart(string id,string name,string note,List<EvidenceSource> nameProofs,string category=null){using(BeginEdit()){
         Check(!String.IsNullOrWhiteSpace(name),"请输入对象名称。");
         var item=Items[id];
-        if(item.Parent!=null)Check(!Children(item.Parent).Any(k=>k!=id&&Eq(Items[k].Part.name,name.Trim())),"同层已有此名称的对象。");
+        if(item.Parent!=null)Check(!Children(item.Parent).Any(k=>k!=id&&Eq(Items[k].Part.name,name.Trim())),"同一父对象下已经有子对象叫“"+name+"”。请核对是否为同一对象，或使用资料中的实例位号区分。");
         var obj=Decode<Dictionary<string,object>>(item.Original);obj["name"]=name.Trim();obj["note"]=(note??"").Trim();
         if(nameProofs!=null)obj["nameSources"]=nameProofs;
         if(category!=null){Check(Categories.Contains(category),"对象类别无效。");obj["category"]=category;}
@@ -271,9 +271,9 @@ public partial class Project {
     internal void SaveReviewedFacts(string id,string file,SourceDocument document,IList<Fact> facts,IList<Fact> reviewed){using(BeginEdit()){
         var owner=Items[id];Check(owner.Files.Contains(file)&&facts.Count>0,"请选择本对象的资料及待写入的参数。");
         var pages=reviewed.Concat(facts).Select(f=>f.page).Distinct().Where(i=>i>=1&&i<=document.Pages.Length).ToDictionary(i=>i,i=>document.Pages[i-1]);
-        Check(reviewed.Concat(facts).All(f=>ParameterAgent.Grounded(f,pages)),"参数证据已失效，请重新提取。");
+        Check(reviewed.Concat(facts).All(f=>ParameterAgent.Grounded(f,pages)),"资料“"+file+"”中有待保存参数未通过字段、引用位置或原文校验。请核对这些参数，重新提取后再保存。");
         using(var stream=new FileStream(DiskPath(file),FileMode.Open,FileAccess.Read,FileShare.Read)){
-            Check(SourceDocument.Hash(stream)==document.Digest,"资料已经更换，请重新提取并核对。");
+            Check(SourceDocument.Hash(stream)==document.Digest,"资料“"+file+"”的内容与提取参数时不同。请重新提取，并核对参数后再保存。");
             string key=DocumentKey(owner,file);var data=Decode<Dictionary<string,object>>(owner.Original);var map=DocumentMap(data,"documentParameters");
             FactSet prev;var rows=new List<Fact>();
             if(owner.Part.documentParameters!=null&&owner.Part.documentParameters.TryGetValue(key,out prev)&&prev!=null&&prev.sha256==document.Digest&&prev.rows!=null)
@@ -324,7 +324,7 @@ public partial class Project {
             Check(!IsLink(d),"资料目录已更改，请刷新后重试。");if(Eq(d,Root))break;
         }
         var target=Path.Combine(directory,Path.GetFileName(file));
-        Check(File.Exists(DiskPath(file))&&!IsLink(file)&&!Directory.Exists(DiskPath(target))&&!File.Exists(DiskPath(target)),"资料已移动，或目标已有同名文件。");
+        Check(File.Exists(DiskPath(file))&&!IsLink(file)&&!Directory.Exists(DiskPath(target))&&!File.Exists(DiskPath(target)),"无法把资料“"+file+"”移到“"+target+"”。请检查源文件是否仍在原位置、是否变成链接，并确认目标位置没有同名文件或目录。");
         string sourceMeta=Path.Combine(source.Dir,ObjectFile),destMeta=Path.Combine(dest.Dir,ObjectFile);
         Check(Read(sourceMeta)==source.Original&&Read(destMeta)==dest.Original,"对象资料已更改，请刷新后重试。");
         string fromKey=DocumentKey(source,file),toKey=DocumentKey(dest,target);
@@ -387,7 +387,7 @@ public partial class Project {
     public string AddPart(string parent,string name){return AddPart(parent,name,null);}
     public string AddPart(string parent,string name,List<EvidenceSource> sources){using(BeginEdit()){
         string dir=ObjectDirectory(Items[parent].Dir,name);
-        Check(!Children(parent).Any(child=>Eq(Items[child].Part.name,name)),"同层已有此名称的对象。");
+        Check(!Children(parent).Any(child=>Eq(Items[child].Part.name,name)),"同一父对象下已经有子对象叫“"+name+"”。请核对是否为同一对象，或使用资料中的实例位号区分。");
         Check(!Directory.Exists(DiskPath(dir))&&!File.Exists(DiskPath(dir)),"目标位置已存在同名文件或目录。");
         Check(Read(Path.Combine(Items[parent].Dir,ObjectFile))==Items[parent].Original,"父对象已移动或修改。");
         string id=Key();string stage=Path.Combine(Root,".layer-"+id);
@@ -407,7 +407,7 @@ public partial class Project {
         Write(Path.Combine(item.Dir,ObjectFile),Json(obj),item.Original);
     }}
     public void Move(string id,string to){using(BeginEdit()){
-        Check(id!=RootId&&id!=to&&!Below(to,id),"对象不能移入自身或自己的子目录。");
+        Check(id!=RootId&&id!=to&&!Below(to,id),"不能移动工程根对象，也不能把对象移到自身或它的子对象中。请另选要移动的对象或目标对象。");
         var item=Items[id];string source=Path.GetFullPath(item.Dir);
         string target=Path.GetFullPath(Path.Combine(Items[to].Dir,Path.GetFileName(source)));
         string allowed=Root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;

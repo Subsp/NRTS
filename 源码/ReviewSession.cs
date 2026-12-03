@@ -37,7 +37,7 @@ internal sealed partial class LayerReview {
     internal static string StatePath(string archive){return Path.Combine(Path.GetDirectoryName(archive),"复核状态.json");}
     internal bool Eligible(string key){return !excluded.ContainsKey(key);}
     internal string Caption(string key){
-        return !Eligible(key)?"已排除 · ":accepted.Contains(key)?"已采纳 · ":"";
+        return !Eligible(key)?"暂不采用 · ":accepted.Contains(key)?"有历史应用记录 · ":"";
     }
     internal static LayerReview Decide(string path,IEnumerable<string> keys,string action,string reason){
         return Edit(path,state=>{
@@ -46,7 +46,7 @@ internal sealed partial class LayerReview {
                 else if(action=="排除"){if(!state.Eligible(key)&&state.excluded[key]==reason)continue;state.excluded[key]=reason;}
                 else if(action=="采纳"){
                     if(state.accepted.Contains(key))continue;
-                    Project.Check(state.Eligible(key),"候选已由另一窗口排除："+key);state.accepted.Add(key);
+                    Project.Check(state.Eligible(key),"另一窗口已将这条建议标为暂不采用："+key);state.accepted.Add(key);
                 }else throw new ArgumentException("未知复核决定");
                 state.history.Add(new DecisionChange{utc=DateTime.UtcNow.ToString("o"),key=key,action=action,reason=reason});
             }
@@ -54,7 +54,7 @@ internal sealed partial class LayerReview {
     }
     internal static void VerifySelection(string path,IEnumerable<string> keys){
         var state=Read(path);foreach(var key in keys)
-            Project.Check(state.Eligible(key),"候选已排除，请先显式恢复："+key);
+            Project.Check(state.Eligible(key),"这条建议已标为暂不采用。请先恢复，再应用："+key);
     }
 }
 internal sealed class DecisionChange {public string utc,key,action,reason;}

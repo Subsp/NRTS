@@ -24,7 +24,7 @@ public partial class MainForm {
         }
         moduleFiles.Columns.Add("文件");moduleFiles.Columns.Add("标签");
         externalEdges.ShowItemToolTips=true;
-        externalEdges.Columns.Add("连接");externalEdges.Columns.Add("模块内端点");externalEdges.Columns.Add("外部端点");
+        externalEdges.Columns.Add("连接");externalEdges.Columns.Add("本对象内的端口");externalEdges.Columns.Add("本对象外的端口");
         moduleFiles.Resize+=(s,e)=>SizeColumns(moduleFiles,new[]{65,35});
         externalEdges.Resize+=(s,e)=>SizeColumns(externalEdges,new[]{25,36,39});
         filesPage.Padding=new Padding(6);filesPage.Controls.Add(preview);filesPage.Controls.Add(moduleFiles);
@@ -71,12 +71,12 @@ public partial class MainForm {
     void ReadPreview(string file){
         if(!preview.Visible)return;
         string ext=Path.GetExtension(file).ToLowerInvariant();
-        if(ext!=".txt"&&ext!=".md"){preview.Text="双击文件可打开原件。";return;}
+        if(ext!=".txt"&&ext!=".md"){preview.Text=UsesOriginalReader(file)||OpensFile(file)?"双击文件可打开查看。":"双击可在文件夹中找到这个文件。";return;}
         try{
             using(var reader=File.OpenText(file)){
                 var buffer=new char[16000];int count=reader.ReadBlock(buffer,0,buffer.Length);
                 preview.Text=new string(buffer,0,count).Replace("\r\n","\n").Replace("\n","\r\n")+
-                    (reader.Peek()<0?"":"\r\n\r\n双击文件可阅读全文。");
+                    (reader.Peek()<0?"":"\r\n\r\n这里只显示部分内容。双击文件可阅读全文。");
                 preview.Select(0,0);preview.ScrollToCaret();
             }
         }catch(IOException ex){preview.Text=ex.Message;}catch(UnauthorizedAccessException ex){preview.Text=ex.Message;}

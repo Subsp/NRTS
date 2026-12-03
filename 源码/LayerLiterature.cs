@@ -167,7 +167,7 @@ public partial class MainForm {
         var origin=model;
         Action<int> open=i=>{
             var source=refs[i];string path=LayerLiterature.Resolve(origin,source);
-            Project.Check(path!=null,"工程中未找到引用原件。");ShowOriginal(path,source);
+            Project.Check(path!=null,"无法在工程中定位引用的来源文件“"+source.file+"”。请核对文件位置、读取权限以及是否有多份匹配的文件。");ShowOriginal(path,source);
         };
         if(refs.Count>1){
             var keys=Enumerable.Range(0,refs.Count).Select(n=>n.ToString()).ToList();

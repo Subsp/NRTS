@@ -45,11 +45,11 @@ internal static class GraphNames {
             if(!int.TryParse(match.Groups["end"].Value,out b))b=a;
             proofs=proofs.Where(p=>p.sourceId==match.Groups["doc"].Value&&(unit==""||
                 valid&&a>0&&a<=b&&p.start<=a&&p.end>=b&&(unit=="p")==p.location.Contains("页")));
-            Project.Check(proofs.Any(),"名称前缀与引用的文献或位置不符："+row.name);
+            Project.Check(proofs.Any(),"名称“"+row.name+"”中的来源编号或引用位置，与该建议的证据记录不一致。请核对名称前缀及对应的来源文件、页码或行号。");
             name=match.Groups["name"].Value;
         }
         Project.Check(Allowed(name,proofs.Select(p=>p.text),dimension,row.kind=="edge"||row.kind=="sketch"?types:null),
-            "名称缺少原文或约定词条依据："+row.name+"。请使用原件名称、约定术语或已有端口。");
+            "名称“"+row.name+"”在该建议的引用原文中找不到，也不在允许的术语列表中。请使用资料中的原名，或按当前图类型选用已有的规范术语。");
     }
     internal static List<EvidenceSource> CheckManual(Project project,string owner,string dimension,string name,bool relation=false){
         var part=project.Items[owner].Part;
@@ -72,7 +72,7 @@ internal static class GraphNames {
                     location=text?"第"+at+"-"+at+"行":"第"+at+"页",excerpt=name,sha256=SourceDocument.Hash(stream)}};
             }
         }
-        throw new InvalidDataException("请使用原件中已有的名称、位号或约定词条。功能描述可填写在说明中。");
+        throw new InvalidDataException("找不到名称“"+name+"”的依据。请使用相关资料中的原名、位号或已收录的术语；功能描述可填在说明中。");
     }
 }
 }

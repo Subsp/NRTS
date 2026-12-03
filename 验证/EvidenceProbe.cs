@@ -11,7 +11,7 @@ public partial class Project {
 }
 static class EvidenceProbe {
     static void Fail(Action action,string diagnostic){
-        try{action();}catch(Exception e){if(!e.Message.Contains(diagnostic))throw;return;}
+        try{action();}catch(Exception e){if(!Equals(e.Data["issueCode"],diagnostic)&&!e.Message.Contains(diagnostic))throw;return;}
         throw new Exception("Expected rejection: "+diagnostic);
     }
     static string Digest(string path){using(var f=File.OpenRead(path))return SourceDocument.Hash(f);}
@@ -20,7 +20,7 @@ static class EvidenceProbe {
     static void Run(string[] args){
         string dir=args[0],pdf=Path.Combine(dir,"source.pdf"),png=Path.Combine(dir,"image.png");
         var p=Proof(pdf,"Board A");Project.ProbeProof(pdf,p);
-        p.text="forged";Fail(()=>Project.ProbeProof(pdf,p),"引文与对应行不符");
+        p.text="forged";Fail(()=>Project.ProbeProof(pdf,p),"evidence.quote_mismatch");
         p.start=p.end=99999;p.location="第99999页";Fail(()=>Project.ProbeProof(pdf,p),"超出原件范围");
         p=Proof(png,"fake");Fail(()=>Project.ProbeProof(png,p),"图片证据");
         p.region=new[]{10,20,300,400};p.observation="标记";p.needsVisualReview=true;p.read_id="view";p.sourceId="P1";
@@ -69,7 +69,7 @@ static class EvidenceProbe {
         LayerReview.Edit(decisionPath,s=>s.semanticHistory.Add(new SemanticDecision{fingerprint=support.fingerprint,utc="later",verdict="反证",reason="复核撤回"}));
         Console.WriteLine("verify revoked adoption");Fail(()=>LayerReview.Adopt(decisionPath,model,plan,new[]{"s"}),"复核决定已更新");
         model.evidenceStatus.Refresh(model,CancellationToken.None);
-        if(model.evidenceStatus.Describe(part.nameSources)!="原件有效")throw new Exception("current source");
+        if(model.evidenceStatus.Inspect(part.nameSources)!=EvidenceStatus.FileState.Match)throw new Exception("current source");
         File.AppendAllText(file,".");model.evidenceStatus.Refresh(model,CancellationToken.None);
         if(!model.evidenceStatus.Stale(part.nameSources))throw new Exception("stale source");
         string oldHash=neg.sha256;neg.sha256=Digest(file);
@@ -82,7 +82,7 @@ static class EvidenceProbe {
             ||!committed.LinkText.Contains("evidenceHistory")||!committed.LinkText.Contains(oldHash))throw new Exception("025 evidence revision/history/retry");
         Console.WriteLine("PASS 025 revised evidence on disk, history and idempotent retry");
         File.Delete(file);model.evidenceStatus.Refresh(model,CancellationToken.None);
-        if(model.evidenceStatus.Describe(part.nameSources)!="原件缺失")throw new Exception("missing source");
+        if(model.evidenceStatus.Inspect(part.nameSources)!=EvidenceStatus.FileState.NotLocated)throw new Exception("missing source");
         Console.WriteLine("PASS evidence files, ROI, visual event, version binding, semantic gate and source status");
     }
 }

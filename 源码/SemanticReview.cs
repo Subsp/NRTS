@@ -58,7 +58,7 @@ internal static class SemanticReview {
             String.Equals(found.sha256,proof.sha256,StringComparison.OrdinalIgnoreCase)&&found.start==proof.start&&found.end==proof.end&&
             found.region!=null&&found.region.SequenceEqual(proof.region),"页码、图面范围或文件指纹与阅读事件不符。");
     }
-    static object Canonical(object value){
+    internal static object Canonical(object value){
         var map=value as Dictionary<string,object>;
         if(map!=null){
             var sorted=new SortedDictionary<string,object>(StringComparer.Ordinal);
@@ -124,9 +124,9 @@ internal static class SemanticReview {
         panel.Controls.Add(evidence);evidence.SelectedIndex=0;
         var openButton=new Button{Text="打开选中引文 / 原图",AutoSize=true};
         openButton.Click+=(s,e)=>{try{var citation=row.evidence[evidence.SelectedIndex].Citation();var path=LayerLiterature.Resolve(project,citation);
-            Project.Check(path!=null,"原件缺失或已变更。");open(path,citation);}catch(Exception ex){WorkbenchNotice.Show(form,ex.Message,form.Text);}};
+            Project.Check(path!=null,"无法定位与这条引用匹配的来源文件“"+citation.file+"”。请检查文件位置与内容。");open(path,citation);}catch(Exception ex){WorkbenchNotice.Show(form,ex.Message,form.Text);}};
         panel.Controls.Add(openButton);
-        panel.Controls.Add(new Label{Text="记录端点身份、适用条件、反证及判断理由。保存后进入下一项，全部复核后返回候选页采纳。",Dock=DockStyle.Fill});
+        panel.Controls.Add(new Label{Text="请记录两端对象、适用条件和判断理由。若资料互相矛盾，请写明各自的出处。记录结论后返回建议列表，符合条件的勾选项才可应用到工程。",Dock=DockStyle.Fill});
         var reason=new TextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,Text=last==null?"":last.reason};panel.Controls.Add(reason);
         bool image=row.evidence.Any(p=>p.needsVisualReview);
         var visual=new CheckBox{Dock=DockStyle.Fill,Text="已对照当前原件核对所有标记图面范围",Visible=image};panel.Controls.Add(visual);
@@ -134,7 +134,7 @@ internal static class SemanticReview {
         foreach(var choice in new[]{"支持","反证","证据不足"}){
             string verdict=choice;var button=new Button{Text="记录 · "+choice,AutoSize=true};
             button.Click+=(s,e)=>{try{
-                Project.Check(!String.IsNullOrWhiteSpace(reason.Text),"请填写关系判断理由。");
+                Project.Check(!String.IsNullOrWhiteSpace(reason.Text),"请填写判断理由，并说明哪段原文或哪处图面支持这项结论。");
                 Project.Check(verdict!="支持"||!image||visual.Checked,"请先核对标记图面。");
                 var result=new SemanticDecision{fingerprint=fp,verdict=verdict,reason=reason.Text.Trim(),utc=DateTime.UtcNow.ToString("o"),
                     reviewer=Environment.UserName,visualChecked=visual.Checked};
