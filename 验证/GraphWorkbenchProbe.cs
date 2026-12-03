@@ -144,7 +144,13 @@ internal static class GraphWorkbenchProbe {
     static string output;
     [DllImport("user32.dll")]static extern IntPtr SendMessageW(IntPtr hwnd,uint message,IntPtr keys,IntPtr coordinates);
     internal static void Mouse(Control canvas,uint message,int keys,Point point){SendMessageW(canvas.Handle,message,(IntPtr)keys,(IntPtr)((point.X&65535)|((point.Y&65535)<<16)));}
-    internal static void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+    internal static void Check(bool ok,string message){
+        if(ok)return;
+        try{var form=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f is MainForm&&!f.IsDisposed);
+            if(form!=null)Snapshot(form,Path.Combine(output,"graph-failure.png"));
+        }catch(Exception diagnostic){File.AppendAllText(Path.Combine(output,"graph-workbench.jsonl"),Project.Json(new{phase="failure-screenshot",error=diagnostic.Message})+Environment.NewLine);}
+        throw new InvalidDataException(message);
+    }
     internal static void Pump(){Application.DoEvents();Application.DoEvents();}
     internal static void Wait(Func<bool> condition,string message){var clock=Stopwatch.StartNew();while(!condition()&&clock.ElapsedMilliseconds<20000){Pump();Thread.Sleep(5);}Check(condition(),message);}
     internal static IEnumerable<Control> Controls(Control parent){foreach(Control child in parent.Controls){yield return child;foreach(var next in Controls(child))yield return next;}}

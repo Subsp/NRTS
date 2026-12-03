@@ -374,7 +374,7 @@ public partial class Project {
                     }else{
                         var saved=Decode<Port>(Json(port));
                         Check(saved.terminalKind==r.terminalKind&&saved.members!=null&&
-                            Json(saved.members.OrderBy(m=>m.pin,StringComparer.Ordinal).ToList())==Json(r.members.OrderBy(m=>m.pin,StringComparer.Ordinal).ToList()),
+                            PinDefinitionsFingerprint(saved.members)==PinDefinitionsFingerprint(r.members),
                             "对象“"+node.Name+"”的端口“"+r.name+"”已有引脚记录，与建议中的端口类别或引脚清单不同。请对照原资料核对两份记录，再决定采用哪份内容。");
                     }
                 }

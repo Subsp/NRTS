@@ -4,6 +4,8 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using LayerDesk;
 
 // Compiled with the production sources. No substitute apply/identity implementation.
@@ -189,9 +191,36 @@ internal static class GraphDraftProbe {
         d.Confirm(row.key,true);Assert(d.Plan.approvals[row.key].visualChecked&&d.Plan.approvals[row.key].action=="graph-confirm","visual confirmation lost its structured decision");
         Console.WriteLine("PASS visual checkbox and reading-event gates remain independent");
     }
+    static void CompletedApplicationSurvivesReviewFailure(){
+        var p=Fixture("review-save-failure");var plan=Plan(p,Obj("new","接口"));string archive=Archive(p,"draft");
+        Directory.CreateDirectory(LayerReview.StatePath(archive));
+        var d=new GraphDraft(p,plan,archive);d.Confirm("@new:new");var result=d.Apply();
+        Assert(result.Any(r=>!String.IsNullOrEmpty(r.warning))&&d.IsApplied("@new:new")&&!String.IsNullOrEmpty(d.LastVersionId),"review-file failure was reported as an unapplied topology");
+        Assert(new Project(p.Root).Items.ContainsKey(Row(d,"@new:new").resolvedId),"successful model apply was lost after review-save failure");
+
+        p=Fixture("working-save-failure");plan=Plan(p,Obj("new","接口"));archive=Archive(p,"draft");d=new GraphDraft(p,plan,archive);d.Confirm("@new:new");
+        string working=d.WorkingFile,before=File.ReadAllText(working),signal=Path.Combine(work,"working-save-barrier");FileStream hold=null;
+        Environment.SetEnvironmentVariable("NRTS_TEST_BARRIER",signal);Environment.SetEnvironmentVariable("NRTS_TEST_STEP","version-index-written");
+        var locker=Task.Run(()=>{
+            var deadline=DateTime.UtcNow.AddSeconds(25);
+            while(!File.Exists(signal)){if(DateTime.UtcNow>deadline)throw new Exception("version commit barrier was not reached");Thread.Sleep(10);}
+            before=File.ReadAllText(working);
+            // Hold the old working state open without delete sharing only after the
+            // topology transaction has committed its version index.
+            hold=new FileStream(working,FileMode.Open,FileAccess.Read,FileShare.Read);File.WriteAllText(signal+".release","");
+        });
+        try{result=d.Apply();locker.Wait();}
+        finally{Environment.SetEnvironmentVariable("NRTS_TEST_BARRIER",null);Environment.SetEnvironmentVariable("NRTS_TEST_STEP",null);if(hold!=null)hold.Dispose();}
+        Assert(result.Any(r=>(r.warning??"").Contains("图上建议状态未能保存"))&&File.ReadAllText(working)==before&&d.IsApplied("@new:new"),"working-state failure lost the successful result or changed the locked state");
+        var reopened=new GraphDraft(new Project(p.Root),plan,archive);
+        Assert(reopened.IsApplied("@new:new")&&reopened.ConfirmedKeys.Count==0,"completion receipt did not recover the durable application");
+        Reject(()=>reopened.Apply(),"请先在主拓扑确认","reopening a stale working state repeated a completed application");
+        Assert(new Project(p.Root).Items.Values.Count(i=>i.Part.name=="接口")==1,"recovery duplicated an applied object");
+        Console.WriteLine("PASS completed application warnings and durable receipt recovery after a real file-share failure");
+    }
     static void Main(string[] args){
         Console.OutputEncoding=new UTF8Encoding(false);work=Path.GetFullPath(args[0]);Directory.CreateDirectory(work);
-        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();IncrementalProjection();MissingDependenciesNeverReappear();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();
+        IdentityAndState();IndependentNames();ReconnectOnlyChosenEdge();SourceInvalidation();IncrementalProjection();MissingDependenciesNeverReappear();ReplacementAndVersionUndo();SketchDecisionsStayLocal();VisualGate();CompletedApplicationSurvivesReviewFailure();
         Console.WriteLine("PASS GraphDraft: "+assertions+" assertions against production code");
     }
 }

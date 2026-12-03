@@ -110,7 +110,7 @@ internal static class CanvasWorkflowProbe {
         return new RefinementRow{key=key,kind="sketch",scope="root",dimension="示意图",left=left.label,right=right.label,leftMention=left,rightMention=right,
             name="流程概览",direction="单向",condition="",evidence=Proof(key)};
     }
-    static Project CheckProjection(Project project,out object result){
+    static Project CheckProjection(Project project,string output,out object result){
         string original=Project.Json(new{parts=project.Order.Select(id=>project.Items[id].Part).ToList(),links=project.Links,layout=project.Layout});
         var rows=new List<RefinementRow>{
             new RefinementRow{key="@new:reuse",kind="object",parent="@module",name="资料中的 A",dimension=Project.Electric,identityMode="existing",resolvedId="a",evidence=Proof("object")},
@@ -137,7 +137,13 @@ internal static class CanvasWorkflowProbe {
             }
         }
         Check(view.Items["a"].Part.ports.Single(p=>p.id=="pa").sources.Count==1,"reference-only port imported unrelated source evidence");
-        Check(original==Project.Json(new{parts=project.Order.Select(id=>project.Items[id].Part).ToList(),links=project.Links,layout=project.Layout}),"projection mutated formal data");
+        string after=Project.Json(new{parts=project.Order.Select(id=>project.Items[id].Part).ToList(),links=project.Links,layout=project.Layout});
+        if(original!=after){File.WriteAllText(Path.Combine(output,"projection-before.json"),original);File.WriteAllText(Path.Combine(output,"projection-after.json"),after);}
+        // JavaScriptSerializer may enumerate reflected properties in a different
+        // order after deserializing a projection. Compare every data value and
+        // preserve array order, while normalizing only JSON object key order.
+        Check(Project.Json(SemanticReview.Canonical(Project.Decode<object>(original)))==Project.Json(SemanticReview.Canonical(Project.Decode<object>(after))),
+            "projection mutated formal data (see projection-before.json and projection-after.json)");
         var replacement=EdgeRow("edge-replacement","port-a","port-b");replacement.replacesEdgeId="e0";
         var replacementView=project.CanvasModel("root",Project.Electric,new List<RefinementRow>(),rows.Take(7).Concat(new[]{replacement}).ToList());
         Check(replacementView.Links.edges.Count==2&&replacementView.IsReplacementTargetEdge("e0")&&replacementView.ReplacementKeysForEdge("e0").Contains(replacement.key),"explicit replacement hid or lost the old edge");
@@ -160,7 +166,7 @@ internal static class CanvasWorkflowProbe {
         Check(independent.Links.edges.Single(e=>e.id.EndsWith(":"+first.key,StringComparison.Ordinal)).from.node!="a"&&
             independent.Links.edges.Single(e=>e.id.EndsWith(":"+second.key,StringComparison.Ordinal)).from.node=="a","independent role reused an older mapping");
         Check(independent.independentRoles.Count==1,"independent role would display an older confirmed mapping");
-        result=new{suggestions=rows.Count,existingEdges=view.Links.edges.Count,reverseIndex="symmetric",sharedRoles="covered",identity="explicit",formalMutation=false};
+        result=new{suggestions=rows.Count,existingEdges=view.Links.edges.Count,reverseIndex="symmetric",sharedRoles="covered",identity="explicit",formalMutation=false,rawSerializationChanged=original!=after};
         return view;
     }
     [STAThread]static int Main(string[] args){
@@ -168,7 +174,7 @@ internal static class CanvasWorkflowProbe {
         try{
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             var project=new Project(args[0]);Check(project.LinkDiagnostic==null,project.LinkDiagnostic);
-            object projection;var view=CheckProjection(project,out projection);var interaction=TopologyCanvas.ProbeWorkflow(view,args[1]);
+            object projection;var view=CheckProjection(project,args[1],out projection);var interaction=TopologyCanvas.ProbeWorkflow(view,args[1]);
             File.WriteAllText(report,Project.Json(new{result="pass",projection,interaction}));return 0;
         }catch(Exception ex){File.WriteAllText(report,Project.Json(new{result="fail",error=ex.ToString()}));return 1;}
     }

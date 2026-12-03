@@ -76,7 +76,7 @@ public partial class MainForm {
         graphUndo=Btn("撤销",()=>GraphAction(()=>{var draft=CurrentDraft();if(draft!=null)draft.Undo();}));
         graphStop=Btn("停止",()=>{var work=CurrentWorkspace();if(work!=null)work.Task.Stop();});
         graphUpdate=Btn("更新建议",()=>Guard(()=>StartGraphBuild(true)));
-        graphMore=Btn("更多 ▾",ShowGraphMenu);
+        graphMore=Btn("更多 ▾",()=>Guard(ShowGraphMenu));
         graphBar.Controls.AddRange(new Control[]{graphStatus,graphApply,graphUndo,graphStop,graphUpdate,graphMore});
         Disposed+=(s,e)=>{foreach(var work in graphWorkspaces.Values)work.Dispose();};
         return graphBar;
@@ -119,6 +119,7 @@ public partial class MainForm {
     }
     void SyncGraphContext(){
         var draft=CurrentDraft();
+        if(graphRewireKey!=null&&!canvas.IsWiring)CancelGraphPick();
         if(draft!=displayedDraft){
             CancelGraphPick();graphSelectedKey=null;graphError=null;
             if(draft!=null){draftRows=draft.ProjectionRows.ToList();draftRoot=model.Root;draftScope=canvas.Scope;draftDimension=canvas.Mode;graphManaged=true;}
@@ -155,7 +156,7 @@ public partial class MainForm {
             "待确认 "+draft.Rows.Count(r=>!draft.IsApplied(r.key)&&draft.State(r.key)==GraphDraft.Pending)+" · 已确认 "+confirmed+" · 需检查 "+draft.Rows.Count(r=>!draft.IsApplied(r.key)&&draft.State(r.key)==GraphDraft.Recheck);
         if(!busy&&draft!=null&&draft.Rows.Count>0&&draft.Rows.All(r=>draft.IsApplied(r.key)||draft.State(r.key)==GraphDraft.Excluded))
             graphStatus.Text="已应用 "+draft.Rows.Count(r=>draft.IsApplied(r.key))+" 项 · 待处理 0 项";
-        if(!busy&&!String.IsNullOrEmpty(work.Task.Error))graphStatus.Text="更新未完成 · 已保留现有建议";
+        if(!busy&&!String.IsNullOrEmpty(work.Task.Error))graphStatus.Text=work.Drafts.Count>0?"上次更新未完成 · 已保留建议":"生成未完成 · 请查看运行详情";
         tips.SetToolTip(graphStatus,graphError??graphStatus.Text);
         graphApply.Enabled=!busy&&draft!=null&&confirmed>0&&work.ShowSuggestions;graphApply.Text="应用已确认项"+(confirmed>0?" ("+confirmed+")":"");
         graphUndo.Enabled=!busy&&draft!=null&&draft.CanUndo&&work.ShowSuggestions;
@@ -172,7 +173,7 @@ public partial class MainForm {
         int excluded=(draft==null?0:draft.Rows.Count(r=>draft.State(r.key)==GraphDraft.Excluded))+GraphNotes().Count(n=>GraphNoteState(n.key)==GraphDraft.Excluded);
         var omitted=menu.Items.Add("暂不采用的内容 ("+excluded+")",null,(s,e)=>Guard(ShowExcludedGraphItems));omitted.Enabled=excluded>0;
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("运行详情",null,(s,e)=>TextDialog("一键建立 · 运行详情",work.Task.Status+Environment.NewLine+(work.Task.Error??"")+Environment.NewLine+(work.Task.Activity??""),false,null));
+        menu.Items.Add("运行详情",null,(s,e)=>TextDialog("一键建立 · 运行详情",work.Task.Status+Environment.NewLine+(work.Task.Error??"")+Environment.NewLine+(work.Task.NotificationError??"")+Environment.NewLine+(work.Task.Activity??""),false,null));
         menu.Closed+=(s,e)=>menu.Dispose();menu.Show(graphMore,0,graphMore.Height);
     }
     void GraphAction(Action action){
@@ -223,7 +224,7 @@ public partial class MainForm {
         var draft=CurrentDraft();if(draft==null)return;
         var keys=canvas.Model.SuggestionKeysForPort(end).Where(k=>draft.Rows.Any(r=>r.key==k&&!draft.IsApplied(k))).ToList();
         if(keys.Count==0)return;
-        graphSelectedKey=keys[0];ShowGraphSelection(keys);
+        graphSelectedKey=keys.FirstOrDefault(k=>draft.Rows.Any(r=>r.key==k&&r.kind=="port"))??keys[0];ShowGraphSelection(keys);
     }
     bool ShowGraphSelection(IEnumerable<string> available=null){
         var draft=CurrentDraft();if(draft==null||graphSelectedKey==null)return false;
@@ -341,7 +342,10 @@ public partial class MainForm {
         Project.Check(element!=null,"当前连线无法定位，请先处理所需对象和端口。");
         var edge=canvas.Model.Links.edges.Single(e=>e.id==element.id);graphRewireKey=key;graphPickingDraft=draft;
         canvas.PickablePort=end=>end!=null&&canvas.Model.Items.ContainsKey(end.node)&&canvas.Model.Items[end.node].Part.ports.Any(p=>p.id==end.port&&p.dimension==canvas.Mode);
-        canvas.BeginWire(source?edge.to:edge.from,edge.id,source);canvas.Invalidate();SetStatus("点击新的"+(source?"起点":"终点")+"端口。按 Esc 取消。");
+        if(!canvas.BeginWire(source?edge.to:edge.from,edge.id,source)){
+            CancelGraphPick();SetStatus("这条线的端点已变化，请重新选择并检查端口。");return;
+        }
+        canvas.Invalidate();SetStatus("点击新的"+(source?"起点":"终点")+"端口。按 Esc 取消。");
     }
     bool CanEditGraphWire(End a,End b,string edge){
         return CurrentDraft()!=null&&graphRewireKey!=null&&graphPickingDraft==CurrentDraft()&&a!=null&&b!=null&&!a.Same(b)&&

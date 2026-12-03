@@ -78,8 +78,9 @@ internal sealed class LayerLiterature {
             }
             string key=ownerId+"\n"+fileKey;LayerLiterature doc;
             if(!found.TryGetValue(key,out doc)){
-                found[key]=doc=current(ownerId,fileKey,path);
+                found[key]=doc=path==null?new LayerLiterature{FileName=fileKey,Path=null,Owner=ownerId,DocumentId=id,Local=ownerId==scope}:current(ownerId,fileKey,path);
             }
+            if(doc.DocumentId!=id)return;
             doc.Explicit|=explicitRef;
             // Old citations open their pinned historical bytes via Resolve. They must not
             // turn the current-source list into a mixture of old and new inputs or locations.

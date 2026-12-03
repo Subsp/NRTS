@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace LayerDesk {
@@ -32,6 +34,20 @@ public sealed class SourceRevisionCatalog {
 public partial class Project {
     internal const string SourceRevisionFile=".nrts-sources.json";
     internal const string HistoryDirectory=".nrts-history";
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,EntryPoint="GetLongPathNameW",ExactSpelling=true)]
+    static extern uint GetLongSourcePath(string path,StringBuilder buffer,uint capacity);
+    internal static string CanonicalFilePath(string path){
+        string full=NormalPath(Path.GetFullPath(path));
+        if(Environment.OSVersion.Platform!=PlatformID.Win32NT)return full;
+        var tail=new Stack<string>();string existing=full;
+        while(!Directory.Exists(DiskPath(existing))&&!File.Exists(DiskPath(existing))){
+            string parent=Path.GetDirectoryName(existing);if(String.IsNullOrEmpty(parent)||Eq(parent,existing))return full;
+            tail.Push(Path.GetFileName(existing));existing=parent;
+        }
+        var buffer=new StringBuilder(32768);uint length=GetLongSourcePath(DiskPath(existing,true),buffer,(uint)buffer.Capacity);
+        if(length==0||length>=buffer.Capacity)return full;
+        string canonical=NormalPath(buffer.ToString());while(tail.Count>0)canonical=Path.Combine(canonical,tail.Pop());return canonical;
+    }
     internal static IDisposable AcquireProjectLock(string root){return new ProjectGate(root);}
     static bool RevisionKey(string value){return value!=null&&value.Length==32&&value.All(Uri.IsHexDigit);}
     static bool SourceHash(string value){return value!=null&&value.Length==64&&value.All(Uri.IsHexDigit);}
@@ -124,18 +140,25 @@ public partial class Project {
         string rootPath=Within(ObjectFile),before=Read(rootPath);var data=Decode<Dictionary<string,object>>(before);object version;
         Check(Field(data,"id")==RootId,"工程根对象身份已改变，请重新打开工程。");
         bool upgrade=!data.TryGetValue("schemaVersion",out version)||!(version is int)||(int)version!=2;
-        if(!upgrade){Write(path,next,original);return;}
-        data["schemaVersion"]=2;string upgraded=Json(data);
+        bool pinRules=dimensionText==null;string pinned=pinRules?Json(Registry):null;
+        if(!upgrade&&!pinRules){Write(path,next,original);return;}
+        data["schemaVersion"]=2;string upgraded=upgrade?Json(data):before;
         // The old executable rejects schema 2. Publish the format gate and source
-        // selection together, never a new selection behind an old readable root.
-        Transaction("启用资料修订",new List<Change>{Metadata(rootPath,before,upgraded),Metadata(path,original,next)},()=>{
-            Write(rootPath,upgraded,before);StorageStep("source-format-written");Write(path,next,original);
+        // selection together. Pin the effective rules once, so a later installation
+        // template cannot change the meaning of this project's archived snapshots.
+        var changes=new List<Change>{Metadata(path,original,next)};
+        if(upgrade)changes.Add(Metadata(rootPath,before,upgraded));
+        if(pinRules)changes.Add(Metadata(Within(DimensionFile),null,pinned));
+        Transaction("启用资料修订",changes,()=>{
+            if(upgrade)Write(rootPath,upgraded,before);StorageStep("source-format-written");
+            Write(path,next,original);if(pinRules)Write(Within(DimensionFile),pinned,null);
         });
-        Items[RootId].Original=upgraded;Items[RootId].Part=Decode<Part>(upgraded);
+        if(upgrade){Items[RootId].Original=upgraded;Items[RootId].Part=Decode<Part>(upgraded);}
+        if(pinRules)dimensionText=pinned;
     }
     void EnableVersionFormat(){
         var raw=Decode<Dictionary<string,object>>(Read(Within(ObjectFile)));object version;
-        if(raw.TryGetValue("schemaVersion",out version)&&version is int&&(int)version==2)return;
+        if(raw.TryGetValue("schemaVersion",out version)&&version is int&&(int)version==2&&dimensionText!=null)return;
         string original;var catalog=ReadSourceCatalog(out original);SaveSourceCatalog(catalog,original);
     }
     /// <summary>Freeze one explicit input selection. Historical citations never add historical revisions to this set.</summary>
@@ -155,8 +178,8 @@ public partial class Project {
     }
     internal string CanonicalSourceFile(string owner,string file){
         Item item;Check(Items.TryGetValue(owner,out item),"资料所属对象已不存在。");
-        string absolute=NormalPath(Path.GetFullPath(file));
-        string found=item.Files.FirstOrDefault(path=>Eq(NormalPath(Path.GetFullPath(path)),absolute));
+        string absolute=CanonicalFilePath(file);
+        string found=item.Files.FirstOrDefault(path=>Eq(CanonicalFilePath(path),absolute));
         Check(found!=null,"资料不属于此对象，或已移动。请刷新工程后重新打开参数提取。");return found;
     }
     internal string CurrentParameterPath(string owner,string file){
@@ -237,7 +260,7 @@ public partial class Project {
             var edit=Decode<SourceEditSession>(saved);
             Check(edit!=null&&Json(edit)==Json(session)&&edit.projectId==RootId,"编辑会话已经更改，请重新打开资料编辑。");
             string expected=HistoryPath("edits/"+edit.id+"/"+Path.GetFileName(edit.file));
-            Check(Eq(Path.GetFullPath(edit.workPath),expected),"编辑文件离开了这次工作副本。");
+            Check(Eq(CanonicalFilePath(edit.workPath),CanonicalFilePath(expected)),"编辑文件离开了这次工作副本。");
             string original;var catalog=ReadSourceCatalog(out original);
             var document=catalog.documents.FirstOrDefault(d=>d.documentId==edit.documentId);
             Check(document!=null,"找不到编辑会话对应的资料。");
@@ -263,7 +286,7 @@ public partial class Project {
             string original;var catalog=ReadSourceCatalog(out original);
             var document=EnsureSource(catalog,owner,file);
             Check(!catalog.retiredAliases.ContainsKey(document.documentId),"请选择此资料家族的当前资料。");
-            string path=NormalPath(Path.GetFullPath(replacementPath));
+            string path=CanonicalFilePath(replacementPath);
             if(path.StartsWith(Root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))Within(Relative(path));
             string format=Path.GetExtension(file).ToLowerInvariant();
             Check(Eq(Path.GetExtension(path),format),"修正版须保持原资料格式；请先转换为 "+format+" 再登记。");

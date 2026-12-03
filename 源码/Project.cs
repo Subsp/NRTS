@@ -172,7 +172,7 @@ public partial class Project {
         }
     }
     public Project(string root,bool repairLinks=false){
-        string absolute=NormalPath(Path.GetFullPath(root));Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
+        string absolute=CanonicalFilePath(root);Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
         using(new ProjectGate(Root)){
         RecoverPending();LoadDimensions();
         Scan(Root,null); RootId=Order[0]; LinkText=Read(Path.Combine(Root,LinksFile)); try{Links=ReadLinks(repairLinks?null:LinkText);}catch(Exception ex){LinkDiagnostic=ex.Message;Links=ReadLinks(null);}

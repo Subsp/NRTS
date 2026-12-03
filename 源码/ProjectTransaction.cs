@@ -12,7 +12,7 @@ public partial class Project {
     sealed class ProjectGate:IDisposable {
         readonly Mutex gate;
         internal ProjectGate(string root){
-            string key=TextHash(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant());
+            string key=TextHash(CanonicalFilePath(root).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant());
             gate=new Mutex(false,@"Local\NRTS-project-"+key);
             try { if(!gate.WaitOne(5000))throw new IOException("工程正在由另一窗口写入，请刷新后重试。"); }
             catch(AbandonedMutexException){}catch{gate.Dispose();throw;}
@@ -45,7 +45,7 @@ public partial class Project {
     string Within(string relative){
         Check(!String.IsNullOrWhiteSpace(relative)&&!Path.IsPathRooted(relative)&&!relative.Contains(":")
             &&!relative.Split('/','\\').Any(s=>s.Length==0||s=="."||s==".."||s.TrimEnd(' ','.')!=s),"恢复清单含无效路径。");
-        string path=Path.Combine(Root,relative);
+        string path=CanonicalFilePath(Path.Combine(Root,relative));
         for(var cur=path;!Eq(cur,Root);cur=Path.GetDirectoryName(cur)){
             Check(!String.IsNullOrEmpty(cur),"恢复路径离开工程。");
             Check(!(Directory.Exists(DiskPath(cur))||File.Exists(DiskPath(cur)))||!IsLink(cur),"事务路径经过重解析点："+relative);

@@ -81,7 +81,11 @@ public partial class TopologyCanvas : Control {
     internal Func<End,End,string,bool> CanEditWire;
     internal Func<string,string> SuggestionState;
     internal readonly HashSet<string> HighlightedSuggestionKeys=new HashSet<string>(StringComparer.Ordinal);
-    internal Func<string,bool> PickableNode;
+    Func<string,bool> pickableNode;
+    internal Func<string,bool> PickableNode{
+        get{return pickableNode;}
+        set{if(pickableNode==value)return;pickableNode=value;routeDirty=true;Invalidate();}
+    }
     internal Func<End,bool> PickablePort;
     public Action OnViewChanged; public Action<string> Message;
     public float Zoom=1;PointF origin;Box rootBox;

@@ -72,6 +72,16 @@ internal static class CopyWindowProbe {
         float factor=pct/100f/(f.DeviceDpi/96f);
         var nativeSize=f.Size;
         var targetSize=new Size((int)Math.Ceiling(nativeSize.Width*factor),(int)Math.Ceiling(nativeSize.Height*factor));
+        var screen=Screen.FromHandle(f.Handle);var priorOwner=f.Owner;Panel host=null;
+        bool embedded=targetSize.Width>screen.WorkingArea.Width||targetSize.Height>screen.WorkingArea.Height;
+        try{
+        if(embedded){
+            // A top-level Form is capped by WinForms/USER32 on a small runner.
+            // Temporarily host the unchanged form/control tree at the complete
+            // requested size; every ancestor boundary is still checked below.
+            f.Hide();f.Owner=null;f.TopLevel=false;
+            host=new Panel{Size=targetSize,Visible=true};host.Controls.Add(f);host.CreateControl();f.Location=Point.Empty;f.Show();
+        }
         if(Math.Abs(factor-1)>.02){
             var controls=Tree(f).PrependForm(f).ToArray();
             var fonts=controls.Select(c=>c.Font).Distinct().ToDictionary(x=>x,x=>new Font(x.FontFamily,x.Size*factor,x.Style));
@@ -79,17 +89,13 @@ internal static class CopyWindowProbe {
             f.AutoScaleMode=AutoScaleMode.None;f.Scale(new SizeF(factor,factor));
             for(int i=0;i<controls.Length;i++)controls[i].Font=fonts[original[i]];
         }
-        // Form.Scale may cap a top-level window to the runner's small display while
-        // its absolute columns are fully scaled. Keep the requested logical size;
-        // an off-screen portion is still rendered and checked against its parent.
         f.MinimumSize=targetSize;f.Size=targetSize;
         f.PerformLayout();Pump();
-        var screen=Screen.FromHandle(f.Handle);
         Log(new{test="layout-size",kind,pct,nativeDpi=f.DeviceDpi,nativeWidth=nativeSize.Width,nativeHeight=nativeSize.Height,
             targetWidth=targetSize.Width,targetHeight=targetSize.Height,physicalWidth=f.Width,physicalHeight=f.Height,
             clientWidth=f.ClientSize.Width,clientHeight=f.ClientSize.Height,screenWidth=screen.Bounds.Width,screenHeight=screen.Bounds.Height,
             workWidth=screen.WorkingArea.Width,workHeight=screen.WorkingArea.Height,
-            offscreen=f.Width>screen.WorkingArea.Width||f.Height>screen.WorkingArea.Height});
+            embeddedLayoutHost=embedded,offscreen=f.Width>screen.WorkingArea.Width||f.Height>screen.WorkingArea.Height});
         Check(f.Width>=targetSize.Width&&f.Height>=targetSize.Height,kind+"/"+pct+" cannot retain the required logical window size on this desktop");
         foreach(var b in buttons){
             string name=b.AccessibilityObject.Name;
@@ -107,6 +113,9 @@ internal static class CopyWindowProbe {
             f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(output,kind+"-"+pct+".png"),ImageFormat.Png);
         }
         Log(new{test="layout",kind,pct,nativeDpi=f.DeviceDpi,width=f.Width,height=f.Height,buttons=buttons.Select(b=>b.AccessibilityObject.Name).ToArray()});
+        }finally{
+            if(embedded){f.Hide();if(host!=null)host.Controls.Remove(f);f.TopLevel=true;f.Owner=priorOwner;f.Show();if(host!=null)host.Dispose();Pump();}
+        }
     }
     static IEnumerable<Control> PrependForm(this IEnumerable<Control> children,Control parent){
         yield return parent;foreach(var child in children)yield return child;

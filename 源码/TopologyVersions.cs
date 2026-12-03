@@ -53,12 +53,14 @@ public partial class Project {
         foreach(string key in before.documents.Keys.Union(after.documents.Keys,StringComparer.Ordinal)){
             string a,b;before.documents.TryGetValue(key,out a);after.documents.TryGetValue(key,out b);if(a!=b)differences.Add("资料 "+key);
         }
-        if(before.rules!=after.rules)differences.Add("图类型规则");
+        if(before.rules!=after.rules)differences.Add("图类型规则（"+TextHash(before.rules).Substring(0,12)+" → "+TextHash(after.rules).Substring(0,12)+"）");
         return String.Join("、",differences.Take(8));
     }
     TopologySnapshot CaptureTopologySnapshot(){
         var current=new Project(Root);Check(String.IsNullOrEmpty(current.LinkDiagnostic),"当前关系尚未修复，不能保存或回退拓扑版本。");
-        var result=new TopologySnapshot{rules=Json(current.Registry)};
+        // A registry is a JSON value, not an enumeration order. Serialize every
+        // object key canonically while retaining all values and array order.
+        var result=new TopologySnapshot{rules=Json(SemanticReview.Canonical(Decode<object>(Json(current.Registry))))};
         foreach(var item in current.Items.Values)result.metadata.Add(Relative(Path.Combine(item.Dir,ObjectFile)).Replace('\\','/'),item.Original);
         foreach(string name in new[]{LinksFile,DimensionFile,SourceRevisionFile})result.metadata[name]=Read(Within(name));
         // Layout is presentation state. It remains live across a topology undo, so

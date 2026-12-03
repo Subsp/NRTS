@@ -45,7 +45,11 @@ public partial class Project {
     }
     internal static string PortIdentityFingerprint(Port port){
         return IdentityHash(port.id,port.name,port.dimension,port.terminalKind,
-            Json((port.members??new List<PinMember>()).OrderBy(m=>m.pin,StringComparer.Ordinal).ToList()));
+            PinDefinitionsFingerprint(port.members));
+    }
+    internal static string PinDefinitionsFingerprint(IEnumerable<PinMember> members){
+        return IdentityHash((members??new List<PinMember>()).OrderBy(m=>m.pin,StringComparer.Ordinal)
+            .Select(m=>IdentityHash(m.pin,m.role,m.domain,m.net)).ToArray());
     }
     internal static string RelationFingerprint(object record){return IdentityHash(Json(SemanticReview.Canonical(Decode<object>(Json(record)))));}
     internal string ExistingRelationFingerprint(string id,bool sketch){

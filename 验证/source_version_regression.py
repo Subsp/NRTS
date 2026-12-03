@@ -1,5 +1,6 @@
 """Windows offline source-revision and coherent-topology transaction regression."""
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -63,6 +64,33 @@ def run(work):
     call("reopen", root)
     assert snapshot(root) == original
     results.append("format gate + source selection crash/reopen")
+
+    with tempfile.TemporaryDirectory(prefix="nrts source alias-") as directory:
+        root = Path(directory).resolve() / "project with long folder name"
+        call("init-legacy", root)
+        get_short = ctypes.windll.kernel32.GetShortPathNameW
+        get_short.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        get_short.restype = ctypes.c_uint32
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = get_short(str(root), buffer, len(buffer))
+        assert 0 < length < len(buffer), "Cannot resolve the existing test project's short path"
+        if buffer.value.casefold() == str(root).casefold():
+            results.append("short-path lock: skipped (test volume does not expose an 8.3 alias)")
+        else:
+            subprocess.run([binary, "path-alias", root, buffer.value], check=True, timeout=30)
+            first = paused(root, "hold-lock", "source-lock-held")
+            second = subprocess.Popen([binary, "acquire-lock", buffer.value])
+            try:
+                time.sleep(.4)
+                assert second.poll() is None, "Short-path spelling bypassed the project lock"
+                (work / (root.name + ".signal.release")).touch()
+                assert first.wait(timeout=10) == 0 and second.wait(timeout=10) == 0
+            finally:
+                for process in (first, second):
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+            results.append("two processes share the same lock through long and 8.3 project paths")
 
     for step in ["object-written", "version-recorded", "version-index-written"]:
         root = fixture("kill-apply-" + step)

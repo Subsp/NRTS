@@ -60,7 +60,11 @@ public partial class TopologyCanvas {
             var directed=Model.Links.edges.Where(e=>e.dimension==Mode&&e.MatchesReview()&&e.review.direction=="单向").ToList();
             overviewOutputs.UnionWith(directed.Select(e=>Tuple.Create(e.from.node,e.from.port)));
             overviewOutputs.ExceptWith(directed.Select(e=>Tuple.Create(e.to.node,e.to.port)));
-            foreach(var id in Model.Order.Where(k=>Model.Items[k].Part.ports.Any(p=>p.dimension==Mode)&&Model.Below(k,Scope))){
+            // Isolated object suggestions and explicit mapping targets must stay
+            // selectable even when other overview branches already have ports.
+            foreach(var id in Model.Order.Where(k=>Model.Below(k,Scope)&&
+                (Model.Items[k].Part.ports.Any(p=>p.dimension==Mode)||
+                 StateFor(Model.SuggestionKeysForNode(k))!=null||PickableNode!=null&&PickableNode(k)))){
                 for(string k=id;k!=null&&overviewBranches.Add(k)&&k!=Scope;k=Model.Items[k].Parent){}
             }
         }

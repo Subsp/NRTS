@@ -126,6 +126,13 @@ public static class Program {
             else if(operation=="init-legacy")Populate(root,false);
             else if(operation=="format")Format(root);
             else if(operation=="enable")new Project(root).BeginSourceEdit("root","source.txt");
+            else if(operation=="hold-lock"){using(Project.AcquireProjectLock(args[1]))Project.StorageStep("source-lock-held");}
+            else if(operation=="acquire-lock"){using(Project.AcquireProjectLock(args[1])){}}
+            else if(operation=="path-alias"){
+                var a=new Project(args[1]);var b=new Project(args[2]);Require(a.Root==b.Root,"Project roots retained different 8.3 spellings");
+                Require(Project.CanonicalFilePath(Path.Combine(args[1],"future folder","new.txt"))==Project.CanonicalFilePath(Path.Combine(args[2],"future folder","new.txt")),"Nonexistent target kept a short-path parent alias");
+                Require(a.CanonicalSourceFile("root",Path.Combine(args[2],"source.txt"))==a.Items["root"].Files.Single(),"Parameter file lookup rejected an equivalent 8.3 path");
+            }
             else if(operation=="sources")Sources(root);
             else if(operation=="alias")Alias(root);
             else if(operation=="roundtrip")Roundtrip(root);
