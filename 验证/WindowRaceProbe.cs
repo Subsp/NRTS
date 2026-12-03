@@ -40,7 +40,8 @@ internal static class WindowRaceProbe {
             string stage=mode.Substring(6);
             var progress=new LayerProgress{stage=stage=="missing"?"complete":stage,text="各阶段共用说明",done=1,total=1,
                 errorCode=stage=="failed"?"layer.failed":null,result=stage=="missing"?null:FileAt("manifest.json")};
-            Console.WriteLine(Project.Json(progress).Replace("\r","").Replace("\n",""));return 0;
+            var writer=new StreamWriter(Console.OpenStandardOutput(),new System.Text.UTF8Encoding(false)){AutoFlush=true};
+            writer.WriteLine(Project.Json(progress).Replace("\r","").Replace("\n",""));return 0;
         }
         Console.WriteLine(Project.Json(new LayerProgress{text="done",done=1,total=1,result=FileAt("manifest.json")}).Replace("\r","").Replace("\n",""));return 0;
     }
@@ -63,7 +64,7 @@ internal static class WindowRaceProbe {
                 if(kind=="missing")Check(status.Contains("未完成")&&activity.Contains("没有返回"),"missing result marked as complete");
                 else if(kind=="partial")Check(status.Contains("部分草稿"),"partial result marked as complete");
                 else if(kind=="failed")Check(status.Contains("未完成")&&status.Contains("layer.failed")&&activity.Contains("fixture failure detail"),"failure details were lost");
-                else Check(status.Contains("各阶段共用说明"),"success text lost");
+                else Check(status.Contains("各阶段共用说明"),kind+" success text lost: "+status);
             }
         }
     }
