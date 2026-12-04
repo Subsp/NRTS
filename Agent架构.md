@@ -17,7 +17,7 @@
 - NRTS.exe --agent-command <project> <request.json> <response.json>
 - request: {"protocolVersion":1,"operation":"snapshot","scope":"","baseRevision":null}
 - operation=validate 时需提供 archive 与 keys，返回 revision、valid、issues、diff、fingerprints。未知操作拒绝，不提供 commit。
-- python 智能体/agent_workspace.py <待语义复核.json> --serve 启动 MCP stdio 服务器。工具 get_draft、list_conflicts、get_subgraph、validate_draft、patch_draft。patch_draft 参数 expectedRevision、add、remove；依赖闭包、版本号与内核校验全部由程序执行。外部工具能修改草稿选择，不能修改候选原文或工程；界面点击「勾选 Agent 建议」读取最新版工作区。
+- python 智能体/agent_workspace.py <待语义复核.json> --serve 启动 MCP stdio 服务器。工具 get_draft、get_candidate、list_conflicts、get_subgraph、get_object、validate_draft、patch_draft。查询支持 offset/limit 分页或稳定标识精确查询。patch_draft 参数 expectedRevision、add、remove；依赖闭包、版本号与内核校验全部由程序执行。外部工具能修改草稿选择，不能修改候选原文或工程；界面点击「勾选 Agent 建议」读取最新版工作区。
 - 新增或修改候选主张通过现有取证/重新生成入口；未开放任意图节点合并、删除既有正式关系、自由修改原文或正式工程写入。身份消歧仍以 Mention 与 Entity 独立、显式对应判断为原则，不自动合并对象。
 - 参数提取审计记录存于 %LOCALAPPDATA%/NRTS/agent-runs；包含所选原文和模型响应，按项目敏感数据保护，禁止自动上传。
 

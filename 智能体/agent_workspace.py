@@ -17,7 +17,7 @@ from agent_review import suggested_keys
 
 HERE = Path(__file__).resolve().parent
 VERSION = 1
-OPERATIONS = ("get_draft", "list_conflicts", "get_subgraph", "validate_draft", "patch_draft")
+OPERATIONS = ("get_draft", "get_candidate", "list_conflicts", "get_subgraph", "get_object", "validate_draft", "patch_draft")
 
 
 def read(path):
@@ -171,20 +171,55 @@ class Workspace:
               issues=validation["issues"])
         if not validation["valid"]:
             return {"applied": False, "revision": expected, "issues": validation["issues"]}
+        self.current()  # Reject changed candidate archives before publication.
         state.update(revision=expected + 1, selected=sorted(keys), validation=validation)
         write_json(self.path, state)
         return {"applied": True, "revision": state["revision"], "selected": state["selected"]}
 
+    @staticmethod
+    def page(values, args):
+        start, count = args.get("offset", 0), args.get("limit", 32)
+        if type(start) is not int or type(count) is not int or start < 0 or not 1 <= count <= 128:
+            raise ValueError("offset >= 0，limit 1–128")
+        end = min(start + count, len(values))
+        return {"total": len(values), "items": values[start:end],
+                "nextOffset": end if end < len(values) else None}
+
     def call(self, name, args):
         if name == "get_draft":
-            return {"state": self.current(), "rows": self.rows}
+            state = self.current()
+            return {"revision": state["revision"], "baseRevision": state["baseRevision"],
+                    "selectedCount": len(state["selected"]), "candidateCount": len(self.rows),
+                    "candidates": self.page([{**r, "selected": r["key"] in state["selected"]} for r in self.rows], args)}
+        if name == "get_candidate":
+            matches = [r for r in self.rows if r["key"] == args["key"]]
+            if len(matches) != 1:
+                raise ValueError("未知候选标识")
+            state = self.current()
+            return {"candidate": matches[0], "selected": args["key"] in state["selected"],
+                    "revision": state["revision"], "rejection": state.get("rejected", {}).get(args["key"])}
         if name == "list_conflicts":
-            return {"groups": self.report.get("agentConflictReviews", []),
-                    "deferred": self.report.get("deferred", [])}
-        if name == "get_subgraph":
-            return self.validator(self.root, self.scope, "snapshot", revision=self.base)
+            state = self.current()
+            groups = [{"kind": "competition", **g} for g in self.report.get("agentConflictReviews", [])]
+            deferred = [{"kind": "deferred", **d} for d in self.report.get("deferred", [])]
+            rejected = [{"kind": "kernel", "key": k, "reason": v} for k, v in state.get("rejected", {}).items()]
+            return self.page(groups + deferred + rejected, args)
+        if name in ("get_subgraph", "get_object"):
+            graph = self.validator(self.root, self.scope, "snapshot", revision=self.base)
+            if name == "get_object":
+                matches = [obj for obj in graph["objects"] if obj["id"] == args["objectId"]]
+                if len(matches) != 1:
+                    raise ValueError("对象不在当前作用域")
+                return {"object": matches[0], "revision": graph["revision"]}
+            return {"scope": graph["scope"], "revision": graph["revision"],
+                    "objects": self.page(graph["objects"], args), "connections": self.page(graph["connections"], args),
+                    "sketches": self.page(graph["sketches"], args)}
         if name == "validate_draft":
-            return self.validate(self.current()["selected"])
+            state = self.current()
+            result = self.validate(state["selected"])
+            return {"valid": result["valid"], "revision": state["revision"],
+                    "issues": result["issues"], "selectedCount": len(state["selected"]),
+                    "diff": self.page(result.get("diff", []), args)}
         if name == "patch_draft":
             return self.patch(args["expectedRevision"], args["add"], args["remove"])
         raise ValueError("未知工具")
@@ -240,13 +275,16 @@ def serve(archive):
     fields = {"expectedRevision": {"type": "integer"},
               "add": {"type": "array", "items": {"type": "string"}},
               "remove": {"type": "array", "items": {"type": "string"}}}
-    tools = [tool(n, desc, fields if n == "patch_draft" else {},
-                  list(fields) if n == "patch_draft" else []) for n, desc in (
-              ("get_draft", "获取当前草稿、候选及选取状态"),
-              ("list_conflicts", "获取竞争主张与未解决问题"),
-              ("get_subgraph", "获取当前工程范围的正式对象及关系"),
-              ("validate_draft", "通过 NRTS 内核检查当前草稿"),
-              ("patch_draft", "修改隔离草稿的候选选择；不会修改工程"))]
+    paging = {"offset": {"type": "integer"}, "limit": {"type": "integer"}}
+    tools = [
+        tool("get_draft", "分页获取候选与选择状态（默认32，最多128）", paging, []),
+        tool("get_candidate", "按唯一候选标识查询", {"key": {"type": "string"}}, ["key"]),
+        tool("list_conflicts", "分页查询竞争主张、未解决项和内核拒绝", paging, []),
+        tool("get_subgraph", "分页获取当前工程范围正式对象及关系", paging, []),
+        tool("get_object", "按稳定对象ID查询当前层对象", {"objectId": {"type": "string"}}, ["objectId"]),
+        tool("validate_draft", "通过 NRTS 内核检查当前草稿并分页返回差异", paging, []),
+        tool("patch_draft", "修改隔离草稿的候选选择；不会修改工程", fields, list(fields))
+    ]
     tools[-1]["annotations"] = {"readOnlyHint": False}
     calls = 0
     for line in sys.stdin.buffer:

@@ -78,6 +78,8 @@ def make_contract(folder, prompt, schema, cli, literature=True):
                   "schemaSha256": fingerprint(json_bytes(schema)),
                   "catalogSha256": fingerprint(catalog_bytes) if literature else None},
         "backend": {"executable": str(cli), "requestedModel": MODEL,
+                    "runtimeSha256": fingerprint(Path(__file__).read_bytes()),
+                    "readerSha256": fingerprint(Path(__file__).with_name("reader.py").read_bytes()) if literature and Path(__file__).with_name("reader.py").exists() else None,
                     "reasoningEffort": "medium", "sandbox": "read-only",
                     "webSearch": False, "ephemeral": True},
         "permissions": {"tools": list(TOOLS) if literature else [],

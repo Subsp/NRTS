@@ -54,6 +54,9 @@ def run():
         expect_failure(lambda: w.patch(1, ["e1"], ["e2"], allowed={"e2"}))
         expect_failure(lambda: w.patch(1, ["e1"], ["e2"], improve=True))
         assert "e2" in w.current()["selected"]
+        assert w.call("get_draft", {"offset": 0, "limit": 2})["candidates"]["nextOffset"] == 2
+        assert w.call("get_candidate", {"key": "e2"})["selected"]
+        expect_failure(lambda: w.call("get_draft", {"limit": 1000}))
         assert not list(root.iterdir())
         archive.write_text("{}", encoding="utf-8")
         expect_failure(w.current)

@@ -375,7 +375,11 @@ public partial class MainForm {
         window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
             ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
                 (dim,rows,activate)=>{
-                    if(rows!=null&&window!=null){draftDecision=key=>{if(!window.IsDisposed)window.SelectFromCanvas(key);};draftSelection=()=>window.SelectionSnapshot();}
+                    if(rows!=null&&window!=null&&(activate||
+                        draftRows!=null&&draftRoot==origin.Root&&draftScope==scope&&IsCurrent(origin)&&canvas.Scope==scope)){
+                        draftDecision=key=>{if(!window.IsDisposed)window.SelectFromCanvas(key);};
+                        draftSelection=()=>window.SelectionSnapshot();
+                    }
                     PreviewLayer(origin,scope,dim,rows,activate);
                 }));
         window.Generate();
