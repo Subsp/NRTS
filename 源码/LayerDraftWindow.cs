@@ -31,13 +31,14 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     readonly Timer clock=new Timer{Interval=500};
     readonly Stopwatch elapsed=new Stopwatch();
     string stage,runDirectory;int done,total;
-    readonly Button exclude=new Button{Text="暂不采用选中项",AutoSize=true},conflicts=new Button{Text="检查并排除冲突",AutoSize=true};
+    readonly Button exclude=new Button{Text="暂不采用选中项",AutoSize=true},conflicts=new Button{Text="检查草稿冲突",AutoSize=true};
     readonly CheckBox showExcluded=new CheckBox{Text="显示暂不采用项",AutoSize=true};
     readonly Button previewGraph=new Button{Text="在主画布预览",AutoSize=true},selectAll=new Button{Text="勾选 Agent 建议",AutoSize=true};
     readonly ListView rows=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,CheckBoxes=true,MultiSelect=true};
     readonly TextBox detail=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
     readonly ComboBox citations=new WorkbenchTheme.Choices{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly Button original=new Button{Text="打开选中原文",AutoSize=true},apply=new Button{Text="应用勾选项",AutoSize=true};
+    readonly Button detailToggle=new Button{Text="展开证据与说明",AutoSize=true};
     readonly Dictionary<string,ListViewItem> items=new Dictionary<string,ListViewItem>();
     readonly Dictionary<string,HashSet<string>> checks=new Dictionary<string,HashSet<string>>();
     RefinementPlan plan;LayerManifest manifest;Process process; OwnedProcess owned;string manifestFile,decisionFile;bool filling,busy,stopping,checking;
@@ -50,7 +51,8 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         header.Controls.Add(new Label{Text="应用范围：当前图类型",AutoSize=true,Margin=new Padding(10,9,3,0)});header.Controls.Add(dims);
         apply.AccessibleDescription="只应用当前图类型下勾选的建议。";
         WorkbenchTheme.Primary(apply);header.Controls.Add(apply);header.Controls.Add(original);
-        header.Controls.Add(previewGraph);
+        header.Controls.Add(previewGraph);header.Controls.Add(detailToggle);
+        split.Panel2Collapsed=true;detailToggle.Click+=(s,e)=>{split.Panel2Collapsed=!split.Panel2Collapsed;detailToggle.Text=split.Panel2Collapsed?"展开证据与说明":"收起证据与说明";};
         var tools=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
         tools.Controls.AddRange(new Control[]{selectAll,conflicts,exclude,showExcluded});
         rows.Columns.Add("建议和待确认内容",420);rows.Resize+=(s,e)=>rows.Columns[0].Width=Math.Max(80,rows.ClientSize.Width-5);
@@ -104,6 +106,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         State();
         status.Text="已选择 "+CheckedKeys().Count()+" 项；其余候选保留供决策。";
     }
+    internal HashSet<string> SelectionSnapshot(){return new HashSet<string>(CheckedKeys());}
     internal void SelectFromCanvas(string key){
         if(busy||checking||plan==null||!items.ContainsKey(key))return;
         var item=items[key];
@@ -236,7 +239,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
                 bool omitted=reviewState.excluded.ContainsKey(note.key);
                 if(!omitted||showExcluded.Checked)rows.Items.Add(new ListViewItem((omitted?"暂不采用 · ":note.conflict?"冲突 · ":"待确认 · ")+note.caption){Name=note.key,Tag=note,ForeColor=WorkbenchTheme.Muted});
             }
-            if(plan!=null&&plan.readings!=null)foreach(var reading in plan.readings){
+            if(showExcluded.Checked&&plan!=null&&plan.readings!=null)foreach(var reading in plan.readings){
                 string label=reading.file+" · "+reading.finding;
                 rows.Items.Add(new ListViewItem(label){Tag=label+Environment.NewLine+reading.note,ForeColor=WorkbenchTheme.Muted});
             }
@@ -334,8 +337,11 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         try{
             var problems=task.GetAwaiter().GetResult();
             foreach(var note in rows.Items.Cast<ListViewItem>().Select(i=>i.Tag).OfType<ReviewNote>().Where(n=>n.conflict&&!reviewState.excluded.ContainsKey(n.key)))problems[note.key]=note.detail;
-            foreach(var group in problems.GroupBy(p=>p.Value))LayerReview.Decide(decisionFile,group.Select(p=>p.Key),"排除",group.Key);
-            Choose();status.Text=problems.Count==0?"本次检查未发现阻止应用的问题，请继续核对原文。":"已排除 "+problems.Count+" 个问题或关联项。「显示暂不采用项」可查看原因或恢复。";
+            // Do not discard an unresolved competing claim just because the selected set is invalid.
+            var affected=new HashSet<string>(problems.Keys);
+            var checkedSet=checks[plan.dimension];checkedSet.ExceptWith(affected);
+            Choose();status.Text=problems.Count==0?"当前选择通过工程结构检查。":"有 "+problems.Count+" 个问题或依赖项已取消选择；候选与原文仍保留。";
+            Preview(false);
         }catch(Exception ex){if(!stopping)status.Text=ex.GetBaseException().Message;}
         finally{checking=false;State();}
     }
@@ -368,8 +374,10 @@ public partial class MainForm {
         LayerDraftWindow window=null;
         window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
             ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
-                (dim,rows,activate)=>PreviewLayer(origin,scope,dim,rows,activate)));
-        draftDecision=key=>{if(window!=null&&!window.IsDisposed)window.SelectFromCanvas(key);};
+                (dim,rows,activate)=>{
+                    if(rows!=null&&window!=null){draftDecision=key=>{if(!window.IsDisposed)window.SelectFromCanvas(key);};draftSelection=()=>window.SelectionSnapshot();}
+                    PreviewLayer(origin,scope,dim,rows,activate);
+                }));
         window.Generate();
     }
 }

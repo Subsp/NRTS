@@ -14,7 +14,7 @@ HERE=Path(__file__).resolve().parent
 def run(base, office=False):
     env={**os.environ,"PYTHONIOENCODING":"utf-8","PYTHONDONTWRITEBYTECODE":"1","LAYERDESK_PYTHON":sys.executable}
     jobs=[
-        ("copy_contract",[]),("copy_windows",[str(base/"copy-windows")]),("test_language_contract",[]),("identity_regression",[]),("evidence_tests",[]),("generation_failures",[]),("agent_runtime_regression",[]),
+        ("copy_contract",[]),("copy_windows",[str(base/"copy-windows")]),("test_language_contract",[]),("identity_regression",[]),("evidence_tests",[]),("generation_failures",[]),("agent_runtime_regression",[]),("agent_workspace_regression",[]),
         ("storage_regression",["--work",str(base/"storage")]),
         ("reader_limits",[]),("large_readers",["--log",str(base/"large-readers.json")]),("environment_contract",[]),("build_trace",[]),("easyeda_regression",[]),("window_lifecycle",["--log",str(base/"window-races.json")]),("interaction_probe",[str(base/"interactions")]),("geometry_regression",["--log",str(base/"geometry.json")]),
         ("workbench_regression",["--work",str(base/"desktop")])]
