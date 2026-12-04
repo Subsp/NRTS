@@ -144,6 +144,7 @@ public partial class MainForm {
         menu.Closed+=(s,e)=>menu.Dispose();menu.Show(contextButton,0,contextButton.Height);
     }
     List<RefinementRow> draftRows;
+    Action<string> draftDecision;
     string draftRoot,draftScope,draftDimension;
     List<RefinementRow> shownRows;
     Project shownProject;string shownScope,shownDimension;
@@ -178,6 +179,7 @@ public partial class MainForm {
             Mention role=null;if(id!=null)canvas.Model.displayMentions.TryGetValue(id,out role);
             InfoText(draftRows==null?"已应用的示意关系":"草稿预览");
             InfoText(role==null?r.name:role.label,40,true);
+            if(draftRows!=null&&draftDecision!=null)InfoBtn("切换此候选的采纳选择",()=>draftDecision(r.key));
             if(r.kind=="sketch")InfoText(r.left+" — "+r.right,48);
             if(!String.IsNullOrEmpty(r.condition))InfoText(r.condition,68);
             if(r.kind=="sketch"){

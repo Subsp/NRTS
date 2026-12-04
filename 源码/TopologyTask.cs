@@ -33,7 +33,7 @@ internal static class TopologyTask {
             relationType=e.MatchesReview()?e.review.relationType:null,condition=e.MatchesReview()?e.review.condition:null,
             variant=e.MatchesReview()?e.review.variant:null,pathKind=e.MatchesReview()?e.review.pathKind:null,claimLevel=e.MatchesReview()?e.review.claimLevel:null,
             via=e.MatchesReview()?e.review.via:null,basis=e.MatchesReview()?e.review.basis:null,review=e.review,reviewApplies=e.MatchesReview(),sketchNote=e.sketchNote}).ToArray();
-        File.WriteAllText(destination,Project.Json(new {schemaVersion=2,identityDecisions=project.Links.identityHistory,layerSketches=(project.Links.layerSketches??new System.Collections.Generic.List<RefinementRow>()).Where(s=>inside.Contains(s.scope)).ToArray(),projectRoot=project.Root,projectId=project.RootId,scope=scope,name=project.Items[scope].Part.name,documents=docs,objects=nodes,connections=connections}),new UTF8Encoding(false));
+        File.WriteAllText(destination,Project.Json(new {schemaVersion=2,projectSnapshot=project.AgentRevision(),identityDecisions=project.Links.identityHistory,layerSketches=(project.Links.layerSketches??new System.Collections.Generic.List<RefinementRow>()).Where(s=>inside.Contains(s.scope)).ToArray(),projectRoot=project.Root,projectId=project.RootId,scope=scope,name=project.Items[scope].Part.name,documents=docs,objects=nodes,connections=connections}),new UTF8Encoding(false));
     }
     public static string Quote(string value){
         var result=new StringBuilder("\"");int slashes=0;

@@ -12,7 +12,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import generate as g
-from agent_review import investigate
+from agent_review import investigate, suggested_keys
+from agent_semantics import review as semantic_review, required as semantic_required
+from agent_workspace import Workspace, remove_dependents
 from parallel_read import journal
 from diagnostics import DiagnosticError, note_fields, note
 from review_context import coverage, dimension_signature, prior_decisions
@@ -349,8 +351,36 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
     result["selectionRows"]=g.selection_rows(result,catalog)
     extras(result,proposal,catalog,dim)
     result["agentConflictReviews"] = investigate(g,folder,catalog,result,cli)
-    g.save(folder/"待语义复核.json",result)
-    return str(folder/"待语义复核.json")
+    archive = folder/"待语义复核.json"
+    if catalog.get("projectSnapshot") and catalog.get("projectRoot"):
+        result["agentBaseRevision"] = catalog["projectSnapshot"]
+        selected = suggested_keys(result["selectionRows"], result["agentConflictReviews"])
+        result["agentSemanticReviews"] = semantic_review(g,folder,catalog,result,cli,selected)
+        supported = {r["key"] for r in result["agentSemanticReviews"] if r["verdict"]=="supported"}
+        blocked = {r["key"] for r in result["selectionRows"] if semantic_required(r) and r["key"] not in supported}
+        selected = remove_dependents(result["selectionRows"], selected, blocked)
+        result["agentSelectedKeys"] = sorted(selected)
+        g.save(archive,result)
+        # The native validator checks actual source bytes and project constraints.
+        # Persist the final selection and keep all other claims available.
+        try:
+            workspace = Workspace(archive)
+            state = workspace.initialize(selected)
+            final = state["selected"]
+            if final != result["agentSelectedKeys"]:
+                result["agentSelectedKeys"] = final
+                g.save(archive,result)
+                workspace.path.unlink()
+                Workspace(archive).initialize(final)
+        except Exception as exc:
+            result["agentSelectedKeys"] = []
+            result["deferred"].append(note("agent.workspace_validation_failed","草稿内核校验未完成："+str(exc),[catalog["scope"],dim]))
+            g.save(archive,result)
+            state_path=folder/"agent-workspace.json"
+            if state_path.exists():state_path.unlink()
+    else:
+        g.save(archive,result)
+    return str(archive)
 
 
 def open_saved(home,scope):
@@ -393,7 +423,7 @@ def build(root, scope, output=None, workers=3, open_first=False, reread=()):
 
 
 def synthesis_policy(rules,dim,prompt_hashes):
-    inputs=["synthesis-4-agent-conflict",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
+    inputs=["synthesis-5-agent-workspace",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
     if dim!=SKETCH:inputs.append(prompt_hashes["子对象细化提示.md"])
     return inputs
 
@@ -418,7 +448,7 @@ def build_locked(root,home,catalog,workers,reread=()):
             if entry and not entry.get("retry") and not force: cache[token]=entry
             elif d["readable"]: pending.setdefault(d["id"],[]).append(dim)
     prompt_hashes={name:digest(g.HERE/name) for name in ("取证提示.md","子对象细化提示.md")}
-    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],synthesis_policy(rules,dim,prompt_hashes)) for dim in dimensions}
+    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],[synthesis_policy(rules,dim,prompt_hashes),catalog.get("projectSnapshot")]) for dim in dimensions}
     prior=previous.get("dimensions",{})
     def reusable(dim):
         item=prior.get(dim,{})

@@ -71,24 +71,8 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         };
         records.Click+=(s,e)=>Try(()=>{Project.Check(Directory.Exists(runDirectory),"找不到任务记录目录，可能已移动或删除。");Process.Start(new ProcessStartInfo(runDirectory){UseShellExecute=true});});
         rows.SelectedIndexChanged+=(s,e)=>Describe();dims.SelectedIndexChanged+=(s,e)=>{if(!filling)Try(Choose);};
-        rows.ItemCheck+=(s,e)=>Cascade(e);rows.ItemChecked+=(s,e)=>{if(!filling&&IsHandleCreated)PostIfOpen(this,State);};
-        selectAll.Click+=(s,e)=>Try(()=>{
-            if(plan==null)return;
-            var chosen=plan.AgentSuggestedKeys();
-            // A recommendation changes only the selection; original approvals remain mandatory.
-            filling=true;
-            try{
-                var selected=checks[plan.dimension];selected.Clear();
-                foreach(var i in items.Values)i.Checked=false;
-                foreach(var row in plan.selectionRows){
-                    if(!chosen.Contains(row.key)||!items.ContainsKey(row.key)||reviewState.excluded.ContainsKey(row.key))continue;
-                    if(row.Dependencies().Any(k=>plan.selectionRows.Any(r=>r.key==k)&&!selected.Contains(k)))continue;
-                    selected.Add(row.key);items[row.key].Checked=true;
-                }
-            }finally{filling=false;}
-            State();Preview(true);
-            status.Text="已勾选 "+CheckedKeys().Count()+" 项；未解决的竞争关系未默认选中。";
-        });
+        rows.ItemCheck+=(s,e)=>Cascade(e);rows.ItemChecked+=(s,e)=>{if(!filling&&IsHandleCreated)PostIfOpen(this,()=>{State();Preview(false);});};
+        selectAll.Click+=(s,e)=>Try(()=>{SelectAgent();Preview(true);});
         conflicts.Click+=(s,e)=>ExcludeConflicts();
         exclude.Click+=(s,e)=>Try(ExcludeSelected);showExcluded.CheckedChanged+=(s,e)=>Try(Choose);
         previewGraph.Click+=(s,e)=>Try(()=>Preview(true));
@@ -97,6 +81,29 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         FormClosed+=(s,e)=>{stopping=true;if(owned!=null)owned.Stop();};
         Disposed+=(s,e)=>{stopping=true;if(owned!=null)owned.Stop();};
         State();
+    }
+    void SelectAgent(){
+        if(plan==null)return;
+        var chosen=plan.AgentSuggestedKeys();
+        filling=true;
+        try{
+            var selected=checks[plan.dimension];selected.Clear();
+            foreach(var i in items.Values)i.Checked=false;
+            var index=plan.Index();
+            foreach(var row in plan.selectionRows){
+                if(!chosen.Contains(row.key)||!items.ContainsKey(row.key)||reviewState.excluded.ContainsKey(row.key))continue;
+                if(row.Dependencies().Any(k=>index.ContainsKey(k)&&!selected.Contains(k)))continue;
+                selected.Add(row.key);items[row.key].Checked=true;
+            }
+        }finally{filling=false;}
+        State();
+        status.Text="已选择 "+CheckedKeys().Count()+" 项；其余候选保留供决策。";
+    }
+    internal void SelectFromCanvas(string key){
+        if(busy||checking||plan==null||!items.ContainsKey(key))return;
+        var item=items[key];
+        item.Selected=true;item.EnsureVisible();item.Checked=!item.Checked;
+        State();Preview(false);
     }
     void Try(Action a){try{a();}catch(Exception e){WorkbenchNotice.Show(this,e.Message,"一键建立");}}
     void ShowActivity(bool visible){
@@ -164,6 +171,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         try{dims.Items.Clear();foreach(var d in manifest.dimensions)dims.Items.Add(d);
             var sketch=manifest.dimensions.Find(d=>d.id=="示意图");if(dims.Items.Count>0)dims.SelectedIndex=sketch==null?0:dims.Items.IndexOf(sketch);
         }finally{filling=false;}Choose();manifestFile=file;
+        if(plan!=null&&plan.agentSelectedKeys!=null){SelectAgent();Preview(true);}
     }
     void Choose(){
         var d=dims.SelectedItem as LayerDimension;plan=null;var notes=new List<ReviewNote>();
@@ -198,8 +206,9 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         ReviewNote.Disambiguate(notes);
         if(decisionFile!=null)reviewState=LayerReview.ReconcileNotes(decisionFile,notes,plan);
         var data=plan==null?new List<RefinementRow>():plan.selectionRows;HashSet<string> keep=null;
+        bool firstSelection=false;
         if(d!=null){
-            if(!checks.TryGetValue(d.id,out keep))checks[d.id]=keep=new HashSet<string>();
+            if(!checks.TryGetValue(d.id,out keep)){checks[d.id]=keep=new HashSet<string>();firstSelection=true;}
             keep.ExceptWith(reviewState.excluded.Keys);
         }
         filling=true;rows.BeginUpdate();
@@ -228,13 +237,14 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         }finally{rows.EndUpdate();filling=false;}
         filling=true;
         try{if(keep!=null)foreach(var k in keep){ListViewItem i;if(!reviewState.excluded.ContainsKey(k)&&items.TryGetValue(k,out i))i.Checked=true;}}
-        finally{filling=false;}Describe();State();Preview(false);
+        finally{filling=false;}
+        if(firstSelection&&plan!=null&&plan.agentSelectedKeys!=null)SelectAgent();
+        Describe();State();Preview(false);
     }
     void Preview(bool activate){
         if(plan!=null){
-            var selected=new HashSet<string>(CheckedKeys());
-            preview(plan.dimension,plan.selectionRows.Where(r=>!reviewState.excluded.ContainsKey(r.key)&&
-                (selected.Count==0||selected.Contains(r.key))).ToList(),activate);
+            // Keep unresolved alternatives visible; the selection is a separate transaction state.
+            preview(plan.dimension,plan.selectionRows.Where(r=>!reviewState.excluded.ContainsKey(r.key)).ToList(),activate);
         }
         else preview(null,null,false);
     }
@@ -352,6 +362,7 @@ public partial class MainForm {
         window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
             ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
                 (dim,rows,activate)=>PreviewLayer(origin,scope,dim,rows,activate)));
+        draftDecision=key=>{if(window!=null&&!window.IsDisposed)window.SelectFromCanvas(key);};
         window.Generate();
     }
 }

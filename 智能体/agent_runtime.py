@@ -47,6 +47,8 @@ def event(folder, stream, kind, **fields):
 
 def task_type(schema):
     fields = schema["properties"]
+    if "semanticReviews" in fields:
+        return "review_semantics"
     if "conflictReviews" in fields:
         return "resolve_conflicts"
     if "assessments" in fields:
@@ -63,7 +65,7 @@ def make_contract(folder, prompt, schema, cli, literature=True):
     manifest = folder / "来源清单.json"
     catalog_bytes = manifest.read_bytes() if literature else b""
     catalog = json.loads(catalog_bytes.decode("utf-8-sig")) if literature else {}
-    timeout = 300 if kind == "resolve_conflicts" else 900
+    timeout = 300 if kind in ("resolve_conflicts", "review_semantics") else 900
     if kind == "extract_parameters":
         timeout = 165
     return {
@@ -80,7 +82,7 @@ def make_contract(folder, prompt, schema, cli, literature=True):
                         "documents": [d["id"] for d in catalog.get("documents", [])],
                         "projectWrite": False, "commit": False},
         "budget": {"timeoutSeconds": timeout,
-                   "maxToolCalls": 96 if kind == "resolve_conflicts" else 4096},
+                   "maxToolCalls": 96 if kind in ("resolve_conflicts", "review_semantics") else 4096},
         "completion": {"output": "proposal.json", "requiresDomainValidation": True}
     }
 
@@ -184,3 +186,14 @@ class ToolGate:
             event(self.folder, "agent-tool-events.jsonl", "tool_finished",
                   taskId=task_id, sequence=self.calls, ok=False, error=str(exc))
             raise
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--parameters", action="store_true", required=True)
+    parser.add_argument("--cli", required=True)
+    parser.add_argument("--folder", type=Path, required=True)
+    args = parser.parse_args()
+    schema = json.loads((args.folder / "schema-input.json").read_text(encoding="utf-8-sig"))
+    invoke(args.cli, args.folder, sys.stdin.buffer.read().decode("utf-8"), schema, literature=False)

@@ -69,7 +69,14 @@ public sealed class AgentConflictAlternative {
 }
 public sealed class RefinementPlan {
     public List<AgentConflictReview> agentConflictReviews;
+    public List<AgentSemanticFinding> agentSemanticReviews;
+    public string agentBaseRevision;
+    public List<string> agentSelectedKeys;
     internal HashSet<string> AgentSuggestedKeys(){
+        if(agentSelectedKeys!=null){
+            var known=new HashSet<string>(selectionRows.Select(r=>r.key));
+            return new HashSet<string>(agentSelectedKeys.Where(known.Contains));
+        }
         var groups=selectionRows.Where(r=>r.kind=="edge"&&!String.IsNullOrWhiteSpace(r.conflictGroup))
             .GroupBy(r=>r.conflictGroup).Where(g=>g.Count()>1).ToDictionary(g=>g.Key,g=>g.ToList());
         var chosen=new HashSet<string>(selectionRows.Where(r=>String.IsNullOrEmpty(r.conflictGroup)||!groups.ContainsKey(r.conflictGroup)).Select(r=>r.key));
@@ -244,6 +251,7 @@ public partial class Project {
     }
     int CommitRefinement(RefinementPlan plan,IEnumerable<string> checkedKeys,ProofFiles proofFiles,bool checkOnly=false,List<AdoptionResult> results=null){
         Check(LinkDiagnostic==null,"关系文件已隔离，请先修复："+LinkDiagnostic);
+        if(!String.IsNullOrEmpty(plan.agentBaseRevision))Check(AgentRevision()==plan.agentBaseRevision,"工程基线已变更，请更新草稿。");
         var index=plan.Index();var selected=new HashSet<string>(checkedKeys);
         Check(selected.Count>0&&selected.All(index.ContainsKey),"请选择有效的候选项。");
         Check(Items.ContainsKey(plan.scope)&&Dimension(plan.dimension),"工程中找不到原对象或所选维度。");

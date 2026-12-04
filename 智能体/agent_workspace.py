@@ -1,0 +1,220 @@
+"""Read/write the isolated candidate selection, never the engineering project.
+
+The C# command service is the authority for project validation. The workspace
+is a revisioned selection of immutable, source-validated candidate rows.
+"""
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from agent_runtime import event, fingerprint, write_json
+from agent_review import suggested_keys
+
+HERE = Path(__file__).resolve().parent
+VERSION = 1
+OPERATIONS = ("get_draft", "list_conflicts", "get_subgraph", "validate_draft", "patch_draft")
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def command(root, scope, operation, archive=None, revision=None, keys=()):
+    request = {"protocolVersion": VERSION, "operation": operation, "scope": scope,
+               "archive": str(archive) if archive else None, "baseRevision": revision,
+               "keys": sorted(keys)}
+    with tempfile.TemporaryDirectory(prefix="nrts-command-") as tmp:
+        folder = Path(tmp)
+        write_json(folder / "request.json", request)
+        proc = subprocess.run([str(HERE.parent / "NRTS.exe"), "--agent-command",
+                               str(root), str(folder / "request.json"), str(folder / "response.json")],
+                              timeout=120)
+        response = read(folder / "response.json")
+        if proc.returncode or not response.get("ok"):
+            raise ValueError(response.get("message", "工程命令执行失败"))
+        return response
+
+
+def dependencies(row):
+    fields = {"object": ("parent",), "port": ("owner",), "binding": ("owner",),
+              "edge": ("source", "target"), "sketch": ("leftId", "rightId")}.get(row["kind"], ())
+    return [row.get(f) for f in fields if row.get(f)]
+
+
+def closure(rows, selected):
+    keys = set(selected)
+    index = {r["key"]: r for r in rows}
+    if not keys <= index.keys():
+        raise ValueError("未知候选")
+    while True:
+        more = {d for k in keys for d in dependencies(index[k]) if d in index}
+        if more <= keys:
+            return keys
+        keys.update(more)
+
+
+def remove_dependents(rows, selected, removed):
+    removed = set(removed)
+    while True:
+        more = {r["key"] for r in rows if set(dependencies(r)) & removed}
+        if more <= removed:
+            return set(selected) - removed
+        removed.update(more)
+
+
+class Workspace:
+    def __init__(self, archive, state_path=None, validator=command):
+        self.archive = Path(archive).resolve()
+        self.folder = self.archive.parent
+        self.path = Path(state_path or self.folder / "agent-workspace.json").resolve()
+        if self.path.parent != self.folder:
+            raise ValueError("工作区必须位于归档目录")
+        self.catalog = read(self.folder / "来源清单.json")
+        self.root = Path(self.catalog["projectRoot"]).resolve()
+        if self.folder.is_relative_to(self.root):
+            raise ValueError("工作区必须位于工程树外")
+        self.report = read(self.archive)
+        self.rows = self.report["selectionRows"]
+        self.scope = self.report["scope"]
+        self.base = self.report["agentBaseRevision"]
+        self.hash = fingerprint(self.archive.read_bytes())
+        self.validator = validator
+
+    def current(self):
+        if fingerprint(self.archive.read_bytes()) != self.hash:
+            raise ValueError("候选归档内容已变更")
+        state = read(self.path)
+        if state["archiveSha256"] != self.hash or state["baseRevision"] != self.base:
+            raise ValueError("工作区基线不匹配")
+        return state
+
+    def validate(self, keys):
+        return self.validator(self.root, self.scope, "validate", self.archive, self.base, keys)
+
+    def initialize(self, selected):
+        if self.path.exists():
+            return self.current()
+        keys = closure(self.rows, selected)
+        response = self.validate(keys)
+        # Preserve all rejected claims; only the working selection is pruned.
+        issues = response["issues"]
+        while issues:
+            next_keys = remove_dependents(self.rows, keys, issues)
+            if next_keys == keys:
+                raise ValueError("内核未能定位候选冲突")
+            keys = next_keys
+            response = self.validate(keys)
+            issues = response["issues"]
+        state = {"protocolVersion": VERSION, "revision": 0, "baseRevision": self.base,
+                 "archiveSha256": self.hash, "selected": sorted(keys),
+                 "validation": response, "status": "draft"}
+        write_json(self.path, state)
+        event(self.folder, "agent-workspace-events.jsonl", "initialized", selected=state["selected"])
+        return state
+
+    def patch(self, expected, add, remove):
+        state = self.current()
+        if type(expected) is not int or expected != state["revision"]:
+            raise ValueError("草稿版本冲突")
+        if not isinstance(add, list) or not isinstance(remove, list):
+            raise ValueError("补丁必须使用候选标识数组")
+        known = {r["key"] for r in self.rows}
+        if not set(add + remove) <= known or set(add) & set(remove):
+            raise ValueError("未知或相互矛盾的候选操作")
+        keys = remove_dependents(self.rows, state["selected"], remove)
+        keys = closure(self.rows, keys | set(add))
+        if keys & set(remove):
+            raise ValueError("补丁重新引入了明确排除的依赖")
+        validation = self.validate(keys)
+        event(self.folder, "agent-workspace-events.jsonl", "patch_checked",
+              revision=expected, add=add, remove=remove, valid=validation["valid"],
+              issues=validation["issues"])
+        if not validation["valid"]:
+            return {"applied": False, "revision": expected, "issues": validation["issues"]}
+        state.update(revision=expected + 1, selected=sorted(keys), validation=validation)
+        write_json(self.path, state)
+        return {"applied": True, "revision": state["revision"], "selected": state["selected"]}
+
+    def call(self, name, args):
+        if name == "get_draft":
+            return {"state": self.current(), "rows": self.rows}
+        if name == "list_conflicts":
+            return {"groups": self.report.get("agentConflictReviews", []),
+                    "deferred": self.report.get("deferred", [])}
+        if name == "get_subgraph":
+            return self.validator(self.root, self.scope, "snapshot", revision=self.base)
+        if name == "validate_draft":
+            return self.validate(self.current()["selected"])
+        if name == "patch_draft":
+            return self.patch(args["expectedRevision"], args["add"], args["remove"])
+        raise ValueError("未知工具")
+
+
+def serve(archive):
+    from reader import tool, text
+    from agent_runtime import ToolGate
+    w = Workspace(archive)
+    fields = {"expectedRevision": {"type": "integer"},
+              "add": {"type": "array", "items": {"type": "string"}},
+              "remove": {"type": "array", "items": {"type": "string"}}}
+    tools = [tool(n, desc, fields if n == "patch_draft" else {},
+                  list(fields) if n == "patch_draft" else []) for n, desc in (
+              ("get_draft", "获取当前草稿、候选及选取状态"),
+              ("list_conflicts", "获取竞争主张与未解决问题"),
+              ("get_subgraph", "获取当前工程范围的正式对象及关系"),
+              ("validate_draft", "通过 NRTS 内核检查当前草稿"),
+              ("patch_draft", "修改隔离草稿的候选选择；不会修改工程"))]
+    tools[-1]["annotations"] = {"readOnlyHint": False}
+    calls = 0
+    for line in sys.stdin.buffer:
+        try:
+            req = json.loads(line)
+            if "id" not in req:
+                continue
+            response = {"jsonrpc": "2.0", "id": req["id"]}
+            method = req["method"]
+            if method == "initialize":
+                result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+                          "serverInfo": {"name": "nrts-workspace", "version": "1.0"}}
+            elif method == "tools/list":
+                result = {"tools": tools}
+            elif method == "tools/call":
+                calls += 1
+                p = req["params"]
+                try:
+                    if calls > 64:
+                        raise ValueError("工作区工具调用预算已用尽")
+                    value = w.call(p["name"], p.get("arguments", {}))
+                    result = {"content": [text(value)]}
+                except Exception as exc:
+                    result = {"content": [text(str(exc))], "isError": True}
+                event(w.folder, "agent-workspace-events.jsonl", "tool_call",
+                      tool=p.get("name"), arguments=p.get("arguments"), ok=not result.get("isError", False))
+            elif method in ("resources/list", "resources/templates/list"):
+                result = {"resources" if method == "resources/list" else "resourceTemplates": []}
+            elif method == "ping":
+                result = {}
+            else:
+                response["error"] = {"code": -32601, "message": "Method not found"}
+                result = None
+            if "error" not in response:
+                response["result"] = result
+            sys.stdout.buffer.write((json.dumps(response, ensure_ascii=False) + "\n").encode("utf-8"))
+            sys.stdout.buffer.flush()
+        except (ValueError, KeyError, TypeError):
+            continue
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--serve", action="store_true")
+    args = parser.parse_args()
+    if args.serve:
+        serve(args.archive)
+    else:
+        w = Workspace(args.archive)
+        print(json.dumps(w.current(), ensure_ascii=False, indent=2))
