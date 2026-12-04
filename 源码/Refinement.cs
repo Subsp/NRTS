@@ -58,7 +58,29 @@ public sealed class RefinementRow {
         if(kind=="edge"){yield return source;yield return target;}
     }
 }
+public sealed class AgentConflictReview {
+    public string group,status,selected,reason;
+    public List<string> candidateKeys;
+    public List<AgentConflictAlternative> alternatives;
+}
+public sealed class AgentConflictAlternative {
+    public string key,verdict,reason;
+    public List<RefinementProof> evidence;
+}
 public sealed class RefinementPlan {
+    public List<AgentConflictReview> agentConflictReviews;
+    internal HashSet<string> AgentSuggestedKeys(){
+        var groups=selectionRows.Where(r=>r.kind=="edge"&&!String.IsNullOrWhiteSpace(r.conflictGroup))
+            .GroupBy(r=>r.conflictGroup).Where(g=>g.Count()>1).ToDictionary(g=>g.Key,g=>g.ToList());
+        var chosen=new HashSet<string>(selectionRows.Where(r=>String.IsNullOrEmpty(r.conflictGroup)||!groups.ContainsKey(r.conflictGroup)).Select(r=>r.key));
+        foreach(var group in groups){
+            var keys=new HashSet<string>(group.Value.Select(r=>r.key));
+            var candidates=(agentConflictReviews??new List<AgentConflictReview>()).Where(r=>r!=null&&r.group==group.Key&&
+                r.status=="recommended"&&r.candidateKeys!=null&&keys.SetEquals(r.candidateKeys)&&keys.Contains(r.selected)).ToList();
+            if(candidates.Count==1)chosen.Add(candidates[0].selected);
+        }
+        return chosen;
+    }
     public int refinementVersion,layerVersion;
     public string scope,scopeName,dimension,policyVersion,previousArchive;
     public DimensionDefinition definition;

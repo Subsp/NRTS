@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import generate as g
+from agent_review import investigate
 from parallel_read import journal
 from diagnostics import DiagnosticError, note_fields, note
 from review_context import coverage, dimension_signature, prior_decisions
@@ -347,6 +348,7 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
     result["readings"]=[{k:n[k] for k in ("doc","file","finding","note","documentId")} for n in notes]
     result["selectionRows"]=g.selection_rows(result,catalog)
     extras(result,proposal,catalog,dim)
+    result["agentConflictReviews"] = investigate(g,folder,catalog,result,cli)
     g.save(folder/"待语义复核.json",result)
     return str(folder/"待语义复核.json")
 
@@ -391,7 +393,7 @@ def build(root, scope, output=None, workers=3, open_first=False, reread=()):
 
 
 def synthesis_policy(rules,dim,prompt_hashes):
-    inputs=["synthesis-3",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
+    inputs=["synthesis-4-agent-conflict",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
     if dim!=SKETCH:inputs.append(prompt_hashes["子对象细化提示.md"])
     return inputs
 
@@ -408,7 +410,7 @@ def build_locked(root,home,catalog,workers,reread=()):
         emit("fingerprint","正在核对资料的文件指纹",activity=f"{i} / {len(docs)}　{d['file']}")
         d["digest"]=digest(d["path"]) if d["readable"] else ""
         for dim in dimensions:
-            token=key(["reading-3",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
+            token=key(["reading-4-agent-contract",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
             keys[d["id"],dim]=token
             checkpoint=home/"阅读缓存"/(token+".json")
             entry=oldcache.get(token) or (g.read_json(checkpoint) if checkpoint.is_file() else None)
@@ -487,7 +489,7 @@ def build_locked(root,home,catalog,workers,reread=()):
     elif errors:
         emit("partial","部分资料或图类型需要重试。",total,total,str(result),errorCode="layer.partial")
     else:
-        emit("complete","草稿已生成，可以开始人工复核。",total,total,str(result))
+        emit("complete","草稿已生成，竞争关系已尝试调查；请查看拓扑与待决问题。",total,total,str(result))
     return str(result)
 
 

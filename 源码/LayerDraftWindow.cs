@@ -33,7 +33,7 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     string stage,runDirectory;int done,total;
     readonly Button exclude=new Button{Text="暂不采用选中项",AutoSize=true},conflicts=new Button{Text="检查并排除冲突",AutoSize=true};
     readonly CheckBox showExcluded=new CheckBox{Text="显示暂不采用项",AutoSize=true};
-    readonly Button previewGraph=new Button{Text="在主画布预览",AutoSize=true},selectAll=new Button{Text="勾选全部建议",AutoSize=true};
+    readonly Button previewGraph=new Button{Text="在主画布预览",AutoSize=true},selectAll=new Button{Text="勾选 Agent 建议",AutoSize=true};
     readonly ListView rows=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,CheckBoxes=true,MultiSelect=true};
     readonly TextBox detail=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
     readonly ComboBox citations=new WorkbenchTheme.Choices{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -72,7 +72,23 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         records.Click+=(s,e)=>Try(()=>{Project.Check(Directory.Exists(runDirectory),"找不到任务记录目录，可能已移动或删除。");Process.Start(new ProcessStartInfo(runDirectory){UseShellExecute=true});});
         rows.SelectedIndexChanged+=(s,e)=>Describe();dims.SelectedIndexChanged+=(s,e)=>{if(!filling)Try(Choose);};
         rows.ItemCheck+=(s,e)=>Cascade(e);rows.ItemChecked+=(s,e)=>{if(!filling&&IsHandleCreated)PostIfOpen(this,State);};
-        selectAll.Click+=(s,e)=>{foreach(var i in items.Values)if(i.Tag is RefinementRow&&!reviewState.excluded.ContainsKey(i.Name))i.Checked=true;};
+        selectAll.Click+=(s,e)=>Try(()=>{
+            if(plan==null)return;
+            var chosen=plan.AgentSuggestedKeys();
+            // A recommendation changes only the selection; original approvals remain mandatory.
+            filling=true;
+            try{
+                var selected=checks[plan.dimension];selected.Clear();
+                foreach(var i in items.Values)i.Checked=false;
+                foreach(var row in plan.selectionRows){
+                    if(!chosen.Contains(row.key)||!items.ContainsKey(row.key)||reviewState.excluded.ContainsKey(row.key))continue;
+                    if(row.Dependencies().Any(k=>plan.selectionRows.Any(r=>r.key==k)&&!selected.Contains(k)))continue;
+                    selected.Add(row.key);items[row.key].Checked=true;
+                }
+            }finally{filling=false;}
+            State();Preview(true);
+            status.Text="已勾选 "+CheckedKeys().Count()+" 项；未解决的竞争关系未默认选中。";
+        });
         conflicts.Click+=(s,e)=>ExcludeConflicts();
         exclude.Click+=(s,e)=>Try(ExcludeSelected);showExcluded.CheckedChanged+=(s,e)=>Try(Choose);
         previewGraph.Click+=(s,e)=>Try(()=>Preview(true));
@@ -192,7 +208,10 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
                 string reason;bool omitted=reviewState.excluded.TryGetValue(r.key,out reason);
                 if(omitted&&!showExcluded.Checked)continue;
                 string label=r.kind=="sketch"?r.left+"  "+r.name+"  "+r.right:r.kind=="binding"?"资料 · "+r.name:r.kind=="object"?"对象 · "+r.name:r.kind=="port"?"端口 · "+r.name:"连线 · "+r.name;
-                if(!String.IsNullOrEmpty(r.conflictGroup))label+=" · 竞争主张 "+r.conflictGroup.Substring(0,Math.Min(6,r.conflictGroup.Length))+" · "+r.direction+" "+r.pathKind+" "+r.via;
+                if(!String.IsNullOrEmpty(r.conflictGroup)){
+                    var review=(plan.agentConflictReviews??new List<AgentConflictReview>()).FirstOrDefault(x=>x!=null&&x.group==r.conflictGroup);
+                    label+=(review!=null&&review.status=="recommended"&&review.selected==r.key?" · Agent 推荐":" · 竞争主张")+" · "+r.direction+" "+r.pathKind+" "+r.via;
+                }
                 if(r.kind=="edge"){var src=data.First(x=>x.key==r.source);var dst=data.First(x=>x.key==r.target);label+="　"+src.name+" — "+dst.name;}
                 label=reviewState.Caption(r.key)+label;
                 var item=new ListViewItem(label){Name=r.key,Tag=r};items.Add(r.key,item);rows.Items.Add(item);
@@ -212,7 +231,11 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         finally{filling=false;}Describe();State();Preview(false);
     }
     void Preview(bool activate){
-        if(plan!=null)preview(plan.dimension,plan.selectionRows.Where(r=>!reviewState.excluded.ContainsKey(r.key)).ToList(),activate);
+        if(plan!=null){
+            var selected=new HashSet<string>(CheckedKeys());
+            preview(plan.dimension,plan.selectionRows.Where(r=>!reviewState.excluded.ContainsKey(r.key)&&
+                (selected.Count==0||selected.Contains(r.key))).ToList(),activate);
+        }
         else preview(null,null,false);
     }
     void Cascade(ItemCheckEventArgs e){
@@ -240,6 +263,18 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         foreach(var p in row!=null?row.evidence:note!=null?note.proofs:new List<RefinementProof>()){
             if(note!=null)detail.AppendText(Environment.NewLine+p.doc+" · "+p.location+"　"+(p.versionScope==null?"":p.versionScope.revision)+Environment.NewLine+p.text);
             citations.Items.Add(p.doc+" · "+p.location);
+        }
+        if(row!=null&&!String.IsNullOrEmpty(row.conflictGroup)){
+            var investigation=(plan.agentConflictReviews??new List<AgentConflictReview>()).FirstOrDefault(x=>x!=null&&x.group==row.conflictGroup);
+            if(investigation!=null){
+                detail.AppendText(Environment.NewLine+"Agent 调查 · "+investigation.reason);
+                var alternative=(investigation.alternatives??new List<AgentConflictAlternative>()).FirstOrDefault(a=>a!=null&&a.key==row.key);
+                if(alternative!=null){
+                    detail.AppendText(Environment.NewLine+alternative.verdict+" · "+alternative.reason);
+                    foreach(var proof in alternative.evidence??new List<RefinementProof>())
+                        detail.AppendText(Environment.NewLine+proof.doc+" · "+proof.location+" · "+proof.text);
+                }
+            }
         }
         if(citations.Items.Count>0)citations.SelectedIndex=0;
         AdoptionResult accepted;if(item!=null&&reviewState.applied.TryGetValue(item.Name,out accepted))detail.AppendText(Environment.NewLine+accepted.status+" · 工程标识 "+accepted.modelId);
