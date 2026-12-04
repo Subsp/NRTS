@@ -6,6 +6,7 @@ using System.Windows.Forms;
 namespace LayerDesk {
 public partial class Project {
     bool canvasProjection;
+    internal readonly HashSet<string> pendingDraftEdges=new HashSet<string>();
     internal readonly Dictionary<string,RefinementRow> displayRows=new Dictionary<string,RefinementRow>();
     internal readonly Dictionary<string,List<RefinementRow>> participatingRows=new Dictionary<string,List<RefinementRow>>();
     internal readonly Dictionary<string,Mention> displayMentions=new Dictionary<string,Mention>();
@@ -25,7 +26,7 @@ public partial class Project {
     internal static bool InContext(string condition,string context){
         return context==null||String.IsNullOrWhiteSpace(condition)||condition.Trim()==context;
     }
-    internal Project CanvasModel(string scope,string dimension,List<RefinementRow> saved,List<RefinementRow> draft,string context=null){
+    internal Project CanvasModel(string scope,string dimension,List<RefinementRow> saved,List<RefinementRow> draft,string context=null,HashSet<string> selectedDraft=null){
         var view=new Project(this,draft!=null);var map=new Dictionary<string,string>{{"@module",scope}};
         view.viewContext=context;
         view.Links.edges.RemoveAll(e=>e.dimension==dimension&&e.MatchesReview()&&!InContext(e.review.condition,context));
@@ -110,6 +111,7 @@ public partial class Project {
                 direction=r.direction,relationType=r.relationType??r.name,condition=r.condition,sources=refs,note=r.note,semanticReview=r.semanticReview};
             if(r.kind=="sketch")edge.sketchNote=String.Join(" · ",new[]{r.name,r.condition}.Where(v=>!String.IsNullOrWhiteSpace(v)));
             view.Links.edges.Add(edge);view.displayRows[edge.id]=r;
+            if(draft!=null&&draft.Contains(r)&&selectedDraft!=null&&!selectedDraft.Contains(r.key))view.pendingDraftEdges.Add(edge.id);
         }
         foreach(var old in legacyPositions.Where(entry=>entry.Value.Count==1))view.legacyDisplayIds[old.Value.Single()]=old.Key;
         return view;
@@ -144,6 +146,8 @@ public partial class MainForm {
         menu.Closed+=(s,e)=>menu.Dispose();menu.Show(contextButton,0,contextButton.Height);
     }
     List<RefinementRow> draftRows;
+    Action<string> draftDecision;
+    Func<HashSet<string>> draftSelection;
     string draftRoot,draftScope,draftDimension;
     List<RefinementRow> shownRows;
     Project shownProject;string shownScope,shownDimension;
@@ -159,13 +163,13 @@ public partial class MainForm {
         string preferred;contextsByView.TryGetValue(ContextKey(),out preferred);
         activeContext=preferred==""||availableContexts.Contains(preferred)?preferred:availableContexts.Count==1?availableContexts[0]:"";
         contextButton.Visible=availableContexts.Count>0;contextButton.Text="场景 · "+(activeContext==""?"仅通用":activeContext)+" ▾";
-        var target=(saved.Count>0||draftRows!=null||availableContexts.Count>0)?model.CanvasModel(canvas.Scope,canvas.Mode,saved,draftRows,availableContexts.Count>0?activeContext:null):model;
+        var target=(saved.Count>0||draftRows!=null||availableContexts.Count>0)?model.CanvasModel(canvas.Scope,canvas.Mode,saved,draftRows,availableContexts.Count>0?activeContext:null,draftRows!=null&&draftSelection!=null?draftSelection():null):model;
         if(canvas.Model!=target)canvas.SetModel(target,false);
     }
     void PreviewLayer(Project origin,string scope,string dimension,List<RefinementRow> data,bool activate){
         if(IsDisposed||Disposing)return;
         if(!activate&&(draftRows==null||draftRoot!=origin.Root||draftScope!=scope||!IsCurrent(origin)||canvas.Scope!=scope))return;
-        if(data==null){draftRows=null;SetSelection(canvas.Scope,null,true,null);UpdateModulePane();return;}
+        if(data==null){if(draftRoot!=origin.Root||draftScope!=scope)return;draftRows=null;draftSelection=null;draftDecision=null;SetSelection(canvas.Scope,null,true,null);UpdateModulePane();return;}
         Project.Check(IsCurrent(origin)&&model.Items.ContainsKey(scope),"请先打开这份预览结果对应的工程，并确认目标对象仍然存在。");
         if(scope!=canvas.Scope)Navigate(scope,null,true);if(dimension!=canvas.Mode)Mode(dimension);
         draftRoot=model.Root;draftScope=scope;draftDimension=dimension;draftRows=data;
@@ -178,6 +182,11 @@ public partial class MainForm {
             Mention role=null;if(id!=null)canvas.Model.displayMentions.TryGetValue(id,out role);
             InfoText(draftRows==null?"已应用的示意关系":"草稿预览");
             InfoText(role==null?r.name:role.label,40,true);
+            if(draftRows!=null&&draftRows.Contains(r)&&draftDecision!=null){
+                bool chosen=draftSelection!=null&&draftSelection().Contains(r.key);
+                InfoText(chosen?"拟采用":"待决 / 未选");
+                InfoBtn(chosen?"从本次草稿移除":"加入本次草稿",()=>draftDecision(r.key));
+            }
             if(r.kind=="sketch")InfoText(r.left+" — "+r.right,48);
             if(!String.IsNullOrEmpty(r.condition))InfoText(r.condition,68);
             if(r.kind=="sketch"){

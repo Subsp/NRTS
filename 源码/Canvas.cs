@@ -354,15 +354,17 @@ public partial class TopologyCanvas : Control {
             }
             return;
         }
+        bool pendingDraft=Model.pendingDraftEdges.Contains(edge.id);
         bool dim=EdgeId!=null&&!selected&&!net&&edge.id!=hoverEdge;
         Color baseInk=bands.Length==0?WireColor:bands[0];
         Color ink=edge.id==hoverEdge&&!selected?Color.Blue:net||selected&&appearance!=0?TraceStyle.Focus[appearance]:baseInk;
+        if(pendingDraft&&!selected)ink=Color.FromArgb(130,136,140);
         if(dim)ink=Color.FromArgb(95,ink);
         if(selected)using(var halo=WirePen(SelectionShadow,width+4*pixel,trace.Projected,unit))g.DrawPath(halo,path);
         if(bands.Length>1&&(net||edge.id==hoverEdge||selected&&appearance!=0))
             using(var focus=WirePen(ink,width+2*pixel,trace.Projected,unit))g.DrawPath(focus,path);
-        using(var pen=WirePen(ink,width,trace.Projected,unit)){
-            if(bands.Length<2)g.DrawPath(pen,path);
+        using(var pen=WirePen(ink,width,trace.Projected||pendingDraft,unit)){
+            if(bands.Length<2||pendingDraft)g.DrawPath(pen,path);
             else for(int i=0;i<bands.Length;i++){
                 pen.Color=dim?Color.FromArgb(95,bands[i]):bands[i];
                 SourceInk.DrawBand(g,path,pen,i,bands.Length);
