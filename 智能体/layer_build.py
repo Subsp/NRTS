@@ -14,7 +14,7 @@ from pathlib import Path
 import generate as g
 from agent_review import investigate, suggested_keys
 from agent_semantics import review as semantic_review, required as semantic_required
-from agent_workspace import Workspace, remove_dependents
+from agent_workspace import Workspace, remove_dependents, repair_selection
 from parallel_read import journal
 from diagnostics import DiagnosticError, note_fields, note
 from review_context import coverage, dimension_signature, prior_decisions
@@ -361,23 +361,6 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
         selected = remove_dependents(result["selectionRows"], selected, blocked)
         result["agentSelectedKeys"] = sorted(selected)
         g.save(archive,result)
-        # The native validator checks actual source bytes and project constraints.
-        # Persist the final selection and keep all other claims available.
-        try:
-            workspace = Workspace(archive)
-            state = workspace.initialize(selected)
-            final = state["selected"]
-            if final != result["agentSelectedKeys"]:
-                result["agentSelectedKeys"] = final
-                g.save(archive,result)
-                workspace.path.unlink()
-                Workspace(archive).initialize(final)
-        except Exception as exc:
-            result["agentSelectedKeys"] = []
-            result["deferred"].append(note("agent.workspace_validation_failed","草稿内核校验未完成："+str(exc),[catalog["scope"],dim]))
-            g.save(archive,result)
-            state_path=folder/"agent-workspace.json"
-            if state_path.exists():state_path.unlink()
     else:
         g.save(archive,result)
     return str(archive)
@@ -423,7 +406,7 @@ def build(root, scope, output=None, workers=3, open_first=False, reread=()):
 
 
 def synthesis_policy(rules,dim,prompt_hashes):
-    inputs=["synthesis-5-agent-workspace",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
+    inputs=["synthesis-6-agent-workspace",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
     if dim!=SKETCH:inputs.append(prompt_hashes["子对象细化提示.md"])
     return inputs
 
@@ -496,9 +479,20 @@ def build_locked(root,home,catalog,workers,reread=()):
                 except (OSError,ValueError,TypeError,KeyError) as exc:
                     report["deferred"].append(note("review.history_unavailable","无法对照此前的处理记录，请检查上次归档。"+str(exc),[catalog["scope"],dim]))
                 g.save(path,report)
+                workspace_failed=False
+                if report.get("agentBaseRevision"):
+                    try:
+                        workspace=Workspace(path)
+                        state=workspace.initialize(report["agentSelectedKeys"])
+                        if state["rejected"]:
+                            emit("repair","正在根据工程内核反馈调查草稿冲突",done,total,directory=str(run))
+                            repair_selection(g,workspace,cli)
+                    except Exception as exc:
+                        workspace_failed=True
+                        error_notes.append(note("agent.workspace_validation_failed",dim+" · "+str(exc),[catalog["scope"],dim]))
                 issues=report.get("generationErrors") or []
                 error_notes.extend(note("synthesis.incomplete",dim+" · "+s) for s in issues)
-                plans[dim]={"signature":signatures[dim],"path":str(path),"retry":bool(issues)}
+                plans[dim]={"signature":signatures[dim],"path":str(path),"retry":bool(issues) or workspace_failed}
             except Exception as exc:
                 folder=jobs[future][0];error_notes.append(note(job_code(folder,exc,"synthesis.failed"),dim+"："+job_error(folder,exc),dim))
             done+=1;emit("synthesize","已处理 "+(defs[dim].get("name") or dim),done,total)

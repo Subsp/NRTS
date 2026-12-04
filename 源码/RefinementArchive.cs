@@ -24,11 +24,25 @@ internal static class RefinementArchive {
         }
         return file;
     }
+    sealed class WorkspaceState {public int protocolVersion,revision;public string archiveSha256,baseRevision;public string[] selected;}
     public static RefinementPlan Read(string file){
         var plan=Project.Decode<RefinementPlan>(File.ReadAllText(file,Encoding.UTF8));
         Project.Check(plan!=null&&plan.refinementVersion==1&&plan.selectionRows!=null&&!String.IsNullOrEmpty(plan.scope)&&!String.IsNullOrEmpty(plan.dimension),
             "这份文件不是当前程序支持的生成结果文件，或缺少必要信息。请打开任务目录中的“"+ResultFile+"”。");
-        plan.archiveFolder=Path.GetDirectoryName(Path.GetFullPath(file));plan.Index();return plan;
+        plan.archiveFolder=Path.GetDirectoryName(Path.GetFullPath(file));var index=plan.Index();
+        if(!String.IsNullOrEmpty(plan.agentBaseRevision)){
+            plan.agentSelectedKeys=new List<string>();
+            string stateFile=Path.Combine(plan.archiveFolder,"agent-workspace.json");
+            if(File.Exists(stateFile)){
+                try{
+                    var state=Project.Decode<WorkspaceState>(File.ReadAllText(stateFile,Encoding.UTF8));
+                    string hash;using(var stream=File.OpenRead(file))hash=SourceDocument.Hash(stream);
+                    if(state!=null&&state.protocolVersion==1&&state.archiveSha256==hash&&state.baseRevision==plan.agentBaseRevision&&state.selected!=null&&state.selected.All(index.ContainsKey))
+                        plan.agentSelectedKeys=state.selected.Distinct().ToList();
+                }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
+            }
+        }
+        return plan;
     }
     static bool LocalPath(string p){return !String.IsNullOrEmpty(p)&&p.Length>2&&Char.IsLetter(p[0])&&p[1]==':'&&(p[2]=='\\'||p[2]=='/');}
     static bool OwnsDocument(Project p,Document d){

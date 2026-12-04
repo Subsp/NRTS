@@ -84,6 +84,11 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
     }
     void SelectAgent(){
         if(plan==null)return;
+        var d=dims.SelectedItem as LayerDimension;
+        if(d!=null&&!String.IsNullOrEmpty(plan.agentBaseRevision)){
+            var fresh=RefinementArchive.Read(d.path);
+            plan.agentSelectedKeys=fresh.agentSelectedKeys;
+        }
         var chosen=plan.AgentSuggestedKeys();
         filling=true;
         try{
@@ -222,6 +227,8 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
                     label+=(review!=null&&review.status=="recommended"&&review.selected==r.key?" · Agent 推荐":" · 竞争主张")+" · "+r.direction+" "+r.pathKind+" "+r.via;
                 }
                 if(r.kind=="edge"){var src=data.First(x=>x.key==r.source);var dst=data.First(x=>x.key==r.target);label+="　"+src.name+" — "+dst.name;}
+                if(AgentBatchReview.Supported(plan,r)!=null)label+=" · 已回读";
+                else if(SemanticReview.Required(r))label+=" · 待核";
                 label=reviewState.Caption(r.key)+label;
                 var item=new ListViewItem(label){Name=r.key,Tag=r};items.Add(r.key,item);rows.Items.Add(item);
             }

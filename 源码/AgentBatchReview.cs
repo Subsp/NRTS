@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Text;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -18,6 +20,31 @@ internal static class AgentBatchReview {
             fresh.sha256==original.sha256&&fresh.start<=original.start&&fresh.end>=original.end&&
             !String.IsNullOrWhiteSpace(original.text)&&Flat(fresh.text).Contains(Flat(original.text));
     }
+    sealed class ReadEvent {public string read_id,doc,tool,sha256,unit,text;public int start,end;}
+    sealed class TaskRecord {public int protocolVersion;public string taskType;}
+    static bool Recorded(RefinementPlan plan,AgentSemanticFinding finding){
+        if(String.IsNullOrEmpty(plan.archiveFolder))return false;
+        try{
+            string folder=Path.Combine(plan.archiveFolder,finding.taskDirectory);
+            var task=Project.Decode<TaskRecord>(File.ReadAllText(Path.Combine(folder,"agent-task.json"),Encoding.UTF8));
+            if(task==null||task.protocolVersion!=1||task.taskType!="review_semantics")return false;
+            var records=Project.Decode<List<AgentSemanticFinding>>(File.ReadAllText(Path.Combine(folder,"核验结论.json"),Encoding.UTF8));
+            if(records==null||records.Count(r=>r!=null&&r.key==finding.key&&Project.Json(r)==Project.Json(finding))!=1)return false;
+            var events=File.ReadLines(Path.Combine(folder,"阅读记录.jsonl"),Encoding.UTF8).Where(line=>!String.IsNullOrWhiteSpace(line))
+                .Select(line=>Project.Decode<ReadEvent>(line)).Where(e=>e!=null&&e.read_id!=null).ToLookup(e=>e.read_id);
+            foreach(var proof in finding.evidence){
+                if(proof==null||proof.needsVisualReview||String.IsNullOrWhiteSpace(proof.text)||String.IsNullOrEmpty(proof.read_id))return false;
+                var evs=events[proof.read_id].ToList();
+                if(evs.Count!=1)return false;
+                var ev=evs[0];
+                if(ev.tool!="read_text"||ev.doc!=proof.sourceId||ev.sha256!=proof.sha256||ev.start>proof.start||ev.end<proof.end||ev.text==null)return false;
+                string fragment=ev.text;
+                if(ev.unit=="行")fragment=String.Join("\n",fragment.Split('\n').Skip(proof.start-ev.start).Take(proof.end-proof.start+1));
+                if(!Flat(fragment).Contains(Flat(proof.text)))return false;
+            }
+            return true;
+        }catch(IOException){return false;}catch(ArgumentException){return false;}catch(InvalidOperationException){return false;}
+    }
     internal static AgentSemanticFinding Supported(RefinementPlan plan,RefinementRow row){
         if(!SemanticReview.Required(row)||row.evidence.Any(p=>p.needsVisualReview))return null;
         var matches=(plan.agentSemanticReviews??new List<AgentSemanticFinding>()).Where(x=>x!=null&&x.key==row.key).ToList();
@@ -26,7 +53,7 @@ internal static class AgentBatchReview {
         if(r.verdict!="supported"||String.IsNullOrWhiteSpace(r.reason)||r.evidence==null||
             String.IsNullOrWhiteSpace(r.taskDirectory)||!Regex.IsMatch(r.taskDirectory,@"^独立核验-\d+$")||
             !row.evidence.All(p=>r.evidence.Any(f=>Covers(p,f))))return null;
-        return r;
+        return Recorded(plan,r)?r:null;
     }
     internal static string Stamp(RefinementPlan plan,RefinementRow row,AgentSemanticFinding finding){
         return LayerReview.NoteId(Project.Json(new{candidate=SemanticReview.Fingerprint(plan,row),report=finding}));

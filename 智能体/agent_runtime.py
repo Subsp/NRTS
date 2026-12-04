@@ -47,6 +47,8 @@ def event(folder, stream, kind, **fields):
 
 def task_type(schema):
     fields = schema["properties"]
+    if "patches" in fields:
+        return "repair_draft"
     if "semanticReviews" in fields:
         return "review_semantics"
     if "conflictReviews" in fields:
@@ -65,7 +67,7 @@ def make_contract(folder, prompt, schema, cli, literature=True):
     manifest = folder / "来源清单.json"
     catalog_bytes = manifest.read_bytes() if literature else b""
     catalog = json.loads(catalog_bytes.decode("utf-8-sig")) if literature else {}
-    timeout = 300 if kind in ("resolve_conflicts", "review_semantics") else 900
+    timeout = 300 if kind in ("resolve_conflicts", "review_semantics", "repair_draft") else 900
     if kind == "extract_parameters":
         timeout = 165
     return {
@@ -82,7 +84,7 @@ def make_contract(folder, prompt, schema, cli, literature=True):
                         "documents": [d["id"] for d in catalog.get("documents", [])],
                         "projectWrite": False, "commit": False},
         "budget": {"timeoutSeconds": timeout,
-                   "maxToolCalls": 96 if kind in ("resolve_conflicts", "review_semantics") else 4096},
+                   "maxToolCalls": 96 if kind in ("resolve_conflicts", "review_semantics", "repair_draft") else 4096},
         "completion": {"output": "proposal.json", "requiresDomainValidation": True}
     }
 
