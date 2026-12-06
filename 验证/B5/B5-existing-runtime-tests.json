@@ -1,0 +1,9 @@
+{
+  "baseline": "28bd57ba17178e7c7779f1de8d160b365488ff64",
+  "inTurn": [
+    {"suite": "agent_runtime_regression", "status": "PASS", "exitCode": 0},
+    {"suite": "agent_workspace_regression", "status": "PASS", "exitCode": 0},
+    {"suite": "candidate_issue_regression", "status": "PASS", "exitCode": 0, "initialExitCode": 1, "retryReason": "Windows fixture temporary path length"}
+  ],
+  "b4PriorAcceptance": {"specializedPass": 36, "headlessPass": 21, "desktopNotRun": 5}
+}

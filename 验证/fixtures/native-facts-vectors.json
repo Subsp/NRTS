@@ -1,0 +1,18 @@
+{
+  "canonicalValue": {
+    "quoted": "文字 \n🧪\"",
+    "fields": [
+      null,
+      false,
+      4,
+      {
+        "Z": 1,
+        "A": 0
+      }
+    ]
+  },
+  "canonicalText": "{\"fields\":[null,false,4,{\"A\":0,\"Z\":1}],\"quoted\":\"\\u6587\\u5b57 \\n\\ud83e\\uddea\\\"\"}",
+  "canonicalHash": "2fa9c330b416f7e0fbd648e332589a0555ed597d1da5d1ca7b2ee9596d2f690d",
+  "modernFingerprint": "5b35c8c78b4b58da47621efff55d344cf937c0e1197864c0ef3d6f15a4ad90f4",
+  "legacyFingerprint": "c6c4d88a66d68904b690ba4f7a398e6a2f940ebea22ca240416487f6068e9cdf"
+}

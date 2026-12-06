@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NRTS Benchmark Task v1",
+  "type": "object",
+  "properties": {
+    "benchmarkTaskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "benchmarkTaskVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "benchmarkSuiteId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "benchmarkSuiteVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "taskType": {
+      "type": "string",
+      "minLength": 1
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "datasetFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "projectFixtureId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "projectFixtureFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "taskContractTemplateId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taskContractFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "systemPromptFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "taskPromptFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "toolRegistryFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "knowledgePolicyFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "allowedToolIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "expectedKnowledgeOperations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "expectedFindings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "expectedEvidenceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "expectedHypothesisOutcomes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "expectedCandidateConstraints": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "forbiddenOutcomes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "taskBudgetProfileId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluationProfileId": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "benchmarkTaskId",
+    "benchmarkTaskVersion",
+    "benchmarkSuiteId",
+    "benchmarkSuiteVersion",
+    "taskType",
+    "datasetId",
+    "datasetFingerprint",
+    "projectFixtureId",
+    "projectFixtureFingerprint",
+    "taskContractTemplateId",
+    "taskContractFingerprint",
+    "systemPromptFingerprint",
+    "taskPromptFingerprint",
+    "toolRegistryFingerprint",
+    "knowledgePolicyFingerprint",
+    "allowedToolIds",
+    "expectedKnowledgeOperations",
+    "expectedFindings",
+    "expectedEvidenceRefs",
+    "expectedHypothesisOutcomes",
+    "expectedCandidateConstraints",
+    "forbiddenOutcomes",
+    "taskBudgetProfileId",
+    "evaluationProfileId"
+  ],
+  "additionalProperties": false
+}

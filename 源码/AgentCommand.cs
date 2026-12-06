@@ -7,11 +7,12 @@ using System.Text;
 namespace LayerDesk {
 internal sealed class AgentCommandRequest {
     public int protocolVersion;
-    public string operation,scope,archive,baseRevision;
+    public string operation,scope,archive,baseRevision,expectedArchiveSha256;
     public string[] keys;
 }
 internal static class AgentCommand {
     internal static void Run(string root,string request,string output){
+        ManagedProject.RequireUnmanagedDestination(output);
         // Never give the model an arbitrary output path. The caller owns these paths.
         string prefix=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
         foreach(string file in new[]{request,output})
@@ -30,9 +31,10 @@ internal static class AgentCommand {
     }
 }
 public partial class Project {
-    internal string AgentRevision(){
+    internal string AgentRevision(){return AgentRevisionWithLinks(LinkText);}
+    internal string AgentRevisionWithLinks(string links){
         // Metadata revision is distinct from document bytes, which ProofFiles verifies.
-        return TextHash(Json(new{root=RootId,links=LinkText,dimensions=dimensionText,
+        return TextHash(Json(new{root=RootId,links,dimensions=dimensionText,
             objects=Order.OrderBy(x=>x,StringComparer.Ordinal).Select(id=>new{
                 id,parent=Items[id].Parent,path=Relative(Path.Combine(Items[id].Dir,ObjectFile)),
                 metadata=Items[id].Original,files=Items[id].Files.Select(Relative).OrderBy(x=>x,StringComparer.Ordinal).ToArray()
@@ -62,6 +64,8 @@ public partial class Project {
             var catalog=Decode<RefinementArchive.Catalog>(File.ReadAllText(Path.Combine(Path.GetDirectoryName(archive),"来源清单.json"),Encoding.UTF8));
             Check(catalog!=null&&catalog.projectId==p.RootId&&catalog.scope==scope,"草稿与工程身份不匹配。");
             var plan=RefinementArchive.Read(archive);
+            Check(String.IsNullOrEmpty(request.expectedArchiveSha256)||plan.archiveSha256==request.expectedArchiveSha256,
+                "草稿归档内容已变更。");
             Check(plan.scope==scope,"草稿与作用域不匹配。");
             Check(String.IsNullOrEmpty(plan.agentBaseRevision)||plan.agentBaseRevision==revision,"草稿基线已失效。");
             var index=plan.Index();var keys=new HashSet<string>(request.keys??new string[0]);

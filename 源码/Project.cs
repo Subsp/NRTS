@@ -12,11 +12,15 @@ public class PinMember {
     public string pin {get;set;} public string role {get;set;} public string domain {get;set;} public string net {get;set;}
     public override string ToString(){return String.Join(" · ",new[]{pin,role,domain,net}.Where(s=>!String.IsNullOrWhiteSpace(s)));}
 }
+public sealed class NativeTerminalReference {
+    public string artifactId,snapshotId,memberRef,entityId;
+}
 public class Port {
     internal Port ForCanvas(){var p=(Port)MemberwiseClone();p.sources=(sources??new List<EvidenceSource>()).ToList();return p;}
     public string id {get;set;} public string name {get;set;} public string dimension {get;set;}
     public string side {get;set;}
     public string terminalKind {get;set;} public List<PinMember> members {get;set;}
+    public NativeTerminalReference nativeTerminal {get;set;}
     public List<EvidenceSource> sources {get;set;}
 }
 public class Part {
@@ -61,6 +65,7 @@ public class EvidenceSource {
     public string documentId {get;set;}
     public string bindingRole;
     public RevisionScope versionScope {get;set;}
+    public NativeDesignScope designScope {get;set;}
     public string observation {get;set;} public int[] region {get;set;}
     public string sourceId {get;set;}
     public string owner {get;set;} public string file {get;set;} public string location {get;set;}
@@ -69,6 +74,7 @@ public class EvidenceSource {
 public class RevisionScope {
     public string component,revision,anchor,file,owner,location,excerpt,sha256,documentId;
     public int start,end;
+    public NativeDesignScope designScope;
 }
 public class Relations { public List<Edge> edges {get;set;} public List<RefinementRow> layerSketches {get;set;} public List<IdentityDecision> identityHistory {get;set;} }
 public class DiagramState {
@@ -123,6 +129,15 @@ public partial class Project {
         if(path.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))return @"\\"+path.Substring(8);
         return path.StartsWith(@"\\?\")?path.Substring(4):path;
     }
+    internal static string NormalOutputPath(string path){
+        string normal=NormalPath(path);
+        string root=Path.GetPathRoot(normal)??"";
+        Check(!normal.StartsWith(@"\\.\",StringComparison.Ordinal)&&
+            normal.IndexOf(':',normal.Length>1&&normal[1]==':'?2:0)<0&&
+            !normal.Substring(root.Length).Split('\\','/').Any(n=>n==".."||n.Length>0&&n.TrimEnd(' ','.')!=n),
+            "输出路径不能包含设备路径、别名、上级跳转或替代数据流。");
+        return normal;
+    }
     static string Read(string f){f=DiskPath(f);return File.Exists(f)?File.ReadAllText(f,Encoding.UTF8):null;}
     static void MoveDirectory(string from,string to){
         bool extend=Math.Max(from.Length,to.Length)>=238;
@@ -150,15 +165,18 @@ public partial class Project {
         return Path.Combine(parent,"_"+(length==0?"obj":readable.Substring(0,length))+"~"+hash);
     }
     internal static void WriteNew(string path,string text){
+        ManagedProject.RequireUnmanagedDestination(path);
         using(var stream=new FileStream(DiskPath(path),FileMode.CreateNew,FileAccess.Write,FileShare.None))
         using(var writer=new StreamWriter(stream,new UTF8Encoding(false),1024,true)){writer.Write(text);writer.Flush();stream.Flush(true);}
     }
     public static void Write(string file,string content,string expected){
+        ManagedProject.RequireUnmanagedDestination(file);
         string hash; using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(file).ToUpperInvariant()))).Replace("-","");}
         using(var gate=new Mutex(false,"Local\\LayerDesk-"+hash)){
             bool locked=false;
             try{ try{locked=gate.WaitOne(3000);}catch(AbandonedMutexException){locked=true;}
                 Check(locked,"等待保存文件“"+file+"”超时。请稍后重试。");
+                ManagedProject.RequireUnmanagedDestination(file);
                 Check(Read(file)==expected,"文件“"+file+"”的内容与当前窗口读取时不同，无法继续保存。请先保留当前编辑内容，刷新后核对差异，再重新编辑。");
                 string tmp=DiskPath(Path.Combine(Path.GetDirectoryName(file),".layer-"+Path.GetRandomFileName()));
                 file=DiskPath(file);
@@ -173,8 +191,12 @@ public partial class Project {
     }
     public Project(string root,bool repairLinks=false){
         string absolute=NormalPath(Path.GetFullPath(root));Root=absolute.Length>Path.GetPathRoot(absolute).Length?absolute.TrimEnd(Path.DirectorySeparatorChar):absolute; Check(File.Exists(DiskPath(Path.Combine(Root,ObjectFile))),"未能在目录“"+Root+"”中找到“对象.json”。请确认文件存在且当前账户可访问，再打开工程根目录。");
-        using(new ProjectGate(Root)){
-        RecoverPending();LoadDimensions();
+        using(var gate=new ProjectGate(Root)){
+        if(gate.Managed!=null){
+            var rootPart=Decode<Part>(Read(Path.Combine(Root,ObjectFile)));
+            ManagedProject.CheckProjectIdentity(gate.Managed,rootPart==null?null:rootPart.id);
+        }
+        RequireNoLegacyJournal();LoadDimensions();
         Scan(Root,null); RootId=Order[0]; LinkText=Read(Path.Combine(Root,LinksFile)); try{Links=ReadLinks(repairLinks?null:LinkText);}catch(Exception ex){LinkDiagnostic=ex.Message;Links=ReadLinks(null);}
         LayoutText=Read(Path.Combine(Root,LayoutFile)); CheckSchema(LayoutText,LayoutFile);Layout=LayoutText==null?new DiagramState():Decode<DiagramState>(LayoutText);
         Check(Layout!=null&&Layout.positions!=null&&Layout.folded!=null,"视图文件格式无效。");
@@ -307,6 +329,13 @@ public partial class Project {
         }
         return false;
     }
+    internal void ImportDocument(string objectId,string file){using(BeginEdit()){
+        var fresh=new Project(Root);
+        Check(fresh.Items.ContainsKey(objectId),"目标对象已移除。");
+        string name=Path.GetFileName(file);
+        Check(!Reserved(name),"此名称由工程格式使用，请先更名。");
+        File.Copy(file,Path.Combine(fresh.Items[objectId].Dir,name),false);
+    }}
     public string MoveDocument(string from,string file,string to,string directory){using(BeginEdit()){
         var fresh=new Project(Root);
         Check(fresh.LinkDiagnostic==null,"请先修复隔离的关系文件。");
@@ -370,19 +399,8 @@ public partial class Project {
         return target;
     }
     public void SaveLayout(){using(BeginEdit()){var data=LayoutText==null?new Dictionary<string,object>():Decode<Dictionary<string,object>>(LayoutText);data["positions"]=Layout.positions;data["folded"]=Layout.folded;data["sourceCodes"]=Layout.sourceCodes;SaveScopedLayouts(data);string t=Json(data);Write(Path.Combine(Root,LayoutFile),t,LayoutText);LayoutText=t;}}
-    internal void RememberCodes(Dictionary<string,int> codes){if(canvasProjection||LinkDiagnostic!=null)return;
-
-        if(codes.Count==0)return;
-        var previous=Layout.sourceCodes;
-        if(previous!=null&&previous.Count==codes.Count&&codes.All(p=>previous.ContainsKey(p.Key)&&previous[p.Key]==p.Value))return;
-        // Save just this property, leaving manual positions and unknown view settings intact.
-        var data=LayoutText==null?new Dictionary<string,object>{{"positions",Layout.positions},{"folded",Layout.folded}}:Decode<Dictionary<string,object>>(LayoutText);
-        data["sourceCodes"]=codes;string next=Json(data);
-        try{using(BeginEdit()){Write(Path.Combine(Root,LayoutFile),next,LayoutText);LayoutText=next;}}
-        catch(UnauthorizedAccessException){/* A read-only project can still display sources. */}
-        catch(InvalidDataException){/* A different view was saved between reading and writing. */}
-        catch(IOException){/* The directory watcher will load a concurrently saved view. */}
-        Layout.sourceCodes=codes;
+    internal void RememberCodes(Dictionary<string,int> codes){
+        if(!canvasProjection&&LinkDiagnostic==null&&codes.Count>0)Layout.sourceCodes=codes;
     }
     public string AddPart(string parent,string name){return AddPart(parent,name,null);}
     public string AddPart(string parent,string name,List<EvidenceSource> sources){using(BeginEdit()){
@@ -421,12 +439,7 @@ public partial class Project {
         MoveDirectory(source,target);
     }}
     public static string Create(string path,string name){
-        string dir=ObjectDirectory(path,name);
-        Check(!Directory.Exists(DiskPath(dir))&&!File.Exists(DiskPath(dir)),"目标位置已有同名文件或目录。");
-        string stage=Path.Combine(path,".layer-"+Key());Directory.CreateDirectory(DiskPath(stage));
-        try{WriteNew(Path.Combine(stage,ObjectFile),Json(new Part{id=Key(),name=name,ports=new List<Port>()}));WriteNew(Path.Combine(stage,LinksFile),Json(new Relations{edges=new List<Edge>()}));WriteNew(Path.Combine(stage,DimensionFile),Json(Defaults()));MoveDirectory(stage,dir);}
-        finally{if(Directory.Exists(DiskPath(stage))){foreach(string nameInStage in new[]{ObjectFile,LinksFile,DimensionFile}){string f=DiskPath(Path.Combine(stage,nameInStage));if(File.Exists(f))File.Delete(f);}Directory.Delete(DiskPath(stage));}}
-        return dir;
+        throw new KnowledgeError("project.write_required","旧版新建入口不能创建未纳管的工程。");
     }
 }
 }

@@ -75,7 +75,7 @@ internal sealed class ParameterDialog:WorkbenchForm {
     }
     void Export(){var prompt=ParameterAgent.Prompt(doc,Pages(),question.Text);
         Browse("导出",()=>new SaveFileDialog{FileName=Path.GetFileNameWithoutExtension(file)+".task.txt",Filter="文本任务|*.txt"},
-            path=>{File.WriteAllText(path,prompt,new UTF8Encoding(false));status.Text="提取任务已导出，包含提取要求、所选文字、位置和结果格式。";});}
+            path=>{ManagedProject.RequireUnmanagedDestination(path);File.WriteAllText(path,prompt,new UTF8Encoding(false));status.Text="提取任务已导出，包含提取要求、所选文字、位置和结果格式。";});}
     void Import(){var pages=Pages();string asked=question.Text,selected=range.Text;
         Browse("导入",()=>new OpenFileDialog{Filter="模型结果|*.json|所有文件|*.*"},path=>{
             Project.Check(!working&&asked==question.Text&&selected==range.Text,"当前任务已改变，请重新选择要导入的结果。");

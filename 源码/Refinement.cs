@@ -19,8 +19,9 @@ public sealed class RefinementProof {
             region.All(x=>x>=0&&x<=1000)&&region[0]<region[2]&&region[1]<region[3];
     }
     public RevisionScope versionScope;
+    public NativeDesignScope designScope;
     public EvidenceSource Citation(){return new EvidenceSource{documentId=documentId,owner=owner,file=doc,location=location,sha256=sha256,excerpt=text,sourceId=sourceId,versionScope=versionScope,
-        observation=needsVisualReview?observation:null,region=needsVisualReview?region:null};}
+        designScope=designScope,observation=needsVisualReview?observation:null,region=needsVisualReview?region:null};}
 }
 public sealed class RefinementRow {
     public string bindingRole;
@@ -104,6 +105,7 @@ public sealed class RefinementPlan {
     public List<LayerReading> readings;
     public Dictionary<string,string> previousDecisions;
     internal string archiveFolder,decisionFile;
+    internal string archiveFile,archiveSha256;
     internal Dictionary<string,SemanticReview.Event> visualEvents;
     internal Dictionary<string,RefinementArchive.Document> visualDocuments;
     internal Dictionary<string,SemanticDecision> approvals=new Dictionary<string,SemanticDecision>();
@@ -184,6 +186,7 @@ public partial class Project {
                 (!String.IsNullOrWhiteSpace(proof.text)||Field(e,"observation")==proof.observation&&e.ContainsKey("region")&&Json(e["region"])==Json(proof.region)));
             if(same!=null){
                 if(proof.versionScope!=null&&(!same.ContainsKey("versionScope")||same["versionScope"]==null)){same["versionScope"]=Raw(proof.versionScope);changed=true;}
+                if(proof.designScope!=null&&(!same.ContainsKey("designScope")||same["designScope"]==null)){same["designScope"]=Raw(proof.designScope);changed=true;}
                 continue;
             }
             var citation=proof.Citation();citation.bindingRole=bindingRole;entries.Add(Raw(citation));changed=true;
@@ -206,6 +209,7 @@ public partial class Project {
         readonly Dictionary<string,FileStream> handles=new Dictionary<string,FileStream>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,string> hashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,string[]> lines=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string,NativeDesignSnapshot> designs=new Dictionary<string,NativeDesignSnapshot>(StringComparer.OrdinalIgnoreCase);
         public void Verify(string path,RefinementProof proof){
             path=DiskPath(path);
             if(!handles.ContainsKey(path)){
@@ -216,6 +220,8 @@ public partial class Project {
             var ext=Path.GetExtension(path).ToLowerInvariant();
             bool text=SourceDocument.HasSourceLines(path);
             bool slide=SourceDocument.IsPresentation(path);
+            bool design=SourceDocument.IsEasyEda(path);
+            Check(design||proof.designScope==null,"普通文献不具有原生设计作用域。");
             Check(text||slide||new[]{".pdf",".png",".jpg",".jpeg",".webp"}.Contains(ext),"无法核对该格式的证据。");
             string at=text?"第"+proof.start+"-"+proof.end+"行":"第"+proof.start+"页";
             Check(proof.start>0&&proof.end>=proof.start&&at==proof.location&&(text||proof.start==proof.end),"来源文件“"+proof.doc+"”的引用位置无法核对：记录为“"+proof.location+"”。请检查页码或起止行号是否与建议中的位置记录一致。");
@@ -226,10 +232,15 @@ public partial class Project {
             }
             string[] contents;
             if(!lines.TryGetValue(path,out contents)){
-                contents=ext==".pdf"?PdfPages.Read(File.ReadAllBytes(path)):slide?SourceDocument.SlideText(File.ReadAllBytes(path)):SourceDocument.IsEasyEda(path)?SourceDocument.DesignLines(File.ReadAllBytes(path)):
+                if(design)designs.Add(path,SourceDocument.DesignSnapshot(SourceDocument.ReadSnapshot(path,CancellationToken.None)));
+                contents=ext==".pdf"?PdfPages.Read(File.ReadAllBytes(path)):slide?SourceDocument.SlideText(File.ReadAllBytes(path)):design?designs[path].Lines:
                     Regex.Split(File.ReadAllText(path),@"\r\n|[\r\n\v\f\x1C-\x1E\x85\u2028\u2029]");lines.Add(path,contents);
             }
             Check(proof.end<=contents.Length,"引用超出原件范围。");
+            if(design&&!designs[path].Matches(proof.start,proof.end,proof.designScope)){
+                var error=new InvalidDataException("原生设计引文的图页范围或结构归属与原件不符。请重新读取当前原件并生成建议。");
+                error.Data["issueCode"]="evidence.design_scope_invalid";throw error;
+            }
             if((slide||ext==".pdf")&&proof.needsVisualReview){Check(proof.HasVisualObservation(),"图面引证缺少观察或有效的图面范围。");return;}
             Check(!proof.needsVisualReview,"行文本没有对应图页。");
             Check(!String.IsNullOrWhiteSpace(proof.text),"文本引文为空。");
@@ -250,6 +261,7 @@ public partial class Project {
         return results;
     }
     int CommitRefinement(RefinementPlan plan,IEnumerable<string> checkedKeys,ProofFiles proofFiles,bool checkOnly=false,List<AdoptionResult> results=null){
+        if(!checkOnly)using(BeginEdit()){}
         Check(LinkDiagnostic==null,"关系文件已隔离，请先修复："+LinkDiagnostic);
         if(!String.IsNullOrEmpty(plan.agentBaseRevision))Check(AgentRevision()==plan.agentBaseRevision,"工程基线已变更，请更新草稿。");
         var index=plan.Index();var selected=new HashSet<string>(checkedKeys);
@@ -292,13 +304,16 @@ public partial class Project {
                 string path;Check(files.TryGetValue(proof.owner+"\n"+proof.doc,out path)&&File.Exists(DiskPath(path)),"在本次对象范围内找不到来源文件“"+proof.doc+"”。请核对文件是否仍在本次范围包含的对象资料中，以及相关引用是否完整，再重新生成建议。");
                 CheckLocation(Path.GetDirectoryName(path));Check(!IsLink(path),"原件已改为链接。");
                 proofFiles.Verify(path,proof);
-                string actualId=DocumentId(proof.owner,proof.doc);Check(String.IsNullOrEmpty(proof.documentId)||actualId==proof.documentId,"文献身份已变更："+proof.doc);proof.documentId=actualId;
+                string actualId=DocumentId(proof.owner,proof.doc);
+                Check(actualId==proof.documentId||!SourceDocument.IsEasyEda(path)&&String.IsNullOrEmpty(proof.documentId),"文献身份已变更或缺失："+proof.doc);
+                proof.documentId=actualId;
                 var v=proof.versionScope;
                 if(v!=null){
                     Check(!String.IsNullOrWhiteSpace(v.component)&&!String.IsNullOrWhiteSpace(v.revision)&&SemanticReview.VersionAnchor(v.component,v.revision,v.excerpt)&&
                         files.TryGetValue(v.owner+"\n"+v.file,out path)&&File.Exists(DiskPath(path)),"缺少可核对的部件版本依据。");
                     CheckLocation(Path.GetDirectoryName(path));Check(!IsLink(path),"版本依据已改为链接。");
-                    proofFiles.Verify(path,new RefinementProof{start=v.start,end=v.end,location=v.location,sha256=v.sha256,text=v.excerpt});
+                    Check(!SourceDocument.IsEasyEda(path)||v.documentId==DocumentId(v.owner,v.file),"版本依据的文献身份已变更或缺失："+v.file);
+                    proofFiles.Verify(path,new RefinementProof{start=v.start,end=v.end,location=v.location,sha256=v.sha256,text=v.excerpt,designScope=v.designScope});
                 }
             }
             var versions=r.evidence.Where(p=>p.versionScope!=null).Select(p=>p.versionScope).ToList();
@@ -370,8 +385,7 @@ public partial class Project {
                 if(plan.dimension=="示意图"&&rule.basis.Contains("多处原文归纳"))
                     Check(r.pathKind=="示意关联"&&String.IsNullOrWhiteSpace(r.claimLevel),"示意图关系的通路性质或交付级别无效。");
                 if(plan.dimension==Electric&&rule.basis.Contains("文本网络表")&&r.relationType=="同网连接")
-                    Check(index[r.source].members.Concat(index[r.target].members).All(m=>(m.net??"").Trim()==r.carrier.Trim()),
-                        "同网关系与端口逐脚记录的作用域网名不一致："+r.name);
+                    RequireScopedSameNet(index[r.source].members.Concat(index[r.target].members),r.carrier,r.name);
                 if(r.relationType=="接口配接"&&plan.dimension==Electric&&rule.basis.Contains("文本网络表")){
                     Check(r.direction=="无向"&&index[r.source].terminalKind=="网络或边界"&&index[r.target].terminalKind=="网络或边界"&&
                         (r.pathKind=="直接"&&String.IsNullOrWhiteSpace(r.via)||r.pathKind=="经中介"&&!String.IsNullOrWhiteSpace(r.via))&&

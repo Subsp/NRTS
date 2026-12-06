@@ -69,12 +69,21 @@ internal static class SemanticReview {
         var seq=value as System.Collections.IEnumerable;
         return seq!=null&&!(value is string)?seq.Cast<object>().Select(Canonical).ToArray():value;
     }
+    internal static void OmitUnspecifiedDesignScope(Dictionary<string,object> proof){
+        object scope;
+        if(proof.TryGetValue("designScope",out scope)&&scope==null)proof.Remove("designScope");
+        object version;Dictionary<string,object> versionFields;
+        if(proof.TryGetValue("versionScope",out version)&&(versionFields=version as Dictionary<string,object>)!=null&&
+            versionFields.TryGetValue("designScope",out scope)&&scope==null)versionFields.Remove("designScope");
+    }
     internal static string Fingerprint(RefinementPlan plan,RefinementRow row,Dictionary<string,RefinementRow> index=null){
         var seen=new HashSet<string>();index=index??plan.Index();var values=new List<object>{plan.scope,plan.dimension,plan.policyVersion,plan.definition};
         var stack=new Stack<RefinementRow>();stack.Push(row);
         while(stack.Count>0){var item=stack.Pop();if(!seen.Add(item.key))continue;
             var raw=Project.Decode<Dictionary<string,object>>(Project.Json(item));raw.Remove("semanticReview");
-            foreach(var p in ((System.Collections.IEnumerable)raw["evidence"]).Cast<Dictionary<string,object>>())p.Remove("documentId");
+            foreach(var p in ((System.Collections.IEnumerable)raw["evidence"]).Cast<Dictionary<string,object>>()){
+                p.Remove("documentId");OmitUnspecifiedDesignScope(p);
+            }
             values.Add(raw);
             foreach(var id in item.Dependencies())if(index.ContainsKey(id))stack.Push(index[id]);
         }
@@ -105,7 +114,7 @@ internal static class SemanticReview {
             if(last!=null&&last.verdict=="支持"&&!String.IsNullOrWhiteSpace(last.reason)&&AgentBatchReview.Matches(plan,row,last)&&(!row.evidence.Any(p=>p.needsVisualReview)||last.visualChecked)){
                 plan.approvals[row.key]=last;continue;
             }
-            if(last==null&&AgentBatchReview.Supported(plan,row)!=null){batch.Add(row);continue;}
+            if((last==null||last.method=="agent-assisted-batch"&&last.verdict=="支持")&&AgentBatchReview.Supported(plan,row)!=null){batch.Add(row);continue;}
             pending.Enqueue(Tuple.Create(row,fp,last));
         }
         if(batch.Count>0){

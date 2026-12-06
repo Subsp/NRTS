@@ -113,7 +113,7 @@ internal static class CopyWindowProbe {
             using(var draft=new LayerDraftWindow(p,p.RootId,(a,b)=>{},()=>{},(a,b,c)=>{})){
                 var manifest=Path.Combine(path,"示例草稿.json");
                 File.WriteAllText(manifest,Project.Json(new LayerManifest{scope=p.RootId,dimensions=new List<LayerDimension>{new LayerDimension{id=Project.Electric,name="电子"}},skipped=new string[0],errors=new[]{"缺少能确认这条连接的引脚记录，需要核对原文。"}}));
-                draft.LoadManifest(manifest);Layout(draft,"草稿",pct,ButtonNamed(draft,"打开选中原文"),ButtonNamed(draft,"应用勾选项"),ButtonNamed(draft,"勾选全部建议"));
+                draft.LoadManifest(manifest);Layout(draft,"草稿",pct,ButtonNamed(draft,"打开选中原文"),ButtonNamed(draft,"应用勾选项"),ButtonNamed(draft,"勾选 Agent 建议"));
             }
             using(var parameter=new ParameterDialog(p,p.RootId,source)){
                 parameter.Show();Wait(()=>ButtonNamed(parameter,"开始提取").Enabled);

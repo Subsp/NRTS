@@ -15,8 +15,9 @@ def pdf_document(data):
         raise ValueError("缺少文档渲染依赖，请运行发行目录的 环境检查.ps1") from error
     return PdfDocument(data)
 
-from easyeda import EXTENSIONS as EASYEDA, design_lines
+from easyeda import EXTENSIONS as EASYEDA, design_snapshot, range_context
 import slides
+from project_output import output_path
 
 
 TEXT = {".txt", ".md", ".csv", ".tsv", ".svg", ".dxf", ".net", ".kicad_sch",
@@ -31,7 +32,7 @@ def read_json(path):
 
 
 def save(path, value):
-    Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    output_path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def text(value):
@@ -71,7 +72,7 @@ class Source:
             self.lines = content.splitlines()
             self.data = None
         elif self.ext in EASYEDA:
-            self.lines = list(design_lines(self.data))
+            self.lines, self.design_scopes = design_snapshot(self.data)
             self.data = None
         self.unit = "行" if self.ext in TEXT | EASYEDA else "页"
         if self.unit == "行":
@@ -131,7 +132,7 @@ class Source:
 class Reader:
     def __init__(self, catalog, output):
         self.sources = {d["id"]:d for d in catalog["documents"]}
-        self.output = Path(output)
+        self.output = output_path(output, directory=True)
         self.cache = {}
         self.board_progress = catalog.get("boardProgress", False)
         self.read_docs = set()
@@ -187,6 +188,9 @@ class Reader:
             last = first+fragment.count("\n") if src.unit=="行" else end
             event.update(start=first,end=last,requestedStart=start,requestedEnd=end,text=fragment,offset=offset,
                          nextOffset=offset+len(fragment) if offset+len(fragment)<len(body) else None)
+            if src.ext in EASYEDA:
+                event["documentId"] = self.sources[key].get("documentId")
+                event["designContexts"] = range_context(src.design_scopes, first, last)
         elif name == "view_page":
             page = integer(args["page"],1,src.count,"页码")
             region = args.get("region",[0,0,1000,1000])
@@ -201,7 +205,7 @@ class Reader:
             raise ValueError("未知读取工具")
         if name in ("read_text","view_page") or name=="inspect_document" and src.count==0:
             event["read_id"] = uuid4().hex[:16]
-        with (self.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
+        with output_path(self.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
             stream.write(json.dumps(event,ensure_ascii=False)+"\n")
         if self.board_progress and "read_id" in event and key not in self.read_docs:
             board_event(self.output, "read", key)
@@ -211,7 +215,7 @@ class Reader:
 
 def board_event(directory, task, value=None):
     # The desktop tails this small journal instead of repeatedly decoding full evidence pages.
-    with (directory/"建立进度.jsonl").open("a", encoding="utf-8") as stream:
+    with output_path(directory/"建立进度.jsonl").open("a", encoding="utf-8") as stream:
         stream.write(json.dumps({"task":task, "value":value}, ensure_ascii=False)+"\n")
 
 
@@ -254,7 +258,7 @@ def serve(manifest):
             try:
                 result = {"content":gate.call(reader,params["name"],params.get("arguments",{}))}
             except Exception as error:
-                with (reader.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
+                with output_path(reader.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
                     stream.write(json.dumps({"tool":params.get("name"),"doc":params.get("arguments",{}).get("doc"),"error":str(error)},ensure_ascii=False)+"\n")
                 result = {"content":[text(str(error))],"isError":True}
         elif method in ("resources/list","resources/templates/list"):

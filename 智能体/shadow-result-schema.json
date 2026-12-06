@@ -1,0 +1,421 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "taskId": {
+      "type": "string"
+    },
+    "terminalStatus": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "blocked",
+        "failed",
+        "cancelled",
+        "timed_out"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "status"
+        ]
+      }
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "issueRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "hypothesisRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "evaluationRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "dependencyTraceRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "toolId": {
+            "type": "string",
+            "enum": [
+              "dependency.trace",
+              "dependency.closure"
+            ]
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "recordRef": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "fingerprint"
+                ]
+              },
+              "scope": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "maxDepth": {
+                "type": "integer"
+              },
+              "maxNodes": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "edgeKinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "direction": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recordRef"
+            ]
+          },
+          "outputFingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolId",
+          "arguments",
+          "outputFingerprint"
+        ]
+      }
+    },
+    "candidatePreviewRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "previewFingerprint": {
+            "type": "string"
+          },
+          "candidateRevisionRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "fingerprint"
+            ]
+          },
+          "validationRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "fingerprint"
+            ]
+          },
+          "changePlanRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "fingerprint"
+            ]
+          },
+          "dependencyClosureFingerprint": {
+            "type": "string"
+          },
+          "dependencyQuery": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "recordRef": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "fingerprint"
+                ]
+              },
+              "scope": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "maxDepth": {
+                "type": "integer"
+              },
+              "maxNodes": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "offset": {
+                "type": "integer"
+              },
+              "edgeKinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "direction": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recordRef"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready_for_human_review_preparation"
+            ]
+          }
+        },
+        "required": [
+          "previewFingerprint",
+          "candidateRevisionRef",
+          "validationRef",
+          "changePlanRef",
+          "dependencyClosureFingerprint",
+          "dependencyQuery",
+          "status"
+        ]
+      }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "status"
+        ]
+      }
+    },
+    "blockedReasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "auditRunRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentRunId": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentRunId",
+        "fingerprint"
+      ]
+    }
+  },
+  "required": [
+    "taskId",
+    "terminalStatus",
+    "summary",
+    "findings",
+    "evidenceRefs",
+    "issueRefs",
+    "hypothesisRefs",
+    "evaluationRefs",
+    "dependencyTraceRefs",
+    "candidatePreviewRefs",
+    "unresolvedQuestions",
+    "blockedReasons",
+    "limitations",
+    "auditRunRef"
+  ],
+  "title": "ShadowTaskResultV1"
+}

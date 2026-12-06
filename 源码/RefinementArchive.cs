@@ -26,18 +26,23 @@ internal static class RefinementArchive {
     }
     sealed class WorkspaceState {public int protocolVersion,revision;public string archiveSha256,baseRevision;public string[] selected;}
     public static RefinementPlan Read(string file){
-        var plan=Project.Decode<RefinementPlan>(File.ReadAllText(file,Encoding.UTF8));
+        file=Path.GetFullPath(file);
+        RefinementPlan plan;string archiveSha256;
+        using(var stream=File.OpenRead(file)){
+            archiveSha256=SourceDocument.Hash(stream);
+            stream.Position=0;
+            using(var reader=new StreamReader(stream,Encoding.UTF8))plan=Project.Decode<RefinementPlan>(reader.ReadToEnd());
+        }
         Project.Check(plan!=null&&plan.refinementVersion==1&&plan.selectionRows!=null&&!String.IsNullOrEmpty(plan.scope)&&!String.IsNullOrEmpty(plan.dimension),
             "这份文件不是当前程序支持的生成结果文件，或缺少必要信息。请打开任务目录中的“"+ResultFile+"”。");
-        plan.archiveFolder=Path.GetDirectoryName(Path.GetFullPath(file));var index=plan.Index();
+        plan.archiveFile=file;plan.archiveSha256=archiveSha256;plan.archiveFolder=Path.GetDirectoryName(file);var index=plan.Index();
         if(!String.IsNullOrEmpty(plan.agentBaseRevision)){
             plan.agentSelectedKeys=new List<string>();
             string stateFile=Path.Combine(plan.archiveFolder,"agent-workspace.json");
             if(File.Exists(stateFile)){
                 try{
                     var state=Project.Decode<WorkspaceState>(File.ReadAllText(stateFile,Encoding.UTF8));
-                    string hash;using(var stream=File.OpenRead(file))hash=SourceDocument.Hash(stream);
-                    if(state!=null&&state.protocolVersion==1&&state.archiveSha256==hash&&state.baseRevision==plan.agentBaseRevision&&state.selected!=null&&state.selected.All(index.ContainsKey))
+                    if(state!=null&&state.protocolVersion==1&&state.archiveSha256==plan.archiveSha256&&state.baseRevision==plan.agentBaseRevision&&state.selected!=null&&state.selected.All(index.ContainsKey))
                         plan.agentSelectedKeys=state.selected.Distinct().ToList();
                 }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
             }

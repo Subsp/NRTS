@@ -1,0 +1,194 @@
+[
+  {
+    "case": "L1",
+    "dimension": "示意图",
+    "doc": "synthetic-l1",
+    "windows": {
+      "read-a": {
+        "start": 11,
+        "end": 13,
+        "lines": {
+          "11": "The prototype uses a round base.",
+          "12": "A blue stripe is marked.",
+          "13": "The note ends here."
+        }
+      }
+    },
+    "evidence": [
+      {
+        "id": "L1-moved",
+        "read_id": "read-a",
+        "text": "The prototype uses a round base.",
+        "start": 13,
+        "end": 13,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      },
+      {
+        "id": "L1-valid",
+        "read_id": "read-a",
+        "text": "A blue stripe is marked.",
+        "start": 12,
+        "end": 12,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      }
+    ]
+  },
+  {
+    "case": "L2",
+    "dimension": "示意图",
+    "doc": "synthetic-l2",
+    "windows": {
+      "read-b": {
+        "start": 21,
+        "end": 22,
+        "lines": {
+          "21": "A dry sample was weighed.",
+          "22": "The bench is level."
+        }
+      },
+      "read-c": {
+        "start": 51,
+        "end": 52,
+        "lines": {
+          "51": "The model tray is empty.",
+          "52": "A green tab is visible."
+        }
+      }
+    },
+    "evidence": [
+      {
+        "id": "L2-left",
+        "read_id": "read-b",
+        "text": "A dry sample was weighed.",
+        "start": 22,
+        "end": 22,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      },
+      {
+        "id": "L2-right",
+        "read_id": "read-c",
+        "text": "A green tab is visible.",
+        "start": 51,
+        "end": 51,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      }
+    ]
+  },
+  {
+    "case": "L3",
+    "dimension": "示意图",
+    "doc": "synthetic-l3",
+    "windows": {
+      "read-d": {
+        "start": 41,
+        "end": 42,
+        "lines": {
+          "41": "The sample is blue.",
+          "42": "The sample is yellow."
+        }
+      }
+    },
+    "evidence": [
+      {
+        "id": "L3-missing",
+        "read_id": "read-d",
+        "text": "The sample is red.",
+        "start": 41,
+        "end": 41,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      }
+    ]
+  },
+  {
+    "case": "V1",
+    "dimension": "示意图",
+    "doc": "synthetic-v1",
+    "windows": {
+      "read-e": {
+        "start": 31,
+        "end": 32,
+        "lines": {
+          "31": "The practice fixture is listed. The unrelated schedule is R7.",
+          "32": "An optional bracket is listed."
+        }
+      }
+    },
+    "evidence": [
+      {
+        "id": "V1-anchor",
+        "read_id": "read-e",
+        "text": "The practice fixture is listed. The unrelated schedule is R7.",
+        "start": 31,
+        "end": 31,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      },
+      {
+        "id": "V1-target",
+        "read_id": "read-e",
+        "text": "An optional bracket is listed.",
+        "start": 32,
+        "end": 32,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": {
+          "component": "Practice fixture",
+          "revision": "R7",
+          "anchor": "The practice fixture is listed. The unrelated schedule is R7."
+        }
+      }
+    ]
+  },
+  {
+    "case": "V2",
+    "dimension": "示意图",
+    "doc": "synthetic-v2",
+    "windows": {
+      "read-f": {
+        "start": 31,
+        "end": 32,
+        "lines": {
+          "31": "The training drawing revision R8 describes a tray.",
+          "32": "An optional bracket is listed."
+        }
+      }
+    },
+    "evidence": [
+      {
+        "id": "V2-anchor",
+        "read_id": "read-f",
+        "text": "The training drawing revision R8 describes a tray.",
+        "start": 31,
+        "end": 31,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": null
+      },
+      {
+        "id": "V2-target",
+        "read_id": "read-f",
+        "text": "An optional bracket is listed.",
+        "start": 32,
+        "end": 32,
+        "roles": [],
+        "observation": "Synthetic observation.",
+        "versionScope": {
+          "component": "Sample pack",
+          "revision": "R8",
+          "anchor": "The training drawing revision R8 describes a tray."
+        }
+      }
+    ]
+  }
+]

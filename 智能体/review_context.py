@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
+from project_output import output_path
+
 
 def digest(data):
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -69,7 +71,8 @@ def previous_run(base, run, catalog, result):
 
 
 def remember_run(pointer, run):
-    tmp=pointer.with_suffix("."+uuid4().hex+".tmp")
+    pointer=output_path(pointer)
+    tmp=output_path(pointer.with_suffix("."+uuid4().hex+".tmp"))
     tmp.write_text(json.dumps({"folder":run.name},ensure_ascii=False),encoding="utf-8")
     tmp.replace(pointer)
 

@@ -2,8 +2,6 @@
 from pathlib import Path
 from hashlib import sha256
 import json
-import os
-import tempfile
 from diagnostics import ReviewIssues
 
 
@@ -64,42 +62,25 @@ def default_proof_issues(edge, definition, proofs):
     if missing:
         issues.add("evidence.roles_missing","所引证据尚未标明以下事实角色："+"、".join(sorted(missing)))
     return issues
-def project_rules(root):
+def project_rules(root, *, persist_defaults=False):
+    if persist_defaults:
+        raise ValueError("旧版 Agent 不能在正式工程内持久化维度默认值")
     if root is None:
         return RULES
     root=Path(root)
     if not (root/"对象.json").is_file():
         raise ValueError(f"工程中缺少对象.json：{root}")
     file=root/"维度.json"
-    if not file.exists():
+    if file.exists():
+        registry=json.loads(file.read_text(encoding="utf-8-sig"))
+    else:
         template = RULE_FILE.read_bytes()
         current = json.loads(template.decode("utf-8-sig"))
-        snapshot = {
+        registry = {
             "schemaVersion": 1, "policyVersion": current["version"],
             "baselineHash": sha256(template).hexdigest(), "history": [],
             "dimensions": {k: {**v, "name": k} for k, v in current["dimensions"].items()},
         }
-        # Publish a complete snapshot, without replacing another writer's baseline.
-        with tempfile.NamedTemporaryFile(dir=root, prefix=".layer-", delete=False) as output:
-            temporary = Path(output.name)
-            try:
-                output.write(json.dumps(snapshot, ensure_ascii=False, indent=2).encode())
-                output.flush()
-                os.fsync(output.fileno())
-            except BaseException:
-                output.close()
-                temporary.unlink(missing_ok=True)
-                raise
-        try:
-            if os.name == "nt":
-                temporary.rename(file)
-            else:
-                os.link(temporary, file)
-        except FileExistsError:
-            pass
-        finally:
-            temporary.unlink(missing_ok=True)
-    registry=json.loads(file.read_text(encoding="utf-8-sig"))
     if registry.get("schemaVersion")!=1 or not isinstance(registry.get("dimensions"),dict) or not registry["dimensions"]:
         raise ValueError(f"维度文件的格式或版本无效：{file}")
     dimensions=registry["dimensions"]

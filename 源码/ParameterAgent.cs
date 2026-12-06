@@ -104,8 +104,11 @@ public static class ParameterAgent {
     }
     public static string Run(string prompt,CancellationToken token){
         string cli=FindCli(),temp=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NRTS","agent-runs","parameters-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
-        File.WriteAllText(Path.Combine(temp,"schema-input.json"),Schema,new UTF8Encoding(false));
+            "NRTS","agent-runs","parameters-"+Guid.NewGuid().ToString("N"));
+        string schemaInput=Path.Combine(temp,"schema-input.json");
+        ManagedProject.RequireUnmanagedDestination(schemaInput);
+        Directory.CreateDirectory(temp);
+        File.WriteAllText(schemaInput,Schema,new UTF8Encoding(false));
         var script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体","agent_runtime.py");
         var arguments=String.Join(" ",new[]{script,"--parameters","--cli",cli,"--folder",temp}.Select(TopologyTask.Quote));
         var start=new ProcessStartInfo(SourceDocument.PythonRuntime(),arguments){

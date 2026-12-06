@@ -18,13 +18,19 @@ internal static class AgentBatchReview {
         return fresh!=null&&!fresh.needsVisualReview&&!String.IsNullOrEmpty(fresh.read_id)&&
             fresh.read_id!=original.read_id&&fresh.owner==original.owner&&fresh.doc==original.doc&&
             fresh.sha256==original.sha256&&fresh.start<=original.start&&fresh.end>=original.end&&
+            NativeDesignScope.Same(fresh.designScope,original.designScope)&&
             !String.IsNullOrWhiteSpace(original.text)&&Flat(fresh.text).Contains(Flat(original.text));
     }
-    sealed class ReadEvent {public string read_id,doc,tool,sha256,unit,text;public int start,end;}
+    sealed class ReadEvent {
+        public string read_id,doc,documentId,tool,sha256,unit,text;public int start,end;
+        public NativeDesignRange[] designContexts;
+    }
     sealed class TaskRecord {public int protocolVersion;public string taskType;}
     static bool Recorded(RefinementPlan plan,AgentSemanticFinding finding){
-        if(String.IsNullOrEmpty(plan.archiveFolder))return false;
+        if(String.IsNullOrEmpty(plan.archiveFile)||String.IsNullOrEmpty(plan.archiveSha256))return false;
         try{
+            using(var stream=File.OpenRead(plan.archiveFile))
+                if(SourceDocument.Hash(stream)!=plan.archiveSha256)return false;
             string folder=Path.Combine(plan.archiveFolder,finding.taskDirectory);
             var task=Project.Decode<TaskRecord>(File.ReadAllText(Path.Combine(folder,"agent-task.json"),Encoding.UTF8));
             if(task==null||task.protocolVersion!=1||task.taskType!="review_semantics")return false;
@@ -38,6 +44,9 @@ internal static class AgentBatchReview {
                 if(evs.Count!=1)return false;
                 var ev=evs[0];
                 if(ev.tool!="read_text"||ev.doc!=proof.sourceId||ev.sha256!=proof.sha256||ev.start>proof.start||ev.end<proof.end||ev.text==null)return false;
+                if(SourceDocument.IsEasyEda(proof.doc)&&
+                    (proof.designScope==null||ev.documentId!=proof.documentId||ev.designContexts==null||
+                     !ev.designContexts.Any(span=>span.start<=proof.start&&proof.end<=span.end&&NativeDesignScope.Same(span.scope,proof.designScope))))return false;
                 string fragment=ev.text;
                 if(ev.unit=="行")fragment=String.Join("\n",fragment.Split('\n').Skip(proof.start-ev.start).Take(proof.end-proof.start+1));
                 if(!Flat(fragment).Contains(Flat(proof.text)))return false;
@@ -56,7 +65,10 @@ internal static class AgentBatchReview {
         return Recorded(plan,r)?r:null;
     }
     internal static string Stamp(RefinementPlan plan,RefinementRow row,AgentSemanticFinding finding){
-        return LayerReview.NoteId(Project.Json(new{candidate=SemanticReview.Fingerprint(plan,row),report=finding}));
+        var report=Project.Decode<Dictionary<string,object>>(Project.Json(finding));
+        foreach(var proof in ((System.Collections.IEnumerable)report["evidence"]).Cast<Dictionary<string,object>>())
+            SemanticReview.OmitUnspecifiedDesignScope(proof);
+        return LayerReview.NoteId(Project.Json(new{archive=plan.archiveSha256,candidate=SemanticReview.Fingerprint(plan,row),report}));
     }
     internal static bool Matches(RefinementPlan plan,RefinementRow row,SemanticDecision decision){
         if(decision==null)return false;

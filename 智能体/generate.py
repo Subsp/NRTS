@@ -1,5 +1,6 @@
 """Generate reviewable topology from documents bound to one project object."""
 import argparse
+from project_output import output_path, scratch_directory
 import json
 import os
 import re
@@ -9,8 +10,10 @@ import sys
 import tempfile
 from pathlib import Path
 from collections import Counter
+from functools import lru_cache
 
-from reader import IMAGES, TEXT, EASYEDA, SUPPORTED, read_json, save, board_event
+from reader import IMAGES, TEXT, EASYEDA, SUPPORTED, Source, read_json, save, board_event
+from easyeda import range_context
 from policy import PROOF_ROLES, edge_issues, project_rules, select_dimension
 from refinement import selection_rows
 from proposal_io import file_digest, model_rows
@@ -96,6 +99,38 @@ def port_issue(port):
             return "只有逐脚用途、电气域及网络均已确认且一致的引脚才可合并"
 
 
+@lru_cache(maxsize=3)
+def native_source(path, digest):
+    source = Source(Path(path))
+    if source.digest != digest:
+        raise DiagnosticError("source.snapshot_changed", "原生设计资料的文件内容已变化。")
+    return source
+
+
+def checked_design_scope(item, read, doc, start, end):
+    if Path(doc["file"]).suffix.lower() not in EASYEDA:
+        if item.get("designScope") is not None:
+            raise DiagnosticError("evidence.design_scope_invalid", "普通文献不具有原生设计作用域。")
+        return None
+    if read.get("unit") != "行" or read.get("tool") != "read_text" or not doc.get("path"):
+        raise DiagnosticError("evidence.design_scope_invalid", "原生设计引文缺少可复查的行文本读取。")
+    source = native_source(doc["path"], read["sha256"])
+    contexts = range_context(source.design_scopes, start, end)
+    if len(contexts) != 1 or (contexts[0]["start"], contexts[0]["end"]) != (start, end):
+        raise DiagnosticError("evidence.design_scope_invalid", "原生设计引文跨越图页或其结构归属无法验证，请逐图页重新取证。")
+    scope = contexts[0]["scope"]
+    expected = range_context(source.design_scopes, read["start"], read["end"])
+    if read.get("designContexts") != expected or read.get("documentId") != doc.get("documentId"):
+        raise DiagnosticError("evidence.design_scope_invalid", "读取记录的设计归属或文献身份与原件不符，请重新取证。")
+    if item.get("designScope", scope) != scope:
+        raise DiagnosticError("evidence.design_scope_invalid", "候选引文的设计归属与原件不符。")
+    # The recorded excerpt is untrusted even if a caller supplies a valid chain.
+    fragment = "\n".join(source.lines[start-1:end])
+    if " ".join(item["text"].split()) not in " ".join(fragment.split()):
+        raise DiagnosticError("evidence.quote_mismatch", "原生设计引文与实际文件位置不符。")
+    return scope
+
+
 def checked_evidence(item, reads, docs):
     read = reads.get(item["read_id"])
     if not read:
@@ -122,8 +157,10 @@ def checked_evidence(item, reads, docs):
             raise ValueError("引文与所标位置的原文不符")
     doc = docs[read["doc"]]
     location = f"第{a}页" if read["unit"]=="页" else f"第{a}-{b}行"
+    design_scope = checked_design_scope(item, read, doc, a, b)
     return {**item,"documentId":doc.get("documentId"),"sourceId":doc["id"],"doc":doc["file"],"owner":doc["owner"],"location":location,"sha256":read["sha256"],
-            "needsVisualReview":visual,**({"region":read["region"]} if visual else {})}
+            "needsVisualReview":visual,**({"region":read["region"]} if visual else {}),
+            **({"designScope":design_scope} if design_scope is not None else {})}
 
 
 def merge_inherited(proposal, inherited):
@@ -178,7 +215,8 @@ def validate(proposal, events, catalog, contract, board_level=False):
             del proofs[key]
         else:
             proof["versionScope"] = {**binding,"file":anchor["doc"],"owner":anchor["owner"],"location":anchor["location"],
-                                     "excerpt":anchor["text"],"sha256":anchor["sha256"],"start":anchor["start"],"end":anchor["end"]}
+                                     "excerpt":anchor["text"],"sha256":anchor["sha256"],"start":anchor["start"],"end":anchor["end"],
+                                     **({"designScope":anchor["designScope"],"documentId":anchor["documentId"]} if anchor.get("designScope") else {})}
     dimension,definition = next(iter(contract["dimensions"].items()))
     allowed = definition["types"]
     scope = catalog["scope"]
@@ -369,7 +407,7 @@ def validate(proposal, events, catalog, contract, board_level=False):
 
 def get_catalog(root, scope, refine=False, layer=False):
     # The desktop and command line share the same file ownership and citation resolution.
-    with tempfile.TemporaryDirectory(prefix="layerdesk-catalog-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="layerdesk-catalog-",dir=scratch_directory()) as scratch:
         dest = Path(scratch)/"catalog.json"
         command = "--layer-catalog" if layer else "--refinement-catalog" if refine else "--source-catalog"
         proc = subprocess.run([str(HERE.parent/"NRTS.exe"),command,str(root),scope,str(dest)])
@@ -475,7 +513,7 @@ def run(args):
     if args.show_contract:
         print(prompt)
         return
-    base = (args.output or root.parent/"拓扑候选记录").resolve()
+    base = output_path(args.output or root.parent/"拓扑候选记录", directory=True)
     if base.is_relative_to(root):
         raise ValueError("结果目录请选择工程树以外的位置，以免生成记录被当成下一次的文献")
     base.mkdir(parents=True,exist_ok=True)
@@ -486,7 +524,7 @@ def run(args):
     catalog["boardProgress"] = True
     save(run_dir/"来源清单.json",catalog)
     save(run_dir/"维度任务.json",task)
-    (run_dir/"prompt.txt").write_text(prompt,encoding="utf-8")
+    output_path(run_dir/"prompt.txt").write_text(prompt,encoding="utf-8")
     board_event(run_dir,"catalog",sum(bool(d["readable"]) for d in catalog["documents"]))
     if not any(d["readable"] for d in catalog["documents"]):
         reasons = "、".join(d["file"]+"（"+d["availability"]+"）" for d in catalog["documents"])
@@ -514,7 +552,7 @@ def run(args):
         proposal,structural=model_rows(run_dir,schema)
         proposal["deferred"].extend(note("proposal.invalid_structure","模型输出结构有误。"+s) for s in structural)
         if groups:
-            (run_dir/"proposal.json").replace(run_dir/"汇总原始提案.json")
+            output_path(run_dir/"proposal.json").replace(output_path(run_dir/"汇总原始提案.json"))
             merge_inherited(proposal,inherited)
             for failure in handoff["failures"]:
                 ids = "、".join(failure["documents"])
@@ -547,7 +585,7 @@ def run(args):
         print("可预览的变更 "+str(len(result["selectionRows"]))+" 项", flush=True)
     temp = run_dir/"待语义复核.tmp"
     save(temp,result)
-    temp.replace(run_dir/"待语义复核.json")
+    temp.replace(output_path(run_dir/"待语义复核.json"))
     if pointer is not None:remember_run(pointer,run_dir)
     board_event(run_dir,"validated")
     print(review_text(result),flush=True)

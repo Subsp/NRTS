@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using D=LayerDesk.KnowledgeData;
 
 namespace LayerDesk {
 public partial class Project {
@@ -11,13 +12,27 @@ public partial class Project {
     // checks still protect edits made by other tools outside this coordinator.
     sealed class ProjectGate:IDisposable {
         readonly Mutex gate;
-        internal ProjectGate(string root){
+        internal readonly ManagedProject Managed;
+        internal ProjectGate(string root,bool registering=false,bool recovering=false){
             string key=TextHash(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant());
             gate=new Mutex(false,@"Local\NRTS-project-"+key);
-            try { if(!gate.WaitOne(5000))throw new IOException("工程正在由另一窗口写入，请刷新后重试。"); }
-            catch(AbandonedMutexException){}catch{gate.Dispose();throw;}
+            bool entered=false;
+            try{
+                try{entered=gate.WaitOne(5000);}catch(AbandonedMutexException){entered=true;}
+                if(!entered){
+                    D.Require(!ManagedProject.LooksManaged(root),"managed.busy","The registered project is held by a cooperating process.");
+                    throw new IOException("工程正在由另一窗口写入，请刷新后重试。");
+                }
+                if(!registering)Managed=ManagedProject.Enter(root,recovering);
+            }catch{if(entered)gate.ReleaseMutex();gate.Dispose();throw;}
         }
-        public void Dispose(){gate.ReleaseMutex();gate.Dispose();}
+        public void Dispose(){
+            try{if(Managed!=null)Managed.Dispose();}
+            finally{gate.ReleaseMutex();gate.Dispose();}
+        }
+    }
+    internal static void RegisterManagedProject(string root){
+        using(new ProjectGate(root,true))ManagedProject.Register(root);
     }
     internal static string TextHash(string value){
         if(value==null)return null;
@@ -107,17 +122,16 @@ public partial class Project {
         }
         foreach(var step in steps)step();
     }
-    void RecoverPending(){
-        if(Eq(applyingRoot,Root))return;
-        string file=Path.Combine(Root,JournalFile),text=Read(file);
-        if(text==null)return;
-        try{Rollback(Decode<Journal>(text));File.Delete(DiskPath(file));StorageNotice="已恢复上次未提交的工程事务。";}
-        catch(Exception ex){throw new IOException("未完成事务需要人工核对。已保留恢复清单 "+file+"。"+ex.Message,ex);}
+    void RequireNoLegacyJournal(){
+        string file=Path.Combine(Root,JournalFile);
+        D.Require(!File.Exists(DiskPath(file))&&!Directory.Exists(DiskPath(file)),
+            "managed.recovery_required","发现未完成的旧版工程事务，保留恢复清单以供诊断。",file);
     }
     ProjectGate BeginEdit(bool repair=false){
-        var gate=new ProjectGate(Root);
-        try{RecoverPending();Check(Read(Path.Combine(Root,DimensionFile))==dimensionText,"工程维度基线已更改，请刷新。");Check(repair||String.IsNullOrEmpty(LinkDiagnostic),"请先使用编辑关系文件修复工程。"+LinkDiagnostic);return gate;}
-        catch{gate.Dispose();throw;}
+        using(var gate=new ProjectGate(Root)){
+            ManagedProject.RequireLegacyWriter(gate.Managed);
+        }
+        throw new InvalidOperationException("Legacy project writes are disabled.");
     }
     void Transaction(string purpose,List<Change> entries,Action body){
         if(entries.Count==0)return;

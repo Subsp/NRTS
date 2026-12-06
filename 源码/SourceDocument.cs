@@ -17,7 +17,9 @@ public sealed class SourceDocument {
     internal static bool IsImage(string file){return new[]{".png",".jpg",".jpeg",".webp"}.Contains(Path.GetExtension(file).ToLowerInvariant());}
     internal static byte[] ImagePage(byte[] bytes,bool check=false,CancellationToken cancel=default(CancellationToken)){return ReadNative("image_page.py",check?"check":"render",bytes,cancel);}
     public static bool Supports(string path){return IsPresentation(path)||new[]{".pdf",".txt",".md"}.Contains(Path.GetExtension(path).ToLowerInvariant());}
-    internal static bool IsEasyEda(string path){string ext=Path.GetExtension(path).ToLowerInvariant();return ext==".epro"||ext==".epro2";}
+    internal static bool IsEasyEda(string path){
+        string ext=Path.GetExtension(path);return String.Equals(ext,".epro",StringComparison.OrdinalIgnoreCase)||String.Equals(ext,".epro2",StringComparison.OrdinalIgnoreCase);
+    }
     internal static string PythonRuntime(){
         string runtime=Environment.GetEnvironmentVariable("LAYERDESK_PYTHON");
         if(!String.IsNullOrWhiteSpace(runtime)){Project.Check(File.Exists(runtime),"LAYERDESK_PYTHON 指定的解释器不存在："+runtime+"。请修正路径或运行 环境检查.ps1。");return runtime;}
@@ -27,6 +29,16 @@ public sealed class SourceDocument {
     internal static string[] DesignLines(byte[] archive,CancellationToken cancel=default(CancellationToken)){
         return Encoding.UTF8.GetString(ReadNative("easyeda.py","",archive,cancel)).TrimEnd('\n').Split('\n');
     }
+    internal static string KnowledgeDesignWindow(byte[] archive,int start,int end){
+        string mode=String.Format(System.Globalization.CultureInfo.InvariantCulture,"--knowledge-window {0} {1}",start,end);
+        var result=(System.Collections.Generic.Dictionary<string,object>)NativeFactJson.Read(
+            ReadNative("easyeda.py",mode,archive,CancellationToken.None));
+        KnowledgeData.Require(result.ContainsKey("text"),"knowledge.locator","Native design window is out of range or exceeds its budget.","locator");
+        return KnowledgeData.Text(result,"text");
+    }
+    internal static NativeDesignSnapshot DesignSnapshot(byte[] archive){
+        return new NativeDesignSnapshot(Encoding.UTF8.GetString(ReadNative("easyeda.py","--scoped",archive,CancellationToken.None)));
+    }
     internal static string[] SlideText(byte[] bytes,CancellationToken cancel=default(CancellationToken)){
         return Project.Decode<string[]>(Encoding.UTF8.GetString(ReadNative("slides.py","text",bytes,cancel)));
     }
@@ -34,6 +46,7 @@ public sealed class SourceDocument {
     internal static byte[] SlidePdf(byte[] bytes,CancellationToken cancel=default(CancellationToken)){
         cancel.ThrowIfCancellationRequested();
         string marker=Path.Combine(Path.GetTempPath(),"nrts-slide-cancel-"+Guid.NewGuid().ToString("N"));
+        ManagedProject.RequireUnmanagedDestination(marker);
         using(var deadline=new CancellationTokenSource())
         using(cancel.Register(()=>{
             try{File.WriteAllText(marker,"cancel");}catch(IOException){}

@@ -70,7 +70,7 @@ def desktop():
         csc=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         exe=work/"Evidence.exe"
         subprocess.run([str(csc),"/nologo","/utf8output","/nowarn:0649","/target:exe","/platform:x64","/out:"+str(exe),"/main:LayerDesk.EvidenceProbe",
-            "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:Microsoft.CSharp.dll",*map(str,(root/"源码").glob("*.cs")),str(root/"验证/EvidenceProbe.cs")],check=True)
+            "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll","/reference:Microsoft.CSharp.dll",*map(str,(root/"源码").glob("*.cs")),str(root/"验证/EvidenceProbe.cs")],check=True)
         subprocess.run([str(exe),str(work)],check=True,env={**os.environ,"LAYERDESK_PYTHON":sys.executable})
 if __name__=="__main__":
     check()

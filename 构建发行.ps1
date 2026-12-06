@@ -5,7 +5,7 @@ $src=Join-Path $root '源码'
 $cc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $inputs=(Get-ChildItem -LiteralPath $src -Filter '*.cs' | Sort-Object Name).FullName
 $destExe=Join-Path $root 'NRTS.exe'
-& $cc /nologo /nowarn:0649 /codepage:65001 /target:winexe /platform:x64 /optimize+ ("/out:"+$destExe) ("/win32manifest:"+(Join-Path $src '应用.manifest')) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll @inputs
+& $cc /nologo /nowarn:0649 /codepage:65001 /target:winexe /platform:x64 /optimize+ ("/out:"+$destExe) ("/win32manifest:"+(Join-Path $src '应用.manifest')) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll /reference:System.IO.Compression.dll /reference:System.Runtime.Serialization.dll @inputs
 if($LASTEXITCODE){throw "编译失败，退出代码 $LASTEXITCODE"}
 Copy-Item -LiteralPath $destExe -Destination (Join-Path $root '层图工作台.exe') -Force
 $paths=@('NRTS.exe','层图工作台.exe','NRTS.exe.config','层图工作台.exe.config','pdfium.dll','requirements.txt','环境检查.ps1','使用说明.md')

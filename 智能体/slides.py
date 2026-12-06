@@ -8,6 +8,7 @@ import posixpath
 import subprocess
 import sys
 import tempfile
+from project_output import output_path, scratch_directory
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -79,10 +80,12 @@ def validate_render_package(data):
 
 def render(data, timeout=150):
     exe = Path(__file__).resolve().parent.parent / "NRTS.exe"
-    with tempfile.TemporaryDirectory(prefix="nrts-slides-") as tmp:
+    requested_marker = os.environ.get("NRTS_SLIDE_CANCEL")
+    external_marker = output_path(requested_marker) if requested_marker else None
+    with tempfile.TemporaryDirectory(prefix="nrts-slides-",dir=scratch_directory()) as tmp:
         src, dest = Path(tmp)/"source.pptx", Path(tmp)/"pages.pdf"
         src.write_bytes(data)
-        marker = Path(os.environ.get("NRTS_SLIDE_CANCEL") or (Path(tmp)/"cancel"))
+        marker = external_marker or (Path(tmp)/"cancel")
         env = dict(os.environ, NRTS_SLIDE_CANCEL=str(marker))
         with subprocess.Popen([str(exe), "--render-presentation", str(src), str(dest)], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -99,7 +102,7 @@ def render(data, timeout=150):
                     if stopping is None and (marker.exists() or now >= deadline):
                         stopping = now
                         timed_out = not marker.exists()
-                        marker.touch()
+                        output_path(marker).touch()
                     if stopping is not None and now - stopping >= 10:
                         worker.kill()
             if timed_out:

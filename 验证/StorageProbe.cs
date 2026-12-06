@@ -42,7 +42,8 @@ public static class Program {
             string op=args[0],root=Path.GetFullPath(args[1]);
             if(op=="init"){Populate(root);return 0;}
             if(op=="recover-conflict"){
-                try{new Project(root);}catch(IOException e){Require(e.Message.Contains(".nrts-transaction.json"),"Missing recovery manifest diagnostic");return 0;}
+                try{new Project(root);}catch(KnowledgeError e){Require(e.Code=="managed.recovery_required"&&e.Field.EndsWith(".nrts-transaction.json"),
+                    "Missing recovery manifest diagnostic");return 0;}
                 throw new Exception("External edit was not protected");
             }
             var p=new Project(root);
@@ -52,22 +53,30 @@ public static class Program {
                 var d=Project.Decode<DimensionDefinition>(Project.Json(p.Registry.dimensions["示意图"]));d.question="reviewed question";p.SaveDimension("示意图",d);
             }
             if(op=="relocate-object"){
-                string id=p.Order.Single(x=>p.Items[x].Part.name=="ModuleOne");p.Move(id,"dst");
+                p.Move("src","dst");
             }
             if(op=="reopen")Require(p.LinkDiagnostic==null,p.LinkDiagnostic);
             if(op=="quarantine"){
                 Require(p.LinkDiagnostic!=null&&p.LinkDiagnostic.Contains("layerSketches[0]"),"Missing JSON path in quarantine");
                 try{p.SaveEdges(new Edge[0]);throw new Exception("Discarded quarantined record");}catch(InvalidDataException){}
-                p.SetLinks("{\"edges\":[]}");Require(new Project(root).LinkDiagnostic==null,"Repair failed");
+                try{p.SetLinks("{\"edges\":[]}");throw new Exception("Legacy repair wrote the graph");}
+                catch(KnowledgeError e){Require(e.Code=="project.unmanaged_read_only","Missing unregistered write denial");}
             }
-            if(op=="views"){
+            if(op=="views"||op=="historical-views"){
                 p.Layout.positions["root/src"]=new[]{10,20};
                 p.Layout.View("机械","root","left",true).positions["root/src"]=new[]{30,40};
                 p.Layout.View("数据流","root","left",true).positions["root/src"]=new[]{50,60};
                 p.Layout.View("机械","root","right",true).positions["root/src"]=new[]{70,80};
-                p.SaveLayout();p=new Project(root);
+                if(op=="views")p.SaveLayout();
+                File.WriteAllText(Path.Combine(root,Project.LayoutFile),Project.Json(p.Layout));p=new Project(root);
                 Require(p.Layout.View("机械","root","left").positions["root/src"][0]==30&&p.Layout.View("数据流","root","left").positions["root/src"][0]==50&&
                     p.Layout.View("机械","root","right").positions["root/src"][0]==70&&p.Layout.View("数据流","root").positions["root/src"][0]==10,"Scoped layout lost");
+            }
+            if(op=="historical-move"){
+                File.Move(Path.Combine(root,"src","source.txt"),Path.Combine(root,"dst","source.txt"));
+                var part=p.Items["root"].Part;var citation=part.literature.Single();
+                citation.owner="dst";citation.documentId=p.DocumentId("dst","source.txt");
+                File.WriteAllText(Path.Combine(root,Project.ObjectFile),Project.Json(part));
             }
             if(op=="identity"){
                 var proof=p.Items["root"].Part.literature.Single();

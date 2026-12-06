@@ -1,0 +1,16 @@
+{
+  "phase": "F0",
+  "baseline": "8cca4eb3520bfe2c97bf28a1a58a80fdbd5b3952",
+  "b5d": "e95d6f445c36613361ae059f462b9a41bb40b3e7",
+  "b4": "28bd57ba17178e7c7779f1de8d160b365488ff64",
+  "source": "B5-E v3 validated provider registry",
+  "providers": {
+    "codex_chatgpt": "agent_harness_offline_only",
+    "openai_responses": "model_turn_mock",
+    "anthropic_messages": "reserved",
+    "openai_compatible": "reserved",
+    "local_model": "reserved"
+  },
+  "approvedForLive": [],
+  "liveModelRequests": 0
+}

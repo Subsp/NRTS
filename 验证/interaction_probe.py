@@ -19,7 +19,7 @@ def run(out):
         cc=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         subprocess.run([str(cc),"/nologo","/utf8output","/nowarn:0649","/codepage:65001","/target:winexe","/platform:x64","/optimize+",
                         "/main:InteractionProbe","/out:"+str(exe),"/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll",
-                        "/reference:System.Web.Extensions.dll","/reference:Microsoft.CSharp.dll",str(HERE/"InteractionProbe.cs"),*map(str,(ROOT/"源码").glob("*.cs"))],check=True)
+                        "/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll","/reference:Microsoft.CSharp.dll",str(HERE/"InteractionProbe.cs"),*map(str,(ROOT/"源码").glob("*.cs"))],check=True)
         for n,edges,docs in ((50,100,10),(200,500,100),(1000,2000,1000)):
             data=work/f"case{n}";fixture(data,n,edges,docs)
             shutil.copyfile(HERE/"fixtures/cases.pdf",data/"cases.pdf")

@@ -1,0 +1,393 @@
+{
+  "status": "PROPOSAL_ONLY",
+  "approvedBenchmarkAllowlist": [],
+  "modelTurnsSent": 0,
+  "productionPolicy": {
+    "modelId": "gpt-6.2-sol",
+    "reasoningEffortCeiling": "medium",
+    "allowlistChanged": false
+  },
+  "providerAvailability": {
+    "codex": "listed managed account catalog",
+    "openai_responses": "verified policy identifier only",
+    "anthropic_messages": "no configured model metadata available to this offline runner",
+    "openai_compatible": "no registered production endpoint in this offline runner",
+    "local_model": "no installed local benchmark model verified"
+  },
+  "rows": [
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6.2-sol",
+      "vendorCatalogId": "gpt-6.2-sol",
+      "modelFamily": null,
+      "catalogDefaultEffort": "low",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": true,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6.2-astra",
+      "vendorCatalogId": "gpt-6.2-astra",
+      "modelFamily": null,
+      "catalogDefaultEffort": "low",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6.1-terra",
+      "vendorCatalogId": "gpt-6.1-terra",
+      "modelFamily": null,
+      "catalogDefaultEffort": "low",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6.1-sol",
+      "vendorCatalogId": "gpt-6.1-sol",
+      "modelFamily": null,
+      "catalogDefaultEffort": "low",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6-astra",
+      "vendorCatalogId": "gpt-6-astra",
+      "modelFamily": null,
+      "catalogDefaultEffort": "medium",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6-sol",
+      "vendorCatalogId": "gpt-6-sol",
+      "modelFamily": null,
+      "catalogDefaultEffort": "medium",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-6-luna",
+      "vendorCatalogId": "gpt-6-luna",
+      "modelFamily": null,
+      "catalogDefaultEffort": "medium",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "codex_chatgpt",
+      "providerKind": "agent_harness_provider",
+      "comparisonMode": "agent_harness",
+      "modelId": "gpt-5.6-luna",
+      "vendorCatalogId": "gpt-5.6-luna",
+      "modelFamily": null,
+      "catalogDefaultEffort": "medium",
+      "availableReasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "proposedReasoningEffort": "medium",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "modelAccess": "CATALOG_LISTED_ENTITLEMENT_UNVERIFIED",
+      "authMode": "chatgpt_managed",
+      "capabilityProfileId": "codex_chatgpt/offline-1",
+      "usageReporting": "harness level only; single model turn unknown",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": null
+      },
+      "matchesProductionPolicy": false,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_PROOF_AND_APPROVAL",
+      "limits": [
+        "native tool isolation not proven",
+        "no model-turn routing",
+        "exact actual identity unknown"
+      ]
+    },
+    {
+      "providerId": "openai_responses",
+      "providerKind": "model_turn_provider",
+      "comparisonMode": "model_turn",
+      "modelId": "gpt-6.2-sol",
+      "modelFamily": null,
+      "proposedReasoningEffort": "medium",
+      "modelAccess": "LOCAL_POLICY_CONFIGURATION_ONLY",
+      "actualModel": null,
+      "actualIdentityStatus": "UNKNOWN",
+      "authMode": "api_key",
+      "capabilityProfileId": "openai_responses/1",
+      "usageReporting": "supported by response envelope, not observed live",
+      "budgetProposal": {
+        "approvalStatus": "PROPOSED_NOT_APPROVED",
+        "maxModelCalls": 64,
+        "maxToolCalls": 80,
+        "maxWallTimeMs": 360000,
+        "totalTokens": 250000,
+        "basis": "B5-D complete offline 61/59; budget proposal is not measured vendor usage",
+        "hardEnforcementVerified": false,
+        "maxOutputTokensPerRequest": 4096
+      },
+      "matchesProductionPolicy": true,
+      "productionRoutingApproved": false,
+      "recommendedForAllowlist": "CONDITIONAL_AFTER_ACCESS_CHECK_AND_APPROVAL",
+      "limits": [
+        "model listing/account integration not qualified",
+        "mock transport only"
+      ]
+    }
+  ],
+  "approvalsNeeded": [
+    "exact provider/model",
+    "comparison mode",
+    "reasoning effort",
+    "token/call/time budgets",
+    "actual model identity proof",
+    "native isolation for harness comparison",
+    "explicit live approval"
+  ]
+}

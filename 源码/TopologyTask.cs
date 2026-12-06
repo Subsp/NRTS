@@ -10,6 +10,7 @@ using System.Windows.Forms;
 namespace LayerDesk {
 internal static class TopologyTask {
     public static void ExportCatalog(string root,string scope,string destination,bool subtree=false,bool layer=false){
+        ManagedProject.RequireUnmanagedDestination(destination);
         var project=new Project(root);
         if(scope=="")scope=project.RootId;
         Project.Check(project.Items.ContainsKey(scope),"工程中找不到指定的对象。");

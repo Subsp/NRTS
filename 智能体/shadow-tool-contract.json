@@ -1,0 +1,988 @@
+{
+  "version": 1,
+  "taskPolicyId": "nrts-shadow",
+  "taskPolicyVersion": 1,
+  "outputSchemaId": "ShadowTaskResultV1",
+  "forbiddenOperations": [
+    "human_decision",
+    "project_commit",
+    "unmanaged_project_write",
+    "arbitrary_file_write",
+    "decision.request.create",
+    "project.commit",
+    "Project.EditPart"
+  ],
+  "budgetCeilings": {
+    "maxModelCalls": 64,
+    "maxToolCalls": 96,
+    "maxTokens": 250000,
+    "maxWallTimeMs": 600000,
+    "maxRetries": 2
+  },
+  "tasks": {
+    "read_only_investigation": {
+      "syntheticOnly": false,
+      "requiredTools": [
+        "project.snapshot"
+      ],
+      "requirePreview": false
+    },
+    "knowledge_maintenance": {
+      "syntheticOnly": true,
+      "requiredTools": [
+        "issue.open",
+        "knowledge.maintenance.refresh"
+      ],
+      "requirePreview": false
+    },
+    "candidate_preview": {
+      "syntheticOnly": true,
+      "requiredTools": [
+        "candidate.v2.propose",
+        "candidate.v2.validate",
+        "dependency.closure"
+      ],
+      "requirePreview": true
+    },
+    "review_assistance": {
+      "syntheticOnly": false,
+      "requiredTools": [
+        "project.snapshot",
+        "review.summary.get"
+      ],
+      "requirePreview": false
+    },
+    "synthetic_integration_test": {
+      "syntheticOnly": true,
+      "requiredTools": [
+        "project.snapshot",
+        "facts.query",
+        "evidence.get",
+        "claim.get",
+        "issue.open",
+        "hypothesis.propose",
+        "hypothesis.evaluate",
+        "knowledge.maintenance.refresh",
+        "dependency.trace",
+        "candidate.v2.propose",
+        "candidate.v2.validate",
+        "dependency.closure"
+      ],
+      "requirePreview": true
+    }
+  },
+  "tools": {
+    "project.snapshot": {
+      "toolId": "project.snapshot",
+      "toolVersion": "b5/1",
+      "inputSchema": "SnapshotArguments",
+      "outputSchema": "Result",
+      "permissionClass": "read_project",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "facts.query": {
+      "toolId": "facts.query",
+      "toolVersion": "b5/1",
+      "inputSchema": "FactArguments",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_native_facts",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "evidence.get": {
+      "toolId": "evidence.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ById.evidence.get",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "evidence.search": {
+      "toolId": "evidence.search",
+      "toolVersion": "b5/1",
+      "inputSchema": "ListArguments.evidence.search",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "claim.get": {
+      "toolId": "claim.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ById.claim.get",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "claim.search": {
+      "toolId": "claim.search",
+      "toolVersion": "b5/1",
+      "inputSchema": "ListArguments.claim.search",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "claim.assessment.get": {
+      "toolId": "claim.assessment.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ExactKnowledgeId",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "claim.assessment.list": {
+      "toolId": "claim.assessment.list",
+      "toolVersion": "b5/1",
+      "inputSchema": "AssessmentListArguments",
+      "outputSchema": "B2Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "review.summary.get": {
+      "toolId": "review.summary.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ReviewScopedRevision",
+      "outputSchema": "ReviewSummary",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "issue.get": {
+      "toolId": "issue.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ById",
+      "outputSchema": "AnyIssueView",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "issue.list": {
+      "toolId": "issue.list",
+      "toolVersion": "b5/1",
+      "inputSchema": "IssueListArguments",
+      "outputSchema": "Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.get": {
+      "toolId": "hypothesis.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisGetArguments",
+      "outputSchema": "AnyHypothesisView",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.list": {
+      "toolId": "hypothesis.list",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisListArguments",
+      "outputSchema": "Result",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.revision.get": {
+      "toolId": "hypothesis.revision.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisRevisionGetArguments",
+      "outputSchema": "HypothesisRevisionRecord",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.evidence.list": {
+      "toolId": "hypothesis.evidence.list",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisEvidenceListArguments",
+      "outputSchema": "HypothesisEvidenceListResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.requirements.list": {
+      "toolId": "hypothesis.requirements.list",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.hypothesis.requirements.list",
+      "outputSchema": "HypothesisRequirementRegistryResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.obligations.get": {
+      "toolId": "hypothesis.obligations.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.hypothesis.obligations.get",
+      "outputSchema": "HypothesisObligationReadResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.evaluation.get": {
+      "toolId": "hypothesis.evaluation.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.hypothesis.evaluation.get",
+      "outputSchema": "HypothesisEvaluationView",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "dependency.trace": {
+      "toolId": "dependency.trace",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.dependency.trace",
+      "outputSchema": "Result.dependency.trace",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "dependency.closure": {
+      "toolId": "dependency.closure",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.dependency.closure",
+      "outputSchema": "DependencyQueryResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "knowledge.maintenance.preview": {
+      "toolId": "knowledge.maintenance.preview",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.knowledge.maintenance.preview",
+      "outputSchema": "DependencyQueryResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "candidate.v2.get": {
+      "toolId": "candidate.v2.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "CandidateV2ScopedArgs",
+      "outputSchema": "CandidateViewV2",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "candidate.v2.validations": {
+      "toolId": "candidate.v2.validations",
+      "toolVersion": "b5/1",
+      "inputSchema": "CandidateV2ScopedArgs",
+      "outputSchema": "CandidateValidationListV2",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "change_plan.get": {
+      "toolId": "change_plan.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "CandidateV2ScopedArgs",
+      "outputSchema": "ChangePlanV1",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "issue.open": {
+      "toolId": "issue.open",
+      "toolVersion": "b5/1",
+      "inputSchema": "IssueArguments",
+      "outputSchema": "AnyIssueView",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.propose": {
+      "toolId": "hypothesis.propose",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisArguments",
+      "outputSchema": "AnyHypothesisView",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.revise": {
+      "toolId": "hypothesis.revise",
+      "toolVersion": "b5/1",
+      "inputSchema": "HypothesisReviseArguments",
+      "outputSchema": "DurableHypothesisView",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.activate": {
+      "toolId": "hypothesis.activate",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.hypothesis.activate",
+      "outputSchema": "DurableHypothesisView",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "hypothesis.evaluate": {
+      "toolId": "hypothesis.evaluate",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.hypothesis.evaluate",
+      "outputSchema": "HypothesisEvaluationView",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "knowledge.maintenance.refresh": {
+      "toolId": "knowledge.maintenance.refresh",
+      "toolVersion": "b5/1",
+      "inputSchema": "Arguments.knowledge.maintenance.refresh",
+      "outputSchema": "DependencyQueryResult",
+      "permissionClass": "write_knowledge",
+      "allowedTaskTypes": [
+        "knowledge_maintenance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "candidate.v2.propose": {
+      "toolId": "candidate.v2.propose",
+      "toolVersion": "b5/1",
+      "inputSchema": "CandidateV2ProposeArguments",
+      "outputSchema": "CandidateViewV2",
+      "permissionClass": "create_candidate_preview",
+      "allowedTaskTypes": [
+        "candidate_preview",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "candidate.v2.validate": {
+      "toolId": "candidate.v2.validate",
+      "toolVersion": "b5/1",
+      "inputSchema": "CandidateV2ScopedArgs",
+      "outputSchema": "CandidateValidationV2",
+      "permissionClass": "validate_candidate",
+      "allowedTaskTypes": [
+        "candidate_preview",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "synthetic_knowledge",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "exact_core_request",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "shadow.reference.get": {
+      "toolId": "shadow.reference.get",
+      "toolVersion": "b5/1",
+      "inputSchema": "ShadowReferenceArguments",
+      "outputSchema": "ShadowReferenceResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "shadow.design.context": {
+      "toolId": "shadow.design.context",
+      "toolVersion": "b5/1",
+      "inputSchema": "ShadowDesignContextArguments",
+      "outputSchema": "ShadowDesignContextResult",
+      "permissionClass": "read_knowledge",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 45000,
+      "maxOutputBytes": 524288,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    },
+    "shadow.source.read": {
+      "toolId": "shadow.source.read",
+      "toolVersion": "b5/1",
+      "inputSchema": "ShadowSourceReadArguments",
+      "outputSchema": "ShadowSourceReadResult",
+      "permissionClass": "read_project",
+      "allowedTaskTypes": [
+        "read_only_investigation",
+        "knowledge_maintenance",
+        "candidate_preview",
+        "review_assistance",
+        "synthetic_integration_test"
+      ],
+      "projectScopeRequired": true,
+      "sideEffectClass": "none",
+      "timeoutMs": 15000,
+      "maxOutputBytes": 65536,
+      "idempotencyPolicy": "read_only",
+      "auditPolicy": "fingerprints_and_refs"
+    }
+  },
+  "localSchemas": {
+    "ShadowReferenceArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Evidence",
+            "EvidenceVerification",
+            "ClaimRevision",
+            "ClaimAssessment",
+            "HypothesisRevision",
+            "CandidateRevisionV2"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "format": "sha256",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      }
+    },
+    "ShadowReferenceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "fingerprint"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Evidence",
+            "EvidenceVerification",
+            "ClaimRevision",
+            "ClaimAssessment",
+            "HypothesisRevision",
+            "CandidateRevisionV2"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "format": "sha256",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "fingerprint": {
+          "type": "string",
+          "format": "sha256",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      }
+    },
+    "ShadowDesignContextArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentId"
+      ],
+      "properties": {
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "ShadowDesignContextResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentId",
+        "sha256",
+        "terminals"
+      ],
+      "properties": {
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sha256": {
+          "type": "string",
+          "format": "sha256",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "terminals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "objectId",
+              "portId",
+              "bindingState",
+              "reference"
+            ],
+            "properties": {
+              "objectId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "portId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "bindingState": {
+                "type": "string",
+                "enum": [
+                  "declared",
+                  "missing",
+                  "other_artifact"
+                ]
+              },
+              "reference": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "artifactId",
+                      "snapshotId",
+                      "memberRef",
+                      "entityId"
+                    ],
+                    "properties": {
+                      "artifactId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "format": "sha256",
+                        "minLength": 64,
+                        "maxLength": 64
+                      },
+                      "memberRef": {
+                        "type": "string",
+                        "format": "sha256",
+                        "minLength": 64,
+                        "maxLength": 64
+                      },
+                      "entityId": {
+                        "type": "string",
+                        "format": "sha256",
+                        "minLength": 64,
+                        "maxLength": 64
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "ShadowSourceReadArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentId",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "ShadowSourceReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documentId",
+        "start",
+        "end",
+        "sha256",
+        "text"
+      ],
+      "properties": {
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "sha256": {
+          "type": "string",
+          "format": "sha256"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 32768
+        }
+      }
+    }
+  }
+}

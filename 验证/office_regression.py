@@ -15,7 +15,7 @@ def run(work, log):
     sources = sorted((ROOT / "源码").glob("*.cs"))
     flags = [compiler, "/nologo", "/nowarn:0649", "/codepage:65001", "/platform:x64", "/target:winexe",
              "/define:NRTS_OFFICE_PROBE", "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
-             "/reference:System.Web.Extensions.dll", "/reference:Microsoft.CSharp.dll"]
+             "/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll", "/reference:Microsoft.CSharp.dll"]
     probe = work / "OfficeProbe.exe"
     subprocess.run([*flags, "/out:" + str(probe), "/main:OfficeOwnershipProbe", *sources, HERE / "OfficeOwnershipProbe.cs"], check=True)
     subprocess.run([*flags, "/out:" + str(work / "NRTS.exe"), "/main:LayerDesk.EntryPoint", *sources], check=True)

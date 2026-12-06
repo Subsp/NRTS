@@ -3,9 +3,10 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "智能体"))
-from agent_runtime import ToolGate, make_contract, write_json
+from agent_runtime import ToolGate, fingerprint, invoke, make_contract, write_json
 from agent_review import assess, conflict_groups, suggested_keys
 
 
@@ -40,6 +41,21 @@ def run():
             pass
         else:
             raise AssertionError("changed source manifest accepted")
+
+        parameters = folder / "parameter-audit"
+        parameters.mkdir()
+        prompt = "第一行\n第二行\r\n"
+        with patch("agent_runtime.subprocess.Popen", side_effect=OSError("offline subprocess unavailable")):
+            try:
+                invoke("offline", parameters, prompt, {"properties": {"rows": {}, "missing": {}}}, literature=False)
+            except OSError:
+                pass
+            else:
+                raise AssertionError("expected subprocess startup failure")
+        persisted = (parameters / "prompt.txt").read_bytes()
+        task = json.loads((parameters / "agent-task.json").read_bytes())
+        assert persisted == prompt.encode("utf-8")
+        assert task["input"]["promptSha256"] == fingerprint(persisted)
 
     rows = [{"kind": "edge", "key": "a", "conflictGroup": "g"},
             {"kind": "edge", "key": "b", "conflictGroup": "g"},

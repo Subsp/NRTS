@@ -3,6 +3,7 @@ import json
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from project_output import output_path
 from proposal_io import model_rows
 from reader import board_event, read_json, save
 
@@ -107,7 +108,7 @@ def collect(run_dir, catalog, task, instructions, groups, workers, schema, invok
 
     facts, handoff = [], []
     # The coordinator is the only writer of the shared evidence journal.
-    with (run_dir / "阅读记录.jsonl").open("wb") as combined:
+    with output_path(run_dir / "阅读记录.jsonl").open("wb") as combined:
         for index, docs in enumerate(groups, 1):
             rows, gaps, read_docs = results.get(index, ([], [], []))
             if index in results:

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NRTS native design facts, version 1",
+  "description": "An independently reproducible snapshot package. A bundle groups separately verified packages without combining identities.",
+  "oneOf": [
+    {"$ref": "#/$defs/package"},
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundleVersion", "packages"],
+      "properties": {
+        "bundleVersion": {"const": 1},
+        "packages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/package"}}
+      }
+    }
+  ],
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "identity": {"type": "string", "minLength": 1},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["archiveMember", "recordId", "recordLine", "rawFields"],
+      "dependentRequired": {
+        "normalizedLineStart": ["normalizedLineEnd"],
+        "normalizedLineEnd": ["normalizedLineStart"]
+      },
+      "properties": {
+        "archiveMember": {"$ref": "#/$defs/identity"},
+        "recordId": {"type": "string"},
+        "recordLine": {"type": ["integer", "null"], "minimum": 1},
+        "editTicket": {"type": "integer", "minimum": 0},
+        "rawFields": {"type": "object"},
+        "normalizedLineStart": {"type": "integer", "minimum": 1},
+        "normalizedLineEnd": {"type": "integer", "minimum": 1}
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "nativeKey", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/hash"},
+        "kind": {"enum": ["Board", "NativeDesignMember", "Component", "Pin", "Pad", "Net"]},
+        "nativeKey": {"type": "array", "minItems": 2, "items": {"type": "string"}},
+        "source": {"$ref": "#/$defs/source"},
+        "nativeKind": {"enum": ["BOARD", "SCH", "SCH_PAGE", "PCB"]},
+        "nativeMemberRef": {"$ref": "#/$defs/hash"},
+        "title": {"type": "string"},
+        "titleSources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "editVersions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "declaredRevisions": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "designator": {"type": "string"},
+        "designatorSources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "terminalLabel": {"type": "string"},
+        "number": {"type": "string"},
+        "name": {"$ref": "#/$defs/identity"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["Board", "NativeDesignMember"]}}},
+         "then": {"required": ["nativeKind", "title", "titleSources", "editVersions", "declaredRevisions"]},
+         "else": {"required": ["nativeMemberRef"]}},
+        {"if": {"properties": {"kind": {"const": "Component"}}}, "then": {"required": ["designator", "designatorSources"]}},
+        {"if": {"properties": {"kind": {"const": "Pin"}}}, "then": {"required": ["number"]}},
+        {"if": {"properties": {"kind": {"const": "Pad"}}}, "then": {"required": ["terminalLabel"]}},
+        {"if": {"properties": {"kind": {"const": "Net"}}}, "then": {"required": ["name"]}}
+      ]
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["factId", "predicate", "subjectRef", "objectRef", "nativeMemberRef", "projectId", "documentId", "artifactSnapshotId", "sha256", "parserVersion", "sources", "derivation", "validationStatus"],
+      "properties": {
+        "factId": {"$ref": "#/$defs/hash"},
+        "predicate": {"enum": ["memberBelongsToArtifactSnapshot", "nativeMemberParent", "componentBelongsToDesignMember", "componentOwnsPad", "padOnNet", "componentHasPin", "mapsPinToPad"]},
+        "subjectRef": {"$ref": "#/$defs/hash"},
+        "objectRef": {"$ref": "#/$defs/hash"},
+        "nativeMemberRef": {"$ref": "#/$defs/hash"},
+        "projectId": {"$ref": "#/$defs/identity"},
+        "documentId": {"$ref": "#/$defs/identity"},
+        "artifactSnapshotId": {"$ref": "#/$defs/hash"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "parserVersion": {"const": "easyeda-native-facts/1"},
+        "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source"}},
+        "derivation": {"const": "parsed"},
+        "validationStatus": {"const": "verified"}
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issueId", "code", "memberRef", "recordKey", "sources"],
+      "properties": {
+        "issueId": {"$ref": "#/$defs/hash"},
+        "code": {"type": "string", "pattern": "^native\\.[a-z_]+$"},
+        "memberRef": {"$ref": "#/$defs/hash"},
+        "recordKey": {"type": ["string", "array"]},
+        "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source"}}
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "parserVersion", "format", "projectId", "documentId", "artifactSnapshotId", "sha256", "project", "artifact", "snapshot", "entities", "facts", "issues", "fingerprint"],
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "parserVersion": {"const": "easyeda-native-facts/1"},
+        "format": {"enum": ["epro", "epro2"]},
+        "projectId": {"$ref": "#/$defs/identity"},
+        "documentId": {"$ref": "#/$defs/identity"},
+        "artifactSnapshotId": {"$ref": "#/$defs/hash"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "fingerprint": {"$ref": "#/$defs/hash"},
+        "project": {"type": "object", "properties": {"id": {"$ref": "#/$defs/identity"}}, "required": ["id"], "additionalProperties": false},
+        "artifact": {"type": "object", "properties": {"id": {"$ref": "#/$defs/identity"}, "manifest": {"enum": ["project.json", "project2.json"]}}, "required": ["id", "manifest"], "additionalProperties": false},
+        "snapshot": {"type": "object", "properties": {"id": {"$ref": "#/$defs/hash"}, "sha256": {"$ref": "#/$defs/hash"}}, "required": ["id", "sha256"], "additionalProperties": false},
+        "entities": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
+        "facts": {"type": "array", "items": {"$ref": "#/$defs/fact"}},
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}}
+      }
+    }
+  }
+}

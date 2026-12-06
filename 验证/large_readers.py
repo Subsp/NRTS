@@ -129,7 +129,7 @@ def run(log):
         exe=work/"LargeReaderProbe.exe"
         subprocess.run([cc,"/nologo","/nowarn:0649","/codepage:65001","/platform:x64","/main:LargeReaderProbe",
                         "/target:exe","/out:"+str(exe),"/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll",
-                        "/reference:System.Web.Extensions.dll","/reference:Microsoft.CSharp.dll", *sorted((ROOT/"源码").glob("*.cs")),
+                        "/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll","/reference:Microsoft.CSharp.dll", *sorted((ROOT/"源码").glob("*.cs")),
                         ROOT/"验证/LargeReaderProbe.cs"],check=True)
         shutil.copyfile(ROOT/"pdfium.dll",work/"pdfium.dll")
         cancellation=json.loads(read([exe,sys.executable,__file__,pdf,ppt,str(work)],encoding="utf-8-sig",timeout=40))

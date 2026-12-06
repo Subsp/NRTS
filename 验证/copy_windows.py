@@ -31,7 +31,7 @@ def run(output):
         subprocess.run([str(csc), "/nologo", "/utf8output", "/codepage:65001", "/nowarn:0649",
                         "/target:winexe", "/platform:x64", "/main:CopyWindowProbe", "/out:" + str(exe),
                         "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
-                        "/reference:System.Web.Extensions.dll", "/reference:Microsoft.CSharp.dll",
+                        "/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll", "/reference:Microsoft.CSharp.dll",
                         str(HERE / "CopyWindowProbe.cs"), *map(str, (ROOT / "源码").glob("*.cs"))], check=True)
         code = private_run(exe, [project, output.resolve(), source], 95)
         report = output / "窗口验证.jsonl"

@@ -119,7 +119,7 @@ public partial class MainForm:WorkbenchForm {
             (edge==null||!canvas.Model.displayRows.ContainsKey(edge));
         canvas.OnWire=(a,b,edge,first)=>Guard(()=>{
             if(!canvas.CanEditWire(a,b,edge)){SetStatus("这里不能编辑连线。请选择已保存在工程中的端口。");return;}Wire(a,b,edge,first);});
-        canvas.OnViewChanged=()=>Guard(()=>{if(draftRows!=null)return;try{model.SaveLayout();SetStatus("视图已保存");}catch{Reload(false);throw;}});
+        canvas.OnViewChanged=()=>{if(draftRows==null)SetStatus("视图调整仅在当前窗口生效");};
         tree.RowClick=OpenTreeRow;
         tree.AfterSelect+=(s,e)=>{if(rebuilding||model==null||tree.PointerSelecting)return;OpenTreeRow(e.Node);};
         tree.NodeMouseDoubleClick+=(s,e)=>{var t=(Entry)e.Node.Tag;if(t.File!=null&&!t.Folder)Guard(()=>OpenEntry(t.File));};
@@ -479,9 +479,7 @@ public partial class MainForm:WorkbenchForm {
         });}
     void AddDocument(){RequireFormalEdit();var origin=model;string id=Current,title="将资料复制到 "+origin.Items[id].Part.name;
         Browse(PageKey("添加资料",origin.Root,id),()=>new OpenFileDialog{Title=title,CheckFileExists=true},file=>{
-            RequireFormalEdit();var fresh=new Project(origin.Root);Project.Check(fresh.Items.ContainsKey(id),"目标对象已移除。");
-            string name=Path.GetFileName(file);Project.Check(!Project.Reserved(name),"此名称由工程格式使用，请先更名。");
-            File.Copy(file,Path.Combine(fresh.Items[id].Dir,name),false);RefreshAfter(origin,"资料已添加");
+            RequireFormalEdit();origin.ImportDocument(id,file);RefreshAfter(origin,"资料已添加");
         });}
     void MovePart(string id,string to){model.Move(id,to);selected=id;edgeId=null;selectedFile=null;Reload(false);
         if(!model.Below(id,canvas.Scope))Navigate(to,null,true);canvas.Fit();SetStatus("对象已移动，原有连线已保留。");}
@@ -602,12 +600,52 @@ public partial class MainForm:WorkbenchForm {
 }
 public static class EntryPoint {
     [STAThread] public static void Main(string[] args){
+        if(args.Length>0&&args[0]=="--shadow-query"){
+            if(args.Length!=4){Environment.ExitCode=2;return;}
+            try{ShadowToolGate.Run(args[1],args[2],args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length==3&&args[0]=="--project-recovery-status"){
+            try{
+                ManagedProject.RequireUnmanagedDestination(args[2]);
+                var status=Project.ManagedRecoveryStatus(args[1]);
+                using(var file=new FileStream(args[2],FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                using(var writer=new StreamWriter(file,new UTF8Encoding(false)))writer.WriteLine(NativeFactJson.Encode(status));
+            }catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length>0&&args[0]=="--human-decision"){
+            if(args.Length!=4){Environment.ExitCode=2;return;}
+            try{HumanDecisionCommand.Run(args[1],args[2],args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length>0&&args[0]=="--review-orchestrate"){
+            if(args.Length!=4){Environment.ExitCode=2;return;}
+            try{ReviewLaunchCommand.Run(args[1],args[2],args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length>0&&args[0]=="--knowledge-command"){
+            if(args.Length!=4){Environment.ExitCode=2;return;}
+            try{KnowledgeCommand.Run(args[1],args[2],args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length>0&&args[0].StartsWith("--native-facts-",StringComparison.Ordinal)){
+            try{NativeFacts.Command(args);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
         if(args.Length==4&&args[0]=="--agent-command"){
             try{AgentCommand.Run(args[1],args[2],args[3]);}
             catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
             return;
         }
         if(args.Length==3&&args[0]=="--check-project-copy"){
+            try{ManagedProject.RequireUnmanagedDestination(args[2]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;return;}
             try{var project=new Project(args[1]);File.WriteAllText(args[2],Project.Json(new{objects=project.Items.Count,
                 edges=project.Links.edges.Count,sketches=(project.Links.layerSketches??new List<RefinementRow>()).Count,
                 diagnostic=project.LinkDiagnostic,objectIds=project.Order,dimensions=project.Registry.dimensions.Keys.ToArray()}));
@@ -615,6 +653,8 @@ public static class EntryPoint {
             }catch(Exception ex){File.WriteAllText(args[2],Project.Json(new{diagnostic=ex.GetBaseException().Message}));Environment.ExitCode=1;}return;
         }
         if(args.Length==2&&args[0]=="--agent-tools"){
+            try{ManagedProject.RequireUnmanagedDestination(args[1]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;return;}
             try{string cli=null;try{cli=ParameterAgent.FindCli(Environment.GetEnvironmentVariable("TOPOLOGY_CODEX"));}catch(InvalidDataException){}
                 File.WriteAllText(args[1],Project.Json(new{python=SourceDocument.PythonRuntime(),codex=cli}));}
             catch(Exception ex){File.WriteAllText(args[1],Project.Json(new{error=ex.Message}));Environment.ExitCode=1;}return;
@@ -625,6 +665,8 @@ public static class EntryPoint {
             return;
         }
         if(args.Length==4&&(args[0]=="--source-catalog"||args[0]=="--refinement-catalog"||args[0]=="--layer-catalog")){
+            try{ManagedProject.RequireUnmanagedDestination(args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;return;}
             try{TopologyTask.ExportCatalog(args[1],args[2],args[3],args[0]=="--refinement-catalog",args[0]=="--layer-catalog");}
             catch(Exception ex){File.WriteAllText(args[3],Project.Json(new {error=ex.Message}));Environment.ExitCode=1;}
             return;

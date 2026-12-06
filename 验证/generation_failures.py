@@ -49,7 +49,7 @@ def check():
                 del data["objects"];data["bindings"]=[{"owner":17}]
                 data["ports"]=[{"owner":"@module","name":"Board","dimension":dim,"evidence":["unknown"]}]
             save(folder/"proposal.json",data)
-        with patch.dict(os.environ,{"TOPOLOGY_CODEX":"offline"}),patch.object(g,"ask_model",fake),patch.object(g,"project_rules",lambda _:rules),redirect_stdout(io.StringIO()):
+        with patch.dict(os.environ,{"TOPOLOGY_CODEX":"offline"}),patch.object(g,"ask_model",fake),patch.object(g,"project_rules",lambda _, **kwargs:rules),redirect_stdout(io.StringIO()):
             progress=[]
             def run(extra=()):
                 events=io.StringIO()
@@ -126,6 +126,17 @@ def check():
         long=project/"long.txt";long.write_text("x"*25000,encoding="utf-8");r=Reader({"documents":[{**doc,"path":str(long)}]},home)
         a=read(r);b=json.loads(r.call("read_text",{"doc":doc["id"],"start":1,"offset":a["nextOffset"]})[0]["text"])
         assert not coverage([a])["complete"] and coverage([b,a])["complete"]
+        legacy = temp / "legacy-project"
+        legacy.mkdir()
+        (legacy / "对象.json").write_text('{"id":"legacy","name":"Legacy","ports":[]}', encoding="utf-8")
+        (legacy / "关系.json").write_text('{"edges":[]}',encoding="utf-8")
+        baseline = {p.name: p.read_bytes() for p in legacy.iterdir()}
+        with patch.object(g, "ask_model", side_effect=AssertionError("empty project must not call a model")), redirect_stdout(io.StringIO()):
+            result = layer.build(legacy, "", output=temp / "legacy-drafts")
+        manifest = read_json(Path(result))
+        assert not manifest["failed"] and not manifest["errors"] and manifest["dimensions"], manifest
+        assert {p.name: p.read_bytes() for p in legacy.iterdir()} == baseline
         print("PASS missing output, failed read group, bad field types, unknown references, duplicate ids, partial synthesis, targeted retry, read-change-restore, empty inspection and contiguous windows")
+        print("PASS one-click build of a legacy project leaves absent dimension metadata absent")
 if __name__=="__main__":check()
 

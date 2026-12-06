@@ -37,7 +37,7 @@ def run(work, log):
     compiler=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     exe=work/"GeometryProbe.exe"
     subprocess.run([compiler,"/nologo","/nowarn:0649","/codepage:65001","/platform:x64","/target:winexe","/main:GeometryProbe","/out:"+str(exe),
-                    "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:Microsoft.CSharp.dll",
+                    "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll","/reference:Microsoft.CSharp.dll",
                     HERE/"GeometryProbe.cs",*sorted((ROOT/"源码").glob("*.cs"))],check=True)
     shutil.copytree(ROOT/"建模规范",work/"建模规范")
     shutil.copyfile(ROOT/"NRTS.exe.config",str(exe)+".config")

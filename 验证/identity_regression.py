@@ -78,7 +78,7 @@ def verify(directory):
     binary=directory/"IdentityProbe.exe"
     compiler=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([compiler,"/nologo","/nowarn:0649","/codepage:65001","/target:exe","/platform:x64","/main:IdentityProbe","/out:"+str(binary),
-                    "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:Microsoft.CSharp.dll",
+                    "/reference:System.Windows.Forms.dll","/reference:System.Drawing.dll","/reference:System.Web.Extensions.dll","/reference:System.IO.Compression.dll","/reference:System.Runtime.Serialization.dll","/reference:Microsoft.CSharp.dll",
                     *sorted((ROOT/"源码").glob("*.cs")), ROOT/"验证/IdentityProbe.cs"],check=True)
     shutil.copytree(ROOT/"建模规范",directory/"建模规范")
     subprocess.run([binary,project],check=True,timeout=40)

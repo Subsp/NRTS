@@ -11,6 +11,7 @@ internal static class SlideExport {
     }
     static void Release(object item){if(item!=null&&Marshal.IsComObject(item))Marshal.ReleaseComObject(item);}
     internal static void WritePdf(string source,string output){
+        ManagedProject.RequireUnmanagedDestination(output);
         CheckCancelled();
         source=Path.GetFullPath(source);output=Path.GetFullPath(output);
         Project.Check(SourceDocument.IsPresentation(source)&&!File.Exists(output),"需要 .pptx 来源及新的导出路径。");

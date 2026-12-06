@@ -1,0 +1,65 @@
+{
+  "baseline": "28bd57ba17178e7c7779f1de8d160b365488ff64",
+  "legacy": {
+    "AgentCommand": [
+      "snapshot",
+      "validate"
+    ],
+    "KnowledgeCommand": "existing_B1_B4_contract",
+    "trustedRefresh": "internal_issue_core",
+    "formalWrites": "existing_B4_coordinator"
+  },
+  "b5": {
+    "projectScope": "entire_pinned_root",
+    "realPublicCommand": "read_only",
+    "syntheticWrites": "registered_expendable_test_host_only",
+    "formalWrites": "denied",
+    "toolRegistry": "智能体/shadow-tool-contract.json",
+    "registeredTools": {
+      "project.snapshot": "read_project",
+      "facts.query": "read_native_facts",
+      "evidence.get": "read_knowledge",
+      "evidence.search": "read_knowledge",
+      "claim.get": "read_knowledge",
+      "claim.search": "read_knowledge",
+      "claim.assessment.get": "read_knowledge",
+      "claim.assessment.list": "read_knowledge",
+      "review.summary.get": "read_knowledge",
+      "issue.get": "read_knowledge",
+      "issue.list": "read_knowledge",
+      "hypothesis.get": "read_knowledge",
+      "hypothesis.list": "read_knowledge",
+      "hypothesis.revision.get": "read_knowledge",
+      "hypothesis.evidence.list": "read_knowledge",
+      "hypothesis.requirements.list": "read_knowledge",
+      "hypothesis.obligations.get": "read_knowledge",
+      "hypothesis.evaluation.get": "read_knowledge",
+      "dependency.trace": "read_knowledge",
+      "dependency.closure": "read_knowledge",
+      "knowledge.maintenance.preview": "read_knowledge",
+      "candidate.v2.get": "read_knowledge",
+      "candidate.v2.validations": "read_knowledge",
+      "change_plan.get": "read_knowledge",
+      "issue.open": "write_knowledge",
+      "hypothesis.propose": "write_knowledge",
+      "hypothesis.revise": "write_knowledge",
+      "hypothesis.activate": "write_knowledge",
+      "hypothesis.evaluate": "write_knowledge",
+      "knowledge.maintenance.refresh": "write_knowledge",
+      "candidate.v2.propose": "create_candidate_preview",
+      "candidate.v2.validate": "validate_candidate",
+      "shadow.reference.get": "read_knowledge",
+      "shadow.design.context": "read_knowledge",
+      "shadow.source.read": "read_project"
+    },
+    "forbiddenOperations": [
+      "human_decision",
+      "project_commit",
+      "unmanaged_project_write",
+      "arbitrary_file_write",
+      "decision.request.create",
+      "project.commit",
+      "Project.EditPart"
+    ]
+  }
+}

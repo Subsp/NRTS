@@ -7,9 +7,11 @@ import shutil
 import stat
 import subprocess
 import tempfile
+from project_output import output_path, scratch_directory
 
 
 def verify(src, parent, dest):
+    dest=output_path(dest,directory=True)
     if not (src/"对象.json").is_file():
         raise ValueError("请选择含有 对象.json 的原工程。")
     if dest==src or dest.is_relative_to(src) or dest.exists():
@@ -40,8 +42,8 @@ if __name__=="__main__":
     parser.add_argument("project",type=Path)
     parser.add_argument("--copy-to",type=Path,help="保留指定工作副本，原工程可继续用旧版打开。")
     args=parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="nrts-migration-") as d:
-        base=Path(d);src=args.project.resolve();dest=args.copy_to.resolve() if args.copy_to else base/"copy"
+    with tempfile.TemporaryDirectory(prefix="nrts-migration-",dir=scratch_directory()) as d:
+        base=Path(d);src=args.project.resolve();dest=args.copy_to if args.copy_to else base/"copy"
         result,code=verify(src,base,dest)
         if args.copy_to: result["workingCopy"]=str(dest)
         print(json.dumps(result,ensure_ascii=False,indent=2))
