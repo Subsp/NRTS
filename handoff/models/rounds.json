@@ -1,0 +1,180 @@
+[
+  {
+    "phase": "initial",
+    "revision": 0,
+    "requested": "gpt-6.2-sol",
+    "reported": null,
+    "effort": "medium",
+    "seconds": 58.45,
+    "calls": [
+      {
+        "tool": "folder_inventory",
+        "ok": true
+      },
+      {
+        "tool": "project_status",
+        "ok": true
+      },
+      {
+        "tool": "prepare_import",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "phase": "initial",
+    "revision": 1,
+    "requested": "gpt-6.2-sol",
+    "reported": null,
+    "effort": "medium",
+    "seconds": 67.61,
+    "calls": [
+      {
+        "tool": "project_status",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "prepare_relation_draft",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "phase": "initial",
+    "revision": 2,
+    "requested": "gpt-6.2-sol",
+    "reported": null,
+    "effort": "medium",
+    "seconds": 67.16,
+    "calls": [
+      {
+        "tool": "project_status",
+        "ok": true
+      },
+      {
+        "tool": "objects",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "prepare_relation_draft",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "phase": "initial",
+    "revision": 3,
+    "requested": "gpt-6.2-sol",
+    "reported": null,
+    "effort": "medium",
+    "seconds": 93.77,
+    "calls": [
+      {
+        "tool": "project_status",
+        "ok": true
+      },
+      {
+        "tool": "show_model",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "objects",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "native_declaration",
+        "ok": true
+      },
+      {
+        "tool": "native_declaration",
+        "ok": true
+      },
+      {
+        "tool": "native_declaration",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "phase": "recheck",
+    "revision": 3,
+    "requested": "gpt-6.2-sol",
+    "reported": null,
+    "effort": "medium",
+    "seconds": 112.5,
+    "calls": [
+      {
+        "tool": "project_status",
+        "ok": true
+      },
+      {
+        "tool": "objects",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "read_evidence",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      },
+      {
+        "tool": "engineering_context",
+        "ok": true
+      }
+    ]
+  }
+]
