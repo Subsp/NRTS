@@ -97,10 +97,10 @@ function initWiring(){
    const b=svg(g,'g',{class:'wirePort',role:'button',tabindex:0,'data-port':p.id,
     'aria-label':'模型端口 '+p.path,transform:'translate('+(cx-111)+' '+y+')'});
    svg(b,'title',{},p.path);
-   svg(b,'rect',{width:222,height:25,fill:active?'#553f25':'#241f2b',stroke:active?'#ffc263':'#7c526f'});
-   svg(b,'circle',{cx:13,cy:12,r:4.5,fill:active?'#ffcd77':'#ff9bd1'});
+   svg(b,'rect',{width:222,height:25,rx:5,fill:active?'#473d24':'#242e33',stroke:active?'#f3c642':'#607780'});
+   svg(b,'rect',{x:8,y:7,width:10,height:10,rx:2,fill:active?'#f3c642':'#c5d4dc'});
    const label=(startPort===p.id?'起点 · ':'')+p.name;
-   svg(b,'text',{x:25,y:17,'font-size':14,style:'fill:#f6dfef'},label.length>22?label.slice(0,21)+'…':label);
+   svg(b,'text',{x:25,y:17,'font-size':14,style:'fill:#eaf0ef'},label.length>22?label.slice(0,21)+'…':label);
    portEvents(b,p.id);hit(b,p.id)
   }
  }
@@ -127,11 +127,11 @@ function initWiring(){
   const legend=svg(plot,'text',{x:310,y:45,'text-anchor':'middle','font-size':15},undo?'移除':'候选');
   for(const [i,e] of ends.entries()){
    const x=i?426:10;
-   svg(plot,'rect',{x,y:18,width:184,height:82,fill:'#25393d',stroke:'#65c5bd'});
+   svg(plot,'rect',{x,y:18,width:184,height:82,rx:6,fill:'#22282c',stroke:'#92a3a6'});
    for(const [j,text] of [items.get(e.owner).name,e.name].entries())
-    svg(plot,'text',{x:x+92,y:49+j*29,'text-anchor':'middle','font-size':16,style:'fill:'+(j?'#ffc4e4':'#e5faf9')},
+    svg(plot,'text',{x:x+92,y:49+j*29,'text-anchor':'middle','font-size':16,style:'fill:'+(j?'#f3c642':'#eaf0ef')},
      text.length>17?text.slice(0,16)+'…':text);
-   svg(plot,'circle',{cx:i?426:194,cy:60,r:6,fill:'#ff9bd1'})
+   svg(plot,'rect',{x:(i?426:194)-5,y:55,width:10,height:10,rx:2,fill:'#f3c642'})
   }
   const name=dom('input'),note=dom('p','结构连接 · 不声明流向，实物适用性未知。');
   name.placeholder='输入连接名称';name.maxLength=80;name.setAttribute('aria-label','模型连接名称');

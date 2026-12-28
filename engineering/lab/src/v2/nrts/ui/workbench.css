@@ -1455,3 +1455,11 @@ body[data-plot] #canvas{display:block}
  .ix-trail>div+div{border:0;padding:0}
  .ix-trail>div{grid-template-columns:minmax(0,39%) minmax(0,1fr);gap:5px}
 }
+
+/* Object cards share the overview outline. Leave state symbols and net semantics intact. */
+.diagram rect.outline:not([rx]){rx:var(--nr-node);ry:var(--nr-node)}
+.diagram rect.cap:not([rx]){rx:5px;ry:5px}
+.diagram .picked rect.outline{stroke:var(--nr-night);stroke-width:2}
+.diagram .object-card.picked rect.cap{fill:var(--nr-night)}
+.diagram .object-card.picked>.title{fill:#fff}
+.diagram g[data-say]:hover rect.outline{stroke:#bc8600}

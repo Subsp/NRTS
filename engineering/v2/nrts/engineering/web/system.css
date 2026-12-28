@@ -1,0 +1,151 @@
+/* NRTS interface primitives. Keep this stylesheet last, also inside the isolated
+   electronics documents. Their assets are intentionally self-contained. */
+:root {
+ --nr-font:"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+ --nr-code:"Cascadia Mono","SFMono-Regular",Consolas,Menlo,"Microsoft YaHei UI",monospace;
+ --nr-ink:#20272b; --nr-night:#22282c; --nr-gold:#f3c642; --nr-paper:#fff;
+ --nr-rule:#d3dcdb; --nr-muted:#566568; --nr-head:#edf1f0; --nr-blue:#446982;
+ --nr-canvas:#f7f9f8; --nr-focus:#bc8600;
+ --nr-bar:58px; --nr-action:34px; --nr-small:30px; --nr-field:36px; --nr-icon:17px;
+ --nr-r:5px; --nr-node:6px; --nr-inset:20px;
+ --gold:var(--nr-gold); --mono:var(--nr-code); --font:var(--nr-font); --sans:var(--nr-font);
+ --head:var(--nr-night); --charcoal:var(--nr-night); --night:var(--nr-night);
+ --vscode-font-family:var(--nr-font); --vscode-editor-background:var(--nr-canvas);
+ --nr-badge:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2048%2048'%3E%3Cpath%20fill='%23f3c642'%20d='M7%2039V9h7l18%2020V9h8v30h-7L15%2020v19H7Z'/%3E%3Cpath%20fill='white'%20d='M7%2042h8l-2%203H5zM34%203h9l-2%203h-9z'/%3E%3C/svg%3E");
+}
+html:root,body{font-family:var(--nr-font);font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+body :is(button,input,select,textarea,output){font-family:var(--nr-font)}
+body :is(h1,h2,h3,h4,.heading,.value-number,.value-big b,.project-meta b,.overview-stripe b){font-family:var(--nr-font)}
+body :is(.mono,code,pre,.source-edit,.num,.tech,.key,.trail,.revision,.number){font-family:var(--nr-code)}
+body :is(.major,.btn,.button,.primary,.toolbar button,.panel-head button,.actions button,.top-tools button,.compact,.barBtn,.tool,.tab,.ctrl button,dialog footer button){
+ font-size:13px;line-height:1.4;min-height:var(--nr-action);border-radius:var(--nr-r);gap:7px
+}
+body :is(button.small,button.compact,select.compact,.top-tools button,.toolbar .compact,.btn.small,.small.btn,.top-links button,.rules-strip .small){
+ min-height:var(--nr-small);font-size:12px;padding:4px 9px;border-radius:var(--nr-r)
+}
+body :is(button.square,button.iconBtn,.top-tools .square){
+ width:var(--nr-small);height:var(--nr-small);min-height:var(--nr-small);padding:0;border-radius:var(--nr-r)
+}
+body :is(.formgrid,.stack,.form,.toolbar,dialog) :is(input:not([type=radio],[type=checkbox],[type=file]),select):not(.compact){
+ min-height:var(--nr-field);border-radius:var(--nr-r);font-size:14px
+}
+body :is(.actions,.panel-head,dialog footer) button:not(.link,.plain){border-radius:var(--nr-r)}
+body :is(.panel,.project-card,.sample-choice,.prompt-choices button,.fold,.box,dialog){border-radius:6px}
+body :is(.actions,.panel-head,.toolbar,.top-tools) button:not(.square,.small,.link,.plain),body .btn:not(.small){padding:6px 13px}
+body :is(.badge,.ver,.chip){font:550 12px/1.4 var(--nr-font);border-radius:4px}
+body :is(.page,.workarea,.center) h1{font-size:24px;font-weight:650;line-height:1.3}
+body :is(.page,.workarea,.center) h2{font-size:18px;font-weight:650}
+body :is(.panel-head,.panelTitle,.paneHead) :is(h2,h3){font-size:15px;font-weight:650}
+body button.primary,body .btn.primary,body button.major{background:var(--nr-gold);color:var(--nr-ink);clip-path:none}
+body :is(.btn.primary,button.major,button.primary):disabled{background:#e8edeb;color:#687270}
+body :is(#diagram text,.diagram:not(.panel) text:not([font-family]),#atlas-chart text,#model-graphic text:not([font-family]):not([font-family] > text),.graph svg text:not([font-family])){font-family:var(--nr-font)}
+/* Keep the diagram's toolbar and nested dialog headers out of the application bar. */
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header:has(.projectTitle,.brand),body > main > header:has(.signature)){
+ box-sizing:border-box;background:var(--nr-night);height:var(--nr-bar);min-height:var(--nr-bar);padding:0 var(--nr-inset);
+ display:flex;align-items:center;gap:14px;color:#f6f8f8;border-bottom:1px solid #384044;
+ font:500 13px/1.4 var(--nr-font);letter-spacing:0;white-space:nowrap
+}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header,body > main > header) :is(.brand,.logo,.signature){
+ display:inline-flex;align-items:center;gap:9px;min-height:34px;height:34px;min-width:0;flex:none;padding:0;margin:0;
+ border:0;background:none;color:#fff;letter-spacing:.35px;font:750 20px/1 var(--nr-font);white-space:nowrap
+}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header,body > main > header) :is(.brand:not(:has(.logo)),.logo,.signature)::before{
+ content:"";display:block;position:static;flex:none;width:28px;height:28px;background:var(--nr-badge) center/contain no-repeat
+}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > header,body > main > header) :is(.brand,.logo,.signature) > :is(i,img,svg){display:none}
+#app #bar .brand strong{font:inherit;letter-spacing:inherit}
+#app #bar .brand span,#top .brand strong,body > header .projectTitle,body > #bar:has(.brand,.logo) .project{
+ font:550 14px/20px var(--nr-font);letter-spacing:0;color:#e5eaea;
+ border-left:1px solid #505b60;margin-left:5px;padding:0 0 0 14px
+}
+body > #bar:has(.brand,.logo) .brand + .divider,body > header .spine{display:none}
+body > #bar:has(.brand,.logo) .project,body > header .projectTitle{margin-left:0}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header,body > main > header) :is(button:not(.brand),a.barBtn,button#reviewBtn,button.project,.top-btn,#readState,.readonly,.brandDetail,.tech){
+ font:500 13px/18px var(--nr-font);border-radius:var(--nr-r);padding:0 10px;box-sizing:border-box;
+ min-height:var(--nr-action);height:var(--nr-action);gap:7px;letter-spacing:0;align-items:center;flex-shrink:0
+}
+body > #bar:has(.brand,.logo) button.project{padding-left:14px;font-size:14px;font-weight:550}
+#app #bar :is(.project-name,.jump,.calc-pill){min-width:0;flex-shrink:1;overflow:hidden}
+#app #bar .project-name b,#app #bar .jump b{font-weight:550}
+#app #bar .top-btn.square{width:34px;padding:0}
+#app #bar .avatar{width:25px;height:25px}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header) :is(.icon,button svg,a svg){width:var(--nr-icon);height:var(--nr-icon);flex:none}
+:is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header) :is(.primary,.major,#reviewBtn){
+ color:var(--nr-ink);background:var(--nr-gold);border:1px solid #eabb31;font:650 13px/18px var(--nr-font);padding:0 14px;border-radius:var(--nr-r)
+}
+:is(body > #bar:has(.brand,.logo),body > #top,body > header) :is(.primary,.major,#reviewBtn):hover{background:#ffda68;color:var(--nr-ink)}
+#app #bar .divider{height:18px}
+#app #bar .brand + .divider{display:none}
+#app #bar .brand{min-width:calc(var(--nav) - var(--nr-inset))}
+#app #bar .project-name{border:1px solid #424b50;background:#2c3337}
+#app #bar .top-btn:hover{background:#3a4348;border-color:#505c62}
+#app #rail{background:var(--nr-night)}
+#app #rail button{height:40px;min-height:40px;font-size:14px;border-radius:5px;gap:11px}
+#app #rail button.selected{background:#394044;color:#fff;box-shadow:inset 3px 0 var(--nr-gold)}
+#app #rail button.selected svg{color:var(--nr-gold)}
+#app #rail button.selected:after{content:none}
+#app #rail button svg{width:var(--nr-icon);height:var(--nr-icon)}
+#app #statusbar{font-size:12px}
+body:has(>header .brand):has(#graph){grid-template-rows:var(--nr-bar) minmax(0,1fr) 34px}
+body:has(#graph) > header,body:has(#navigator) > #bar,body > main:has(.signature){--nr-badge:url('/brand.svg')}
+body > main:has(.signature){grid-template-rows:var(--nr-bar) minmax(350px,1fr) auto}
+body > #top .tech,body > header .brandDetail{display:inline-flex;color:#c2cbce}
+body > header:has(.projectTitle) .brandDetail{border-left:1px solid #505b60;padding-left:14px}
+@media(max-width:1100px){
+ :root{--nr-inset:12px}
+ :is(#app > #bar,body > #bar:has(.brand,.logo),body > #top,body > header,body > main > header){gap:7px}
+ body > #top .tech,body > header .brandDetail{display:none}
+ #app #bar .brand{min-width:0}
+}
+@media(max-width:980px){
+ #app #bar .brand span,body > header:has(.projectTitle) .readonly{display:none}
+ #app #bar .cloud{padding:0 5px}
+}
+@media(max-width:680px){
+ :root{--nr-inset:10px}
+ #app{--top:58px}
+ #app #bar{gap:5px}
+ #app #bar .top-btn{padding-inline:6px;gap:4px}
+ #app #bar .brand{gap:0}
+ #app #bar .top-btn.square{width:28px}
+ #app #bar .project-name,#app #bar .jump{min-width:0}
+ #app #bar .project-name svg,#app #bar .jump svg{display:none}
+ #app #bar .username,#app #bar .brand strong{display:none}
+ body .page h1{font-size:21px}
+ body > #top .brand strong,body > header:has(.projectTitle) .projectTitle{display:none}
+}
+@media(max-width:460px){
+ #app #bar .divider,#app #bar .top-btn.square,#app #bar .top-btn.cloud{display:none}
+ body > header:has(.projectTitle) #guide{padding:0 4px}
+}
+/* Respect the grid tracks in compact windows, including the standalone readers. */
+body:has(> #bar):has(#navigator){grid-template-rows:var(--nr-bar) minmax(0,1fr) 30px}
+body:has(> #bar):has(#boardShell){--bar:var(--nr-bar)}
+body > header :is(#project,#projectName),body > main > header #project{
+ font:550 14px/20px var(--nr-font);border-left:1px solid #505b60;padding-left:14px;color:#e5eaea;
+ overflow:hidden;white-space:nowrap;text-overflow:ellipsis
+}
+body > header :is(.projectTitle,.brandDetail,button.project,#project){border-radius:0}
+#app #bar .brand span,#top .brand strong,body>header .projectTitle{line-height:20px}
+body > header button.project{border-left:1px solid #505b60}
+body :is(button.major,button.primary):hover:not(:disabled){background:#ffda68;color:var(--nr-ink)}
+body :is(button,select):focus-visible{outline:2px solid #477cb4;outline-offset:-2px}
+body :is(.panel-head,.toolbar,.actions) button:not(.link,.small,.square,.plain,.compact){min-height:var(--nr-action);font-size:13px}
+body :is(.actions,.panel-head,.toolbar) button:not(.link,.small,.square,.compact) > svg{width:var(--nr-icon);height:var(--nr-icon)}
+@media(max-height:850px) and (min-width:851px){
+ body>header:has(.projectTitle)~#workarea{height:calc(100dvh - var(--nr-bar) - 26px)}
+}
+@media(max-width:460px){
+ #app{grid-template-columns:minmax(0,1fr)}
+ #app #bar{min-width:0;padding-inline:8px}
+ #app #bar .top-btn{padding-inline:6px;min-width:0}
+ #app #bar .jump{flex-shrink:0;max-width:22vw}
+ #app #bar .project-name{flex-shrink:1}
+ #app #bar #calculation:empty{display:none}
+}
+@media(max-width:360px){
+ #app #bar .top-btn:not(.square){padding-inline:4px;gap:3px}
+ #app #bar .project-name{max-width:32vw}
+ #app #bar .mobile-only{margin-left:0}
+ #app #bar{gap:3px;padding-inline:5px}
+}

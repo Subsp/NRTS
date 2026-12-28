@@ -175,6 +175,8 @@ def start(w, *, library=None, exercise=None, assistant=None, trial=None, dialogu
         assets["/renewal.css"]=("text/css","renewal.css")
         assets["/task_control.js"]=("text/javascript","task_control.js")
 
+    assets["/system.css"]=("text/css","system.css")
+    assets["/brand.svg"]=("image/svg+xml","brand.svg")
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass

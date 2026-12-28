@@ -3,7 +3,6 @@ const dictionary={ReportedSimulation:'仿真工况',ReportedLogic:'图像处理�
 export const display=o=>dictionary[typeof o==='string'?last(o):o?.name]||((typeof o==='string')?last(o):o?.name)||'未命名'
 export const unit=x=>x.unit?x.unit.split('::').pop():/Pixels$/.test(x.name)?'像素':/Bits$/.test(x.name)||x.name==='bitsPerSample'?'位':x.name==='pixelsPerBeat'?'像素':''
 export const kind=t=>kindName[t]||t
-const cut=(s,n=21)=>Array.from(s||'').length>n?Array.from(s).slice(0,n-1).join('')+'…':s
 export function choosePackage(){
   const d=S.doc.index
   if(d.packages.includes(S.pkg))return S.pkg
@@ -14,6 +13,7 @@ export function choosePackage(){
   return S.pkg
 }
 export const packSelect=()=>`<select id="pack-group" class="compact" aria-label="模型包">${S.doc.index.packages.map(k=>opt(k,display(k),S.pkg)).join('')}</select>`
+export const narrowGraph=matchMedia('(max-width:600px)')
 export function objectGraph(){
   const index=S.doc.index, map=new Map(index.objects.map(x=>[x.key,x])),pack=choosePackage()
   const within=k=>!pack||k===pack||k.startsWith(pack+'::')
@@ -56,33 +56,54 @@ export function objectGraph(){
   if(!center||!map.has(center))return {html:empty('此包没有可定位的图形节点','可在模型与参数中查阅原始声明。'),center:'',count:0}
   const root=map.get(center),selected=S.focus&&map.has(S.focus)&&within(S.focus)?S.focus:center
   S.focus=selected
-  const a=edges.length,n=Math.max(1,a),W=760,H=Math.max(306,126*n+32)
-  const cy=H/2, left=28,right=506,wide=226,gap=right-left-wide,rootH=Math.max(140,82+n*30)
-  const edgeY=i=>cy+39+(i-(n-1)/2)*29
-  const childY=i=>H/2+(i-(n-1)/2)*126
+  // On narrow windows keep all endpoints in view by routing down the left margin.
+  const stacked=narrowGraph.matches,a=edges.length,n=Math.max(1,a),wide=226,rootH=Math.max(140,82+n*30)
+  const W=stacked?306:760,H=stacked?rootH+28+138*a:Math.max(306,126*n+32)
+  const cy=stacked?14+rootH/2:H/2,left=stacked?62:28,right=stacked?62:506
+  const edgeY=i=>cy+39+(stacked?-1:1)*(i-(n-1)/2)*29
+  const childY=i=>stacked?rootH+101+i*138:H/2+(i-(n-1)/2)*126
   const elements=[]
+  // Truncate by rendered width so CJK names and model identifiers cannot overlap a port or type.
+  const ruler=document.createElement('canvas').getContext('2d')
+  const style=getComputedStyle(document.documentElement)
+  const face=style.getPropertyValue('--nr-font')||'sans-serif',mono=style.getPropertyValue('--nr-code')||'monospace'
+  function fit(text,width,font){
+    ruler.font=font
+    const label=String(text??''),chars=Array.from(label).slice(0,80)
+    if(chars.join('')===label&&ruler.measureText(label).width<=width)return E(label)
+    while(chars.length&&ruler.measureText(chars.join('')+'…').width>width)chars.pop()
+    return E(chars.join('')+'…')
+  }
   function draw(x,y,w,h,obj,active,main,i){
-    let kindText=kind(obj.kind),name=display(obj),english=obj.name,attrs=index.parameters.filter(z=>z.owner===obj.key)
-    let line=main?'':edges[i].right
-    const portRows=main?edges.map((k,j)=>[k.left,edgeY(j)-y]):[[line,79]]
-    const pp=portRows.map(([name,yy])=>name?`<rect x="${main?w-5:-5}" y="${yy-5}" width="10" height="10" fill="${main?'#f3c642':'#fff'}" stroke="#373f42" stroke-width="1.4"/><text x="${main?w-15:15}" y="${yy+4}" text-anchor="${main?'end':'start'}" font-family="var(--mono)" font-size="13" fill="#48575a">${E(cut(name,24))}</text>`:'').join('')
-    const fields=attrs.length&&(!main?!line:!edges.some(e=>e.left))?`<text x="14" y="${h-13}" font-size="12" fill="#52605f">${attrs.length} 个参数</text>`:''
-    elements.push(`<g transform="translate(${x} ${y})" data-do="graph-node" data-key="${E(obj.key)}" class="graph-node" tabindex="0" role="button" aria-label="${E(name)}"><title>${E(obj.key)}</title>
-      <path d="M0 0 H${w-11} L${w} 11 V${h} H0Z" fill="#fff" stroke="${active?'#363c3d':'#929e9e'}" stroke-width="${active?2:1.2}"/>
-      <path d="M0 0 H${w-11} L${w} 11 V34 H0Z" fill="${main?'#292e31':active?'#ffedaf':'#e8edea'}"/>
-      <path d="M0 0h5v34H0z" fill="${main||active?'#f3c642':'#959fa0'}"/>
-      <text x="15" y="23" font-weight="650" font-size="15" fill="${main?'#fff':'#21262a'}">${E(cut(name,16))}</text>
-      <text x="${w-11}" y="22" text-anchor="end" font-size="11" fill="${main?'#f3cd5e':'#536164'}">${E(cut(kindText,5))}</text>
-      <text x="15" y="55" font-family="var(--mono)" font-size="13" fill="#475152">${E(cut(english,27))}</text>
-      ${pp}${fields}
+    const name=display(obj),kindText=kind(obj.kind),attrs=index.parameters.filter(z=>z.owner===obj.key)
+    const portRows=main?edges.map((k,j)=>[k.left,edgeY(j)-y]):[[edges[i].right,79]]
+    const onRight=main&&!stacked
+    const pp=portRows.map(([port,yy])=>port?`<rect x="${onRight?w-5:-5}" y="${yy-5}" width="10" height="10" rx="2" fill="${main?'#f3c642':'#fff'}" stroke="#35444b" stroke-width="1.5"/><text x="${onRight?w-15:15}" y="${yy+4}" text-anchor="${onRight?'end':'start'}" font-family="var(--nr-code)" font-size="13" fill="#435760"><title>${E(port)}</title>${fit(port,w-30,'13px '+mono)}</text>`:'').join('')
+    const attr=attrs[0],alias=name!==obj.name?obj.name:obj.type
+    const key=attr?display(attr):alias||(typ==='ownership'?'直接成员':'端口')
+    const value=attr?[attr.value??'—',unit(attr)].filter(v=>v!=='').join(' '):alias?'':String(index.objects.filter(z=>z.owner===obj.key&&(typ==='ownership'||z.kind==='port')).length)
+    const ink=active?'#fff':'#20272b',accent=active?'#f3c642':'#526a78'
+    elements.push(`<g transform="translate(${x} ${y})" data-do="graph-node" data-key="${E(obj.key)}" class="graph-node" tabindex="0" role="button" aria-pressed="${active}" aria-label="${E(name)}"><title>${E(obj.key)}${attr?' · '+E(key)+' '+E(value):''}</title>
+      <rect width="${w}" height="${h}" rx="6" fill="#fff"/>
+      <path d="M0 34V6Q0 0 6 0H${w-6}Q${w} 0 ${w} 6V34Z" fill="${active?'#22282c':'#eaf0ef'}"/>
+      <rect class="node-shell" width="${w}" height="${h}" rx="6" fill="none" stroke="${active?'#22282c':'#92a3a6'}" stroke-width="${active?2:1.3}"/>
+      <g transform="translate(11 9)" color="${accent}">${I('box',16)}</g>
+      <text x="34" y="22" font-weight="650" font-size="15" fill="${ink}">${fit(name,w-108,'650 15px '+face)}</text>
+      <text x="${w-12}" y="21" text-anchor="end" font-size="12" fill="${accent}">${fit(kindText,52,'12px '+face)}</text>
+      <g font-family="var(--nr-code)" font-size="12" fill="#53646b">
+       <text x="14" y="55">${fit(key,w-(value?92:28),'12px '+mono)}</text>
+       <text x="${w-14}" y="55" text-anchor="end" fill="#20272b" font-weight="600">${fit(value,65,'600 12px '+mono)}</text>
+      </g>
+      <path d="M14 65H${w-14}" stroke="#e2e8e7"/>
+      ${pp}
     </g>`)
   }
   const isLive=typ==='connection'
   let paths=edges.map((k,i)=>{
-    let y=childY(i),from=isLive?edgeY(i):cy,to=y+(isLive?28:0),x1=left+wide+(isLive?6:0),x2=right-(isLive?6:0)
-    let lane=x1+25+i*7,ly=to-11,lx=Math.max(lane+63,(x2+lane)/2)
-    return `<g data-do="graph-edge" class="edge" data-key="${E(k.key)}"><title>${E(k.name)}</title><path d="M${x1} ${from} H${lane} V${to} H${x2}" fill="none" stroke="${isLive?'#466885':'#788689'}" stroke-width="${isLive?1.9:1.55}" ${isLive?'':'stroke-dasharray="5 4"'}/>
-      <g transform="translate(${lx} ${ly})"><rect x="-75" y="-16" width="150" height="22" rx="2" fill="#f8faf8"/><text text-anchor="middle" y="0" font-size="13" font-weight="500" fill="#3a566f">${E(cut(k.name,19))}</text></g></g>`
+    let y=childY(i),from=isLive?edgeY(i):cy,to=y+(isLive?28:0),x1=stacked?left-(isLive?6:0):left+wide+(isLive?6:0),x2=right-(isLive?6:0)
+    let lane=stacked?44-i*10:x1+25+i*7,ly=stacked?y-64:to-11,lx=stacked?right+wide/2:Math.max(lane+63,(x2+lane)/2)
+    return `<g data-do="graph-edge" class="edge" data-key="${E(k.key)}"><title>${E(k.name)}</title><path d="M${x1} ${from} H${lane} V${to} H${x2}" fill="none" stroke-linejoin="round" stroke="${isLive?'#446982':'#788689'}" stroke-width="${isLive?1.9:1.55}" ${isLive?'':'stroke-dasharray="5 4"'}/>
+      <g transform="translate(${lx} ${ly})"><rect x="-75" y="-16" width="150" height="22" rx="4" fill="#f7f9f8"/><text text-anchor="middle" y="0" font-size="13" font-weight="500" fill="#3a566f">${fit(k.name,142,'500 13px '+face)}</text></g></g>`
   }).join('')
   draw(a?left:(W-wide)/2,cy-rootH/2,wide,rootH,root,selected===center,true,0)
   edges.forEach((l,i)=>draw(right,childY(i)-51,wide,102,map.get(l.other),selected===l.other,false,i))
@@ -105,9 +126,9 @@ export function wireGraphic(report,side){
  const y=i=>40+i*60
  const wire=lines.map((row,i)=>{
     const l=left.indexOf(a[i].find(x=>left.includes(x))),r=right.indexOf(a[i].find(x=>right.includes(x)))
-    return `<path d="M104 ${y(l)} H130 L215 ${y(r)} H242" stroke="${i===0?'#3d6285':'#a56712'}" stroke-width="2.5" fill="none" ${i?'stroke-dasharray="6 3"':''}/>`
+    return `<path d="M104 ${y(l)} H130 L215 ${y(r)} H242" stroke="${i===0?'#446982':'#a56712'}" stroke-width="2.5" fill="none" ${i?'stroke-dasharray="6 3"':''}/>`
  }).join('')
- const boxes=[left,right].map((g,j)=>g.map((pin,i)=>`<rect x="${j?242:12}" y="${y(i)-17}" width="92" height="34" fill="#fff" stroke="#59696d"/><text x="${j?288:58}" y="${y(i)+5}" text-anchor="middle" fill="#192027" font-size="14" font-family="var(--mono)">${E(pin)}</text>`).join('')).join('')
+ const boxes=[left,right].map((g,j)=>g.map((pin,i)=>`<rect x="${j?242:12}" y="${y(i)-17}" width="92" height="34" rx="6" fill="#fff" stroke="#59696d"/><text x="${j?288:58}" y="${y(i)+5}" text-anchor="middle" fill="#192027" font-size="14" font-family="var(--mono)">${E(pin)}</text>`).join('')).join('')
  return `<div class="wire-figure"><div>${side==='after'?'改动后':'改动前'}</div><svg viewBox="0 0 346 135" role="img" aria-label="端点连接示意">${wire}${boxes}</svg></div>`
 }
 

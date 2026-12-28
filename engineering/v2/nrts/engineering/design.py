@@ -134,7 +134,7 @@ class DesignLibrary:
         if code and code not in table:
             table[code]=_ready(d,a,code)[0]
         scripts='\n'.join(source(k+'.js') for k in ('shell','canvas','panels','inspect','simulation','actions','events'))
-        css=source('style.css')+'\n'+source('panels.css')
+        css=source('style.css')+'\n'+source('panels.css')+'\n'+Path(__file__).with_name('web').joinpath('system.css').read_text('utf8')
         bridge=Path(__file__).with_name('web').joinpath('design-frame.js').read_text('utf8')
         preamble,post=bridge.split('/* main application */')
         left=scripts.index('async function api(path,body)')

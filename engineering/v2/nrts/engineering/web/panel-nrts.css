@@ -49,3 +49,19 @@ body[data-bound=yes] #diagram .port-label{font-size:10px;font-weight:600}
 #relation-list label{font-size:13px;color:#222}input[type=checkbox]{accent-color:#e2ab12}
 @media(max-width:620px){#nav{gap:2px}#nav button{padding:0 5px}#bar{gap:4px;padding:7px}#bar #view{max-width:130px}}
 
+
+/* Only plain rectangular cards get this treatment. Preserve role-specific shapes,
+   item hit areas, arrowheads and notation-specific palettes. */
+#diagram{background-color:var(--nr-canvas)}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node>rect.shape:not(.mark,.item,.filled,.port-shape){
+ rx:var(--nr-node);ry:var(--nr-node);stroke:#92a3a6;fill:white
+}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node>rect.shape.container:not(.mark,.item,.filled){fill:#edf1f04d;stroke:#526a78}
+#diagram:not(.pilot):not(.cameo) .connection .line{stroke:var(--nr-blue);stroke-linejoin:round}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node>rect.port-shape{rx:2px;ry:2px;fill:var(--nr-gold);stroke:#35444b}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:is(.opensysml-selected,.focus)>rect.shape:not(.mark,.item,.filled,.port-shape){fill:var(--nr-night);stroke:#bc8600;stroke-width:2px}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:is(.opensysml-selected,.focus)>rect.shape.container:not(.mark,.item,.filled){fill:#f3c64218}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:is(.opensysml-selected,.focus):has(>rect.shape:not(.container,.mark,.item,.filled,.port-shape))>.label{fill:#fff}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:is(.opensysml-selected,.focus):has(>rect.shape:not(.container,.mark,.item,.filled,.port-shape))>.label :is(.keyword,.detail){fill:#ffdb75}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:hover>rect.shape:not(.mark,.item,.filled){stroke:var(--nr-focus);stroke-width:2px}
+#bar select,#bar #add,#relations>summary,#nav button{height:var(--nr-small);border-radius:var(--nr-r);font-size:12px}

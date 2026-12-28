@@ -30,12 +30,22 @@ def exercise(page):
     def nav(page_id):
         click('#rail [data-page="' + page_id + '"]')
 
+    assert page.locator('.login-art .plane').count() == 4
+    page.evaluate('''() => {
+        window.entryCount = 0
+        document.addEventListener('animationstart', e => {
+            if (e.animationName === 'check-entry') window.entryCount++
+        })
+    }''')
     key = secrets.token_urlsafe(32)
     page.locator('#user').fill('review')
     page.locator('#password').fill(key)
     page.locator('#confirm-pass').fill(key)
     click('#login button')
     page.locator('#rail').wait_for()
+    assert page.evaluate('''() => window.entryCount ===
+        (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1)''')
+    assert page.locator('#bar').bounding_box()['height'] == 58
     action('about')
     assert '7 / 7' in page.locator('.readiness-table').inner_text()
     action('close')
@@ -58,6 +68,11 @@ def exercise(page):
         else:
             page.locator('.workflow-stations').wait_for(timeout=50000)
         if case == 'budget':
+            nav('home')
+            assert page.locator('#model-graphic .node-shell[rx="6"]').count() == 4
+            assert page.locator('#model-graphic .edge').count() == 3
+            assert page.locator('#model-graphic .graph-node[aria-pressed="true"]').count() == 1
+            nav('workflow')
             action('fork')
             page.locator('#entry').fill('改动功率预算')
             action('do-fork')

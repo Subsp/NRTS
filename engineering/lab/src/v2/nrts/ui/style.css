@@ -35,7 +35,7 @@ nav button small,.choice small{margin-left:auto;color:#99abad;font:11.8px Consol
 #board{position:relative;overflow:hidden;background:radial-gradient(circle at center,#21434029,transparent 68%),radial-gradient(#2c353a .8px,transparent 1px) center/18px 18px}
 #graph{width:100%;height:100%;touch-action:none;display:block;user-select:none}
 #legend,.zoom{position:absolute;bottom:15px;font-size:12px;color:var(--muted);background:#151a1eec;padding:6px 8px}
-#legend{left:12px}#legend i,#legend b{width:16px;height:2px;background:#91a9ba}#legend b{background:var(--green)}
+#legend{left:12px}#legend i,#legend b{width:16px;height:2px;background:#91a9ba}#legend b{background:var(--nr-gold)}
 .zoom{right:14px;border:1px solid var(--line);padding:0;gap:0}
 .zoom button{border:0;padding:3px 10px;font-size:17px}.zoom output{width:52px;text-align:center;font:13px Consolas}
 #changes{border-top:1px solid var(--line);padding:15px 22px;color:#aab8bb;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
@@ -57,20 +57,20 @@ footer span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 dialog{width:420px;background:var(--panel);color:var(--fg);border:1px solid #536166;padding:24px}
 dialog::backdrop{background:#080e11bd}dialog p{margin:14px 0;color:#bdcbcd}dialog input{background:#151a1e;width:100%;cursor:text}
 dialog .row{justify-content:flex-end}#feedback{overflow-wrap:anywhere}
-.node,.wire{cursor:pointer}.node:hover path.shell{stroke:#a6e5de}.wire:hover .line{stroke:#e8b84c;stroke-width:4px}
-.node text,.wire text{pointer-events:none}svg text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;fill:var(--fg)}
+.node,.wire{cursor:pointer}.node:is(:hover,:focus-visible) rect.shell{stroke:#f3c642;stroke-width:2.5px}.wire:hover .line{stroke:#e8b84c;stroke-width:4px}
+.node text,.wire text{pointer-events:none}svg text{font-family:var(--nr-font);fill:var(--fg)}
 svg .tech{font-family:Consolas;fill:#a4b8bf;letter-spacing:.9px}
 @media(max-width:1100px){aside{padding:18px 12px}.bar{gap:6px;padding:12px}.bar button{padding:6px 9px}#count{display:none}.brand{font-size:18px;padding-right:12px}#project{max-width:180px}}
 
 .terminal{cursor:crosshair}.terminal:hover,.terminal:focus,.terminal.portHot{stroke:#ffdb73;fill:#fff1b8}
 #graph .dimmed{opacity:.17}
-#graph .wire.portHot .line,#graph .node.portHot path.shell{stroke:#ffdb73;stroke-width:3px}
+#graph .wire.portHot .line,#graph .node.portHot rect.shell{stroke:#ffdb73;stroke-width:3px}
 #parts .portal{border-left:2px solid #ba93f1;white-space:normal;overflow-wrap:anywhere;color:#dbcbff}
 
 .replay{margin-top:12px;min-width:0}
 .traceFrame{display:grid;gap:4px 10px;grid-template-columns:auto minmax(0,1fr);align-items:center;
  background:linear-gradient(115deg,#233b3d,#202a30);border-left:3px solid var(--green);
- padding:11px 12px;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+ padding:11px 12px;border-radius:var(--nr-node)}
 .traceFrame strong{font-size:18px;line-height:1.2}
 .traceFrame small,.traceFrame .prefix{grid-column:1/-1;color:#cee1df}
 .traceFrame .prefix{color:var(--gold);border-color:#756542;margin-top:5px}
@@ -243,7 +243,8 @@ svg .tech{font-family:Consolas;fill:#a4b8bf;letter-spacing:.9px}
 #mapInfo .assessment summary{cursor:pointer}
 #mapInfo .assessment button{white-space:normal;overflow-wrap:anywhere}
 #systemGraph .hot path{stroke:var(--gold);stroke-width:2.6}
-#systemGraph .point:focus-visible rect,#systemGraph .hot rect{stroke:var(--green);stroke-width:3}
+#systemGraph .point:focus-visible rect,#systemGraph .hot rect{stroke:var(--nr-gold);stroke-width:2}
+#systemGraph .point.hot .cap{fill:var(--nr-night)}
 #mapInfo .choice,.linkPanel .choice{white-space:normal;overflow-wrap:anywhere;display:block;background:#243239;margin:6px 0}
 #mapInfo p{font-size:13px;margin:8px 0}
 #mapInfo .row{justify-content:flex-start;flex-wrap:wrap}

@@ -95,7 +95,7 @@ function initOverview(){
    if(linear||link.role==='flow'||link.role==='interface'){
     if(link.status)edge.dataset.verdict=link.status;
     const label=statusLabel[link.status]||labels[link.role]||'连接';
-    svg(edge,'rect',{x:mx-38,y:my-12,width:76,height:24,fill:'#151a1e',stroke:color});
+    svg(edge,'rect',{x:mx-38,y:my-12,width:76,height:24,rx:4,fill:'#151a1e',stroke:color});
     svg(edge,'text',{x:mx,y:my+4,'text-anchor':'middle','font-size':12,fill:color},label)
    }
    interactive(edge,link.id,()=>pick(link.id));
@@ -105,13 +105,17 @@ function initOverview(){
    const [x,y]=pos.get(id),e=items.get(id);
    const block=svg(g,'g',{class:'point',transform:'translate('+(x-W/2)+' '+(y-H/2)+')'});
    nodeEls.set(id,block);interactive(block,id,()=>pick(id));
-   const color=e.kind==='port'?'#f29ec9':e.kind==='part'?'#75c7bf':'#e8b84c';
-   svg(block,'rect',{width:W,height:H,fill:'#1e2b31',stroke:'#476067'});
-   svg(block,'path',{d:'M1 1v78',stroke:color,'stroke-width':4});
    const parent=items.get(e.owner);
-   svg(block,'text',{x:13,y:19,fill:color,'font-size':12},trim(e.kind==='port'?'端口 · '+name(e.owner):types[e.kind]||e.metaclass,23));
-   svg(block,'text',{x:13,y:44,'font-weight':600,fill:'#f2f7f5','font-size':16},trim(name(id),18));
-   svg(block,'text',{x:13,y:66,fill:'#a9b8bb','font-size':12},trim(e.displayModel||e.dimension||parent?.name||e.file,24))
+   svg(block,'rect',{width:W,height:H,rx:6,fill:'#20292e',stroke:'#607780'});
+   svg(block,'path',{class:'cap',d:'M1 33V7Q1 1 7 1H195Q201 1 201 7V33Z',fill:'#33424a'});
+   svg(block,'path',{d:'M17 9L10 13V21L17 25L24 21V13ZM10 13L17 17L24 13M17 17V25',fill:'none',stroke:'#f3c642','stroke-width':1.4,'stroke-linejoin':'round'});
+   const heading=svg(block,'text',{x:31,y:22,'font-weight':600,'font-size':15},trim(name(id),20));
+   const line=svg(block,'text',{x:13,y:51,'font-size':12,style:'fill:#d5e2e5'},trim(e.kind==='port'?'端口 · '+name(e.owner):types[e.kind]||e.metaclass||e.kind,23));
+   const detail=svg(block,'text',{x:13,y:69,'font-size':12,style:'fill:#acc0c5'},trim(e.displayModel||e.dimension||parent?.name||e.file||'',24));
+   for(const t of [heading,line,detail]){
+    const chars=Array.from(t.textContent);
+    while(chars.length&&t.getComputedTextLength()>W-13-Number(t.getAttribute('x'))){chars.pop();t.textContent=chars.join('')+'…'}
+   }
   }
   highlight(linear?route[step]?.id:focus)
  }

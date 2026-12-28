@@ -92,22 +92,22 @@ export function structureMap(mount,d,short,kind,select,near) {
      const att=values.get(item.fqn?.replaceAll("'",""))
      const meta=[label(item),Number.isInteger(ln)?'声明第 '+(ln+1)+' 行':'',inner?fmt(inner)+' 个成员':'',count(item.id)?fmt(count(item.id))+' 条关系':''].filter(Boolean).join('　·　')
      const info=att&&att.value!=null?'声明 '+att.value+' '+(unit(att)||''):inner?'展开成员　›':'查看详情'
-     return `<path d="M30 ${y+26}h26" stroke="${active?'#946d0b':'#748985'}" stroke-width="${active?2:1.5}"/>
+     return `<path d="M30 ${y+26}h26" stroke="${active?'#946d0b':'#446982'}" stroke-width="${active?2:1.5}"/>
      <g role="button" tabindex="0" data-occurrence="${E(item.id)}" aria-label="${E(short(item)+' '+meta)}">
      <title>${E((item.fqn||item.name)+' · '+meta+' · '+info)}</title>
-     <rect x="55" y="${y}" width="553" height="54" rx="3" fill="${active?'#fff0bc':'white'}" stroke="${active?'#946d0b':'#b4c2be'}"/>
-     <rect x="55" y="${y}" width="5" height="54" fill="${active?'#d6a721':inner?'#244543':att?'#5b7ca6':'#b6c5c1'}"/>
+     <rect x="55" y="${y}" width="553" height="54" rx="6" fill="${active?'#fff4ce':'white'}" stroke="${active?'#946d0b':'#92a3a6'}"/>
+     <rect x="62" y="${y+10}" width="4" height="34" rx="2" fill="${active?'#f3c642':inner?'#446982':att?'#5b7ca6':'#b6c5c1'}"/>
      <text x="74" y="${y+21}" font-size="14" font-weight="600">${escaped(short(item),38)}</text>
      <text x="74" y="${y+41}" fill="#536463" font-size="12">${escaped(meta,52)}</text>
      <text x="594" y="${y+30}" fill="${inner?'#254c42':'#425b71'}" text-anchor="end" font-size="12" font-weight="600">${escaped(info,20)}</text></g>`
    }
-   chart.innerHTML=`<svg aria-label="${E(short(base))} 的直接成员" role="group" width="628" height="${height}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 628 ${height}" font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#202c31">
-   <rect width="628" height="${height}" fill="#f5f7f6"/>
-   ${page.length?`<path d="M30 ${mid}V${74+26+(page.length-1)*66}" stroke="#748985" stroke-width="1.5"/>`:''}
+   chart.innerHTML=`<svg aria-label="${E(short(base))} 的直接成员" role="group" width="628" height="${height}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 628 ${height}" font-family="var(--nr-font)" fill="#202c31">
+   <rect width="628" height="${height}" fill="#f7f9f8"/>
+   ${page.length?`<path d="M30 ${mid}V${74+26+(page.length-1)*66}" stroke="#446982" stroke-width="1.5"/>`:''}
    <g role="button" tabindex="0" data-occurrence="${E(base.id)}" aria-label="${E(short(base))}">
-   <rect x="13" y="12" width="595" height="42" rx="3" fill="#22292c"/>
-   <rect x="13" y="12" width="5" height="42" fill="#f3c642"/>
-   <text x="29" y="38" fill="white" font-size="14" font-weight="600">${escaped(short(base),42)}</text>
+   <rect x="13" y="12" width="595" height="42" rx="6" fill="#22282c"/>
+   <rect x="21" y="22" width="4" height="22" rx="2" fill="#f3c642"/>
+   <text x="34" y="38" fill="white" font-size="14" font-weight="600">${escaped(short(base),42)}</text>
    <text x="594" y="38" fill="#ffdb75" text-anchor="end" font-size="12">直属成员 ${all.length}　·　${current} / ${num} 组</text></g>
    ${page.length?page.map((p,i)=>face(p,74+i*66)).join(''):'<text x="24" y="97" font-size="14">当前视图未展开直接成员。请查看相关对象或其他视图。</text>'}</svg>`
    chart.scrollTop=0

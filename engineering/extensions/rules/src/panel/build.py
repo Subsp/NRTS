@@ -156,7 +156,7 @@ def bundle(t,trial,preview):
 def build(folder,trial,dest):
     dest.mkdir(exist_ok=True,parents=True)
     data=bundle(folder,trial,dest)
-    page=(HERE/'index.html').read_text('utf8').replace('/*STYLE*/',(HERE/'style.css').read_text('utf8')).replace('/*CODE*/',
+    page=(HERE/'index.html').read_text('utf8').replace('/*STYLE*/',(HERE/'style.css').read_text('utf8')+'\n'+(HERE.parents[3]/'v2/nrts/engineering/web/system.css').read_text('utf8')).replace('/*CODE*/',
             '\n'.join((HERE/p).read_text('utf8')for p in ('common.js','layout.js','circuits.js','native.js','insight.js','summary.js','ui.js')))
     require('@@BOOT@@'in page,'panel.build','data slot')
     text(dest/'统一规则工作台.html',page.replace('@@BOOT@@',safe(data)))

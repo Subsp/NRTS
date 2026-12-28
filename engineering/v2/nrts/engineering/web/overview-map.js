@@ -5,6 +5,7 @@ export function overviewMap(el,g,state,shortname,selection,onPick){
  canvas.tabIndex=0;canvas.setAttribute('aria-label','工程全图。滚轮缩放，按住拖动平移。可使用右侧名称搜索定位各对象。')
  canvas.id='top-map';tip.className='map-tip';tip.hidden=true
  el.replaceChildren(canvas,tip)
+ const font=getComputedStyle(el).getPropertyValue('--nr-font').trim()||'sans-serif'
  const by=new Map(g.nodes.map(n=>[n.id,n])),children=new Map(),at=new Map(),groups=[],points=[],adj=new Map()
  let width=0,height=0,zoom=1,tx=0,ty=0,low=.1,sx=0,sy=0,drag=null,active=selection,activeEdge=null,hot=null,raf=0,stopped=false
  const c=canvas.getContext('2d',{alpha:false})
@@ -75,20 +76,22 @@ export function overviewMap(el,g,state,shortname,selection,onPick){
  function paint(){
   raf=0
   if(stopped)return
-  c.setTransform(px,0,0,px,0,0);c.fillStyle='#f1f4f3';c.fillRect(0,0,sx,sy)
+  c.setTransform(px,0,0,px,0,0);c.fillStyle='#f7f9f8';c.fillRect(0,0,sx,sy)
   c.translate(tx,ty);c.scale(zoom,zoom)
   const vis=(x,y,w=0,h=0)=>x*zoom+tx>-w*zoom-14&&y*zoom+ty>-h*zoom-14&&x*zoom+tx<sx+w*zoom+14&&y*zoom+ty<sy+h*zoom+14
   const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
   const label=(t,x,y,size,color='#24292b',bold=500,align='left',max=500)=>{
-   c.font=bold+' '+size+'px "Segoe UI","Microsoft YaHei UI",sans-serif';c.textAlign=align;c.fillStyle=color;c.fillText(t,x,y,max)
+   c.font=bold+' '+size+'px '+font;c.textAlign=align;c.fillStyle=color;c.fillText(t,x,y,max)
   }
   for(const b of groups){
-   rect(b.x,b.y,b.w,b.h,'#cbd2cf');rect(b.x+1,b.y+1,b.w-2,b.h-2,'#fff')
-   rect(b.x,b.y,b.w,37,'#24292d');rect(b.x,b.y,5,37,'#efc239')
-   label(String(b.id+1).padStart(2,'0'),b.x+15,b.y+24,14,'#f4cc44',650)
+   c.save();c.beginPath();c.roundRect(b.x,b.y,b.w,b.h,6);c.clip()
+   rect(b.x,b.y,b.w,b.h,'#fff');c.strokeStyle='#92a3a6';c.lineWidth=2;c.stroke()
+   rect(b.x,b.y,b.w,37,'#22282c');rect(b.x+6,b.y+9,3,19,'#f3c642')
+   c.restore()
+   label(String(b.id+1).padStart(2,'0'),b.x+15,b.y+24,14,'#f3c642',650)
    label(b.name,b.x+44,b.y+24,16,'#fff',650,'left',185)
    label(b.count+' 条连接',b.x+b.w-13,b.y+24,13,'#fafbfb',500,'right')
-   rect(b.x+1,b.y+37,b.w-2,27,'#e8edeb')
+   rect(b.x+1,b.y+37,b.w-2,27,'#eaf0ef')
    label('器件  '+b.a,b.x+13,b.y+55,13,'#414f53',600)
    label('多端网络  '+b.b,b.x+b.w-13,b.y+55,13,'#414f53',600,'right')
    rect(b.x+68,b.y+72,1,580,'#edf0ee');rect(b.x+281,b.y+72,1,580,'#edf0ee')
@@ -111,7 +114,7 @@ export function overviewMap(el,g,state,shortname,selection,onPick){
      c.bezierCurveTo(a.x+t,a.y,b.x-t,b.y,b.x,b.y)
    }
    c.lineWidth=on?Math.max(.19,1.9/zoom):Math.max(.08,.87/zoom)
-   c.strokeStyle=on?(Number.isInteger(activeEdge)&&index===activeEdge?'#a43617':'#db9905'):(highlight?'#7a899425':direct?'#a876248a':'#40647e79')
+   c.strokeStyle=on?(Number.isInteger(activeEdge)&&index===activeEdge?'#a43617':'#db9905'):(highlight?'#7a899425':direct?'#a876248a':'#44698279')
    c.stroke()
    if(on)for(const v of [a,b]){ends.add(v.n.id);if(v.n.parent)ends.add(v.n.parent)}
   }
@@ -123,7 +126,7 @@ export function overviewMap(el,g,state,shortname,selection,onPick){
    const hl=focus===n.id||ends.has(n.id),fg=hl?'#9a6200':'#314248'
    if(type==='title')continue
    if(type==='free'){
-     rect(x-2,y-4,dx*.68,7,hl?'#e2af27':'#65777e')
+     rect(x-2,y-4,dx*.68,7,hl?'#f3c642':'#65777e')
      if(zoom>=2.8)label(shortname(n),x-1,y+1.4,4,'#fff',600,'left',dx*.6)
    }else if(type==='port'){
      const r=Math.min(1.2,dy*.28)

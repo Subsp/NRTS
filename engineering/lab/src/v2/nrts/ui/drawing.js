@@ -2,7 +2,7 @@
 // Layout slots affect card locations only. No inferred link, arrow or cross-board shortcut.
 const NS="http://www.w3.org/2000/svg";
 const meter=document.createElement("canvas").getContext("2d");
-const font='"Segoe UI","Microsoft YaHei",sans-serif';
+const font=getComputedStyle(document.documentElement).getPropertyValue('--nr-font').trim()||'sans-serif';
 export const widthOf=(s,size=14,bold=false)=>{
  meter.font=(bold?'600 ':'400 ')+size+'px '+font;
  return Math.ceil(meter.measureText(s).width)
@@ -146,12 +146,12 @@ function box(n,x,y,w,h,options={}){return {n,x:Math.round(x),y:Math.round(y),w:M
 function card(p,b,sel){
  const {n,x,y,w,h}=b;
  const chosen=n.id===sel;
- const g=action(p.faces,n,"device"+(chosen?" picked":""));
+ const g=action(p.faces,n,"device object-card"+(chosen?" picked":""));
  g.dataset.object=n.id;
  const head=b.head||Math.min(h*.48,40);
  rect(g,x,y,w,h,"outline");
  rect(g,x+1,y+1,w-2,head-1,"cap");
- if(chosen)rect(g,x+1,y+1,4,head-1,"",{fill:"var(--gold)"});
+ if(chosen)rect(g,x+6,y+8,3,head-16,"",{rx:1.5,fill:"var(--gold)"});
  stroke(g,[[x+1,y+head],[x+w-1,y+head]],"",{stroke:"#D2DAD6"});
  const expandable=(n.slot==="protectionPanel"||n.expand)&&!b.noExpand;
  text(g,x+12,y+head/2,b.functionTitle?n.note:b.short||n.title,"title","start",w-(expandable?49:23));

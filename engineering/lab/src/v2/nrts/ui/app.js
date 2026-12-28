@@ -768,7 +768,7 @@ function graph(){
    y+=sy*H/2;v-=sy*H/2;cx=(x+u)/2;cy=(y+v)/2+(Math.abs(dx)>150?Math.sign(dx)*19+shift:0);
    d='M'+x+' '+y+' V'+cy+' H'+u+' V'+v;
   }
-  const on=e.id===selected||[a,b,e.left,e.right].includes(selected),color=on?'#65c5bd':e.crossing?'#c9a2fd':'#7896ab';
+  const on=e.id===selected||[a,b,e.left,e.right].includes(selected),color=on?'#f3c642':e.crossing?'#c9a2fd':'#7896ab';
   const wire=svg(g,'g',{class:'wire',role:'button',tabindex:0,'aria-label':'连接 '+title(e),'data-key':e.id});
   svg(wire,'title',{},title(e)+'　'+qualified(e.left)+(e.metaclass==='FlowUsage'?' → ':' ↔ ')+qualified(e.right));
   svg(wire,'path',{d,stroke:'transparent','stroke-width':25,fill:'none'});
@@ -778,13 +778,13 @@ function graph(){
    const raw=(e.metaclass==='FlowUsage'?'→ ':e.metaclass==='InterfaceUsage'?'⇄ ':'')+title(e),max=/^[ -~]+$/.test(raw)?8:5;
    const t=raw.length>max?raw.slice(0,max-1)+'…':raw;
    const len=Math.min(90,[...t].reduce((n,c)=>n+(c.charCodeAt(0)<128?8:15),14));
-   svg(wire,'rect',{x:cx-len/2,y:cy-15,width:len,height:30,fill:'#192328',stroke:on?color:'#42555e'});
+   svg(wire,'rect',{x:cx-len/2,y:cy-15,width:len,height:30,rx:4,fill:'#192328',stroke:on?color:'#42555e'});
    svg(wire,'text',{x:cx,y:cy+5,'text-anchor':'middle','font-size':14,style:'fill:'+color},t);
   }
   hit(wire,e.id)
  }
  for(const [i,e] of nodes.entries()){
-  const [cx,cy]=coords.get(e.id),on=marked.has(e.id),color=on?'#65c5bd':e.layoutRole==='Net'?'#d4af62':'#52656f';
+  const [cx,cy]=coords.get(e.id),on=marked.has(e.id),color=on?'#f3c642':e.layoutRole==='Net'?'#d4af62':'#52656f';
   const node=svg(g,'g',{class:'node',role:'button',tabindex:0,'aria-label':'对象 '+title(e),'data-key':e.id,transform:'translate('+(cx-W/2)+' '+(cy-H/2)+')'});
   const sub=state.elements.filter(k=>k.owner===e.id);
   const ports=sub.filter(k=>k.kind==='port');
@@ -792,22 +792,28 @@ function graph(){
   const rating=numeric.map(k=>k.name+' '+(k.displayValue??(k.value+(k.unit?' '+k.unit:'')))).join(' · ');
   const pending=state.issues.some(k=>k.targets.includes(e.id))||sub.some(k=>k.kind==='port'&&!connections(k).length||k.kind==='attribute'&&k.value===undefined&&!k.displayValue);
   svg(node,'title',{},e.name+' / '+(e.displayModel||e.id)+(rating?' · '+rating:''));
-  svg(node,'path',{class:'shell',d:'M0 0H211L226 15V126H0Z',fill:on?'#223738':'#20292e',stroke:color,'stroke-width':on?2.6:1.5});
-  svg(node,'path',{d:'M0 0H53',stroke:color,'stroke-width':5});
+  svg(node,'rect',{class:'shell',x:0,y:0,width:W,height:H,rx:6,fill:'#20292e',stroke:color,'stroke-width':on?2:1.5});
+  svg(node,'path',{d:'M1 35V7Q1 1 7 1H219Q225 1 225 7V35Z',fill:on?'#22282c':'#33424a'});
+  svg(node,'path',{d:'M19 10L11 14V22L19 26L27 22V14ZM11 14L19 18L27 14M19 18V26',fill:'none',stroke:on?'#f3c642':'#bdd2db','stroke-width':1.5,'stroke-linejoin':'round'});
   const role={Net:'板内网络',Pad:'焊盘',Component:'器件',Board:'设计板卡',NativeDesignMember:'板内版图'}[e.layoutRole];
-  svg(node,'text',{x:15,y:28,class:'tech','font-size':14},role||String(i+1).padStart(2,'0')+'   /   '+(e.kind==='part'?'PART':'TYPE'));
-  if(pending&&showIssues)svg(node,'text',{x:165,y:28,'font-size':14,style:'fill:#e8b84c'},'待查');
-  const name=title(e);svg(node,'text',{x:14,y:60,'font-weight':600,'font-size':22},name.slice(0,11)+(name.length>11?'…':''));
+  const name=title(e),label=role||types[e.kind]||e.kind;
+  const kind=svg(node,'text',{x:W-12,y:22,'text-anchor':'end','font-size':12,style:'fill:'+(on?'#f3c642':'#d3e2e7')},label);
+  const heading=svg(node,'text',{x:34,y:23,'font-weight':600,'font-size':15},name);
+  const limit=W-60-kind.getComputedTextLength();
+  const chars=Array.from(name).slice(0,48);
+  while(chars.length&&heading.getComputedTextLength()>limit){chars.pop();heading.textContent=chars.join('')+'…'}
+  svg(node,'text',{x:15,y:59,'font-size':13,style:'fill:#c0d2d9'},String(i+1).padStart(2,'0')+'   /   '+ports.length+' 端口');
+  if(pending&&showIssues)svg(node,'text',{x:W-14,y:59,'text-anchor':'end','font-size':13,style:'fill:#f3c642'},'待查');
   if(zoom>=0.72){
    const local=role?edges.filter(r=>r.layoutRole==='padOnNet'&&(r.from===e.id||r.to===e.id)):[];
    const peers=[...new Set(local.map(r=>title(items.get(r.from===e.id?r.to:r.from))))].sort();
    const context=role&&(e.layoutRole==='Component'||e.layoutRole==='Net')?
     (peers.length?(e.layoutRole==='Net'?'器件 ':'网络 ')+peers.join(' · '):'无已投影连接'):'';
-   svg(node,'text',{x:15,y:83,class:'tech','font-size':15},context&&e.displayModel?e.displayModel.slice(0,21):context?(context.length>18?context.slice(0,17)+'…':context):e.displayModel?(e.displayModel.length>21?e.displayModel.slice(0,20)+'…':e.displayModel):e.path?e.path.slice(-23):name===e.name?'# '+e.id.slice(0,19):e.name.slice(0,21));
+   svg(node,'text',{x:15,y:82,class:'tech','font-size':13},context&&e.displayModel?e.displayModel.slice(0,21):context?(context.length>18?context.slice(0,17)+'…':context):e.displayModel?(e.displayModel.length>21?e.displayModel.slice(0,20)+'…':e.displayModel):e.path?e.path.slice(-23):name===e.name?'# '+e.id.slice(0,19):e.name.slice(0,21));
    svg(node,'path',{d:'M14 94H211',stroke:'#42545c'});
-   svg(node,'text',{x:15,y:116,'font-size':14,style:'fill:#b3c4cb'},context&&e.displayModel?(rating?rating.slice(0,12)+' · ':'')+context.slice(0,15):context?local.length+' 条板内连接':rating?rating.slice(0,23)+(rating.length>23?'…':''):sub.some(parts)?sub.filter(parts).length+' 下级部件   /   '+ports.length+' 端口':ports.length+' 端口   /   '+connections(e).length+' 连接');
+   svg(node,'text',{x:15,y:116,'font-size':13,style:'fill:#b3c4cb'},context&&e.displayModel?(rating?rating.slice(0,12)+' · ':'')+context.slice(0,15):context?local.length+' 条板内连接':rating?rating.slice(0,23)+(rating.length>23?'…':''):sub.some(parts)?sub.filter(parts).length+' 下级部件   /   '+ports.length+' 端口':connections(e).length+' 条连接');
   }
-  if(on)svg(node,'path',{d:'M-6 22V-6H22M204 132H232V106',fill:'none',stroke:color,'stroke-width':2});
+  node.setAttribute('aria-pressed',String(on));
   hit(node,e.id);
   wireActions.ports(g,ports,cx,cy,hit)
  }
@@ -835,7 +841,7 @@ function graph(){
   if(rows.length>3)svg(g,'text',{x:x+78,y:y+H/2+65,'font-size':12},'+'+(rows.length-3))
  }
  for(const [x,y,id,link] of dots){
-  const dot=svg(g,'circle',{class:'terminal',cx:x,cy:y,r:6,fill:'#32182d',stroke:'#ff9bd1','stroke-width':2,
+  const dot=svg(g,'rect',{class:'terminal',x:x-5,y:y-5,width:10,height:10,rx:2,fill:'#eaf0ef',stroke:'#607780','stroke-width':1.5,
     'data-key':link,'data-port':id,role:'button',tabindex:0,'aria-label':'端口 '+qualified(id)});
   svg(dot,'title',{},qualified(id)+' · '+title(items.get(link)));
   portEvents(dot,id);hit(dot,id)

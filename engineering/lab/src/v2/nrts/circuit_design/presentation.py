@@ -12,6 +12,7 @@ def page(data,session=None):
         return '\n'.join((WEB/n).read_text(encoding='utf8')for n in names)
     template=concat(['page.html'])
     css=concat(['style.css','panels.css'])
+    css+='\n'+(WEB.parents[1]/'ui/system.css').read_text('utf8')
     js=concat([f'{n}.js'for n in ('shell','canvas','panels','inspect','simulation','actions','events')])
     # JSON.parse avoids object-literal special handling of pins such as __proto__.
     return template.replace('/*__STYLES__*/',css).replace('/*__CLIENT__*/',js).replace(

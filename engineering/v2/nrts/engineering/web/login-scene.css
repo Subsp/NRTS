@@ -1,0 +1,56 @@
+/* Login artwork uses the same graphite and gold as the workspace. */
+.signin .splash{background:radial-gradient(ellipse at 80% 43%,#353b3d,#202629 66%);isolation:isolate}
+.signin .splash:after{z-index:-2;mask-image:linear-gradient(90deg,transparent,black 70%);background-size:20px 20px}
+.signin .login-art{width:76%;height:auto;max-height:89%;right:-4%;top:50%;transform:translateY(-50%);opacity:1;overflow:visible;pointer-events:none}
+.signin .brand-copy h1{font-size:clamp(39px,4.1vw,82px);letter-spacing:.02em;line-height:1.2}
+.signin .brand-copy p{line-height:1.85;color:#c8cece}
+.signin .brand-copy,.signin .login-brand,.signin .splash-bottom{position:relative;z-index:1}
+.login-art .trace{stroke:#b7aa7e;stroke-opacity:.34;stroke-width:1.2}
+.login-art .pulse{stroke:#ffdb66;stroke-linecap:round;stroke-width:2.4;stroke-dasharray:13 102;animation:transmit 3.8s linear var(--delay) infinite}
+.login-art .plane{animation:float-plane 4.8s ease-in-out var(--delay) infinite}
+.login-art .rim{stroke:#fbd66a;animation:rim 3.8s ease-in-out var(--delay) infinite}
+.login-art .beacon,.login-art .confirmed{opacity:0}
+.login-art .halo{opacity:.42;animation:breathe 4.8s ease-in-out infinite}
+@keyframes transmit{from{stroke-dashoffset:14}to{stroke-dashoffset:-101}}
+@keyframes float-plane{0%,100%{transform:translateY(var(--drift))}50%{transform:translateY(calc(-1 * var(--drift)))}}
+@keyframes rim{0%,100%{opacity:.24}50%{opacity:.98}}
+@keyframes breathe{50%{opacity:.9}}
+.entry-state{position:absolute;top:calc(50% - 13px);left:0;right:0;text-align:center;opacity:0;font-weight:600;font-size:17px}
+.sign-box{position:relative}
+.entry-state:before{content:"";display:inline-block;width:9px;height:9px;background:#126652;border-radius:50%;margin-right:12px}
+.signin .is-confirmed .sign-form{transition:opacity .22s,transform .32s;opacity:0;transform:translateY(-12px);pointer-events:none}
+.is-confirmed .entry-state{transition:opacity .25s .2s;opacity:1}
+.is-confirmed .plane{animation:assemble .56s cubic-bezier(.25,.75,.18,1) both}
+.is-confirmed .die{opacity:0;transition:opacity .18s}
+.is-confirmed .confirmed{animation:check-entry .68s .25s both}
+.is-confirmed .beacon{animation:beacon .52s .32s both;transform-origin:386px 313px}
+.is-confirmed .halo{opacity:1;animation:none}
+.is-confirmed .pulse{animation-duration:.68s}
+.is-confirmed .rim{animation:none;opacity:1}
+@keyframes assemble{from{transform:var(--start,none)}to{transform:translateY(var(--offset))}}
+.login-art .confirmed{stroke-dasharray:1}
+@keyframes check-entry{0%{opacity:0;stroke-dashoffset:1}15%{opacity:1}65%,100%{opacity:1;stroke-dashoffset:0}}
+@keyframes beacon{from{opacity:1;transform:scale(.96)}to{opacity:0;transform:scale(1.52)}}
+body:has(#app.signin) #busy{display:none}
+body.pending #app.signin form button{cursor:progress}
+body.pending #app.signin .sign-form{pointer-events:none}
+body.pending #app.signin form button.major:before{content:"";width:13px;height:13px;border-radius:50%;border:2px solid #21262a;border-right-color:transparent;animation:turn .8s linear infinite}
+@media(min-width:681px) and (max-width:1050px){
+ .signin .login-art{width:78%;right:-5%;top:69%}
+ .signin .brand-copy{margin-bottom:38%}
+ .signin .brand-copy h1{font-size:37px}
+ .signin .brand-copy p{font-size:13px}
+}
+@media(max-width:680px){
+ .signin .splash{min-height:156px;justify-content:center;padding:24px 6%}
+ .signin .login-art{width:53%;max-height:142%;right:0}
+ .signin .login-brand{gap:7px;flex-wrap:wrap;width:50%}
+ .signin .login-brand span{flex-basis:100%;padding:0;border:0;font-size:13px}
+ .signin .welcome{background:#fcfdfc}
+ .signin .sign-box{padding:30px max(24px,7vw);justify-items:center}
+ .signin .sign-form{min-width:0;max-width:400px}
+}
+@media(prefers-reduced-motion:reduce){
+ .login-art *{animation:none!important}
+ .signin .is-confirmed :is(.sign-form,.entry-state){transition:none;transform:none}
+}

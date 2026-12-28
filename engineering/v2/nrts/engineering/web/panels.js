@@ -29,12 +29,12 @@ export function pickInspector(){
  const children=i.objects.filter(x=>x.owner===obj.key&&x.kind!=='port'&&x.kind!=='attribute')
  return `<div class="inspector">
    <div class="line"><div class="flex gap6"><span class="glyph">${I(obj.kind==='connection'?'graph':'box',20)}</span>
-   <div class="grow"><h2 class="break">${E(label)}</h2><div class="mono muted break">${E(obj.name)}</div></div></div>${badge(kind(obj.kind))}</div>
+   <div class="grow"><h2 class="break">${E(label)}</h2>${label!==obj.name?`<div class="mono muted break">${E(obj.name)}</div>`:''}</div></div>${badge(kind(obj.kind))}</div>
    <div class="break sub">${E(obj.owner||'顶层包')}</div>
    <div>${lineFile(obj.file,obj.line,filename+' · 第 '+obj.line+' 行')}</div>
    <hr>
    ${params.length?`<div class="line"><b>参数</b>${writable()?button('edit','修改','edit','link',data('key',params[0].key)):''}</div>
-   <div class="mini-values">${params.slice(0,5).map(k=>`<button data-do="attribute" data-key="${E(k.key)}"><span><b>${E(display(k))}</b><small>${E(k.name)}</small></span><strong>${E(k.value)} <small>${E(unit(k))}</small></strong></button>`).join('')||''}</div>`:''}
+   <div class="mini-values">${params.slice(0,5).map(k=>`<button data-do="attribute" data-key="${E(k.key)}"><span><b>${E(display(k))}</b>${display(k)!==k.name?`<small>${E(k.name)}</small>`:''}</span><strong>${E(k.value)} <small>${E(unit(k))}</small></strong></button>`).join('')||''}</div>`:''}
    ${ports.length?`<b>端口 <small class="muted">/ ${ports.length}</small></b><div class="actions">${ports.slice(0,7).map(p=>button('graph-node',p.name,'pin','small',data('key',p.key))).join('')}</div>`:''}
    ${links.length?`<b>关联连接 <small class="muted">/ ${links.length}</small></b><div class="link-list">${links.slice(0,4).map(q=>button('graph-edge',q.name,'graph','link',data('key',q.key))).join('')}</div>`:''}
    ${children.length?`<b>直接成员</b><div class="link-list">${children.slice(0,4).map(o=>button('graph-node',display(o),'box','link',data('key',o.key))).join('')}</div>`:''}

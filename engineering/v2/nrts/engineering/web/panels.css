@@ -32,9 +32,9 @@
 .overview-stripe>div:last-child{border-right:0}.overview-stripe span{font-size:13px;color:var(--soft);display:flex;gap:9px;align-items:center}
 .overview-stripe svg{color:#727f83}.overview-stripe b{font:640 26px/1.25 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 .overview-stripe.inside,.overview-stripe.board-count{grid-template-columns:repeat(4,minmax(0,1fr))}.board-count b{font-size:22px}.overview-stripe.inside b{font-size:20px}
-.canvas,.wire-figure{background-color:var(--canvas);background-image:radial-gradient(#cdd6d3 .95px,transparent 1.1px);background-size:17px 17px;background-position:5px 6px}
+.canvas,.wire-figure{background-color:var(--nr-canvas);background-image:radial-gradient(#cdd6d3 .85px,transparent 1px);background-size:18px 18px;background-position:5px 6px}
 .drawing{width:100%;max-height:min(59vh,660px);overflow:auto;padding:4px 8px}.drawing>svg{display:block;min-width:584px;margin:auto;overflow:visible}
-.graph-node,.edge{cursor:pointer}.graph-node:hover>rect:first-of-type{stroke:#bf8f02;stroke-width:2.5px}.edge:hover path{stroke-width:2.7px;stroke:#b68a06}
+.graph-node,.edge{cursor:pointer}.graph-node:is(:hover,:focus-visible)>.node-shell{stroke:#bf8f02;stroke-width:2.5px}.edge:hover path{stroke-width:2.7px;stroke:#b68a06}
 .diagram .panel-head{min-height:51px}.graph-foot{border-top:1px solid var(--light);padding:10px 17px;background:white;display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:12px;color:var(--soft)}
 .sampleline{display:inline-block;width:23px;border-top:2px solid #466885}.sampleline.dashed{border-top:2px dashed #788689}
 .recent button{display:grid;grid-template-columns:50px minmax(80px,1fr) minmax(70px,.4fr) 105px 18px;width:100%;text-align:left;gap:12px;padding:11px 18px;border:0;border-radius:0;border-top:1px solid var(--light);font-weight:400;font-size:13px}
@@ -151,3 +151,11 @@ textarea.source-edit{background:#24292d;color:#e6e9e8;border:0;line-height:23px;
 
 
 
+@media(max-width:600px){
+ .diagram .drawing{max-height:none}
+ .diagram .drawing>svg{min-width:0}
+ .diagram .panel-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .diagram .panel-head .compact{width:100%;max-width:none}
+ .diagram .panel-head .flex{justify-content:end}
+ .diagram .graph-foot{padding:9px 10px;flex-wrap:wrap;gap:5px}
+}

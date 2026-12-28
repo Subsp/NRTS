@@ -79,6 +79,7 @@ def render(data,*,key='',nonce='offline'):
     page=(WEB/'index.html').read_text(encoding='utf-8')
     js='\n'.join((WEB/name).read_text(encoding='utf-8')for name in ('base.js','layout.js','views.js','details.js','chat.js','app.js'))
     css='\n'.join((WEB/name).read_text(encoding='utf-8')for name in ('style.css','scenes.css'))
+    css+='\n'+(WEB.parents[1]/'ui/system.css').read_text('utf8')
     require('</script' not in js.lower() and '</style' not in css.lower(),'eda.template','unsafe contents')
     return page.replace('@@STYLE@@',css).replace('@@SCRIPT@@',js).replace('@@NONCE@@',nonce).replace(
            '@@SESSION@@',safe_json(key)).replace('@@DATA@@',safe_json(data))

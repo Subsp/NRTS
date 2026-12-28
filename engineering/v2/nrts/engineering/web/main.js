@@ -1,5 +1,6 @@
+import {loginScene,confirmLogin} from './login-scene.js'
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
-import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic} from './graph.js'
+import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic,narrowGraph} from './graph.js'
 import {heading,revbar,tab,when,lineFile,checks,ruleList,editing,zipbar} from './panels.js'
 import {changeView,routeView,impactView,taskName,briefCheck,vno,mergeBtn,wiring} from './journal.js'
 
@@ -47,11 +48,8 @@ function loginView(){
  app.innerHTML=`<div class="welcome"><section class="splash"><div class="login-brand"><img alt="" src="/mark.svg"><b>NRTS</b><span>工程管理</span></div>
  <div class="brand-copy"><div class="stripes"></div><h1>从模型到<br>工程基线<span>.</span></h1><p>在同一份模型上开展独立设计，<br>为每次变更保留可追溯的依据。</p></div>
  <div class="splash-bottom">LOCAL WORKSPACE　/　${E(S.session.version)}</div>
- <svg class="login-art" viewBox="0 0 750 700" fill="none" aria-hidden="true"><g transform="translate(525 280) rotate(-30)" stroke="#f3c642" stroke-width="1.4">
- ${[1,2,3,4,5,6,7,8].map(i=>`<path transform="translate(${i*11} ${i*18})" d="M-150 -100 L0 -185 L150 -100V82L0 167L-150 82Z" opacity="${i===4?1:.16+i*.02}"/>`).join('')}
- <path d="M-107 -28 42 55 194 -28 M42 55V239" opacity=".6" /><path d="M-40 160H-205L-330 287H-496 M152 120H365L410 166H538 M42 -112V-300 M3 216V313" stroke-dasharray="8 5"/>
- ${[[-40,160],[152,120],[42,55],[3,216],[42,-112]].map(([x,y])=>`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="#f3c642"/>`).join('')}</g></svg></section>
- <section class="sign-box"><div class="sign-form"><div class="caps"><i class="dot"></i> 本机工作台</div><h2>${setup?'首次设置':'登录工程库'}</h2><p>${setup?'创建第一个管理员账号。口令仅在本机校验。':'使用分配给你的本机工程账号。'}</p>
+ ${loginScene()}</section>
+ <section class="sign-box"><div class="entry-state" role="status"></div><div class="sign-form"><div class="caps"><i class="dot"></i> 本机工作台</div><h2>${setup?'首次设置':'登录工程库'}</h2><p>${setup?'创建第一个管理员账号。口令仅在本机校验。':'使用分配给你的本机工程账号。'}</p>
  ${setup&&!hasKey?hint('请通过启动程序输出的首次设置地址进入。若地址已丢失，请关闭服务后重新启动。','warn'):`<form id="login" class="stack">
  <label>账号<input id="user" autocomplete="username" maxlength="64" required placeholder="输入账号" autofocus></label>
  <label>口令<input id="password" type="password" autocomplete="${setup?'new-password':'current-password'}" required maxlength="256" placeholder="${setup?'15 至 256 个字符':'输入口令'}"></label>
@@ -62,13 +60,31 @@ function loginView(){
  <div class="caption auth-foot">${I('lock',14)} 仅限本机访问　·　工程数据保存在本地</div></div></section></div>`
  $('#user')?.focus()
 }
-async function session(){
+async function session(interactive=false){
  S.session=await api('session')
  S.me=S.session.actor
  if(!S.me){loginView();return}
  Previews.reset(S.session.preview)
  setupKey=''
- await showProjects()
+ if(interactive){
+   closeDialog()
+   const actor=S.me,scene=$('.welcome')
+   try{
+     const [list]=await Promise.all([api('list'),confirmLogin()])
+     if(S.me!==actor||!scene?.isConnected)return
+     showLibrary(list)
+     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+       $('#base').animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:290,easing:'ease-out'})
+     }
+   }catch(e){
+     if(scene?.isConnected){
+       scene.classList.remove('is-confirmed')
+       scene.querySelector('.sign-form').inert=false
+       scene.querySelector('.entry-state').textContent=''
+     }
+     throw e
+   }
+ }else await showProjects()
  await visitEntry()
 }
 async function visitEntry(){
@@ -91,6 +107,9 @@ window.addEventListener('hashchange',()=>{
  entry=choice
  if(S.me)work('正在打开工作区',visitEntry)
 })
+narrowGraph.addEventListener('change',()=>{
+ if(S.page==='home'&&S.doc&&$('#model-graphic'))draw()
+})
 window.addEventListener('session-ended',()=>{if(S.session)loginView()})
 const authTabs=typeof BroadcastChannel==='function'?new BroadcastChannel('nrts-workbench-identity'):null
 if(authTabs)authTabs.onmessage=e=>{
@@ -102,7 +121,7 @@ async function signIn(){
  if(setup&&password!==$('#confirm-pass').value)throw new Error('两次输入的口令不一致。')
  await api(setup?'setup':'login',{user,password,setup:setupKey})
  authTabs?.postMessage('changed')
- await session()
+ await session(true)
 }
 function navigation(){
  const d=S.doc,numPending=d?.reviews.filter(r=>r.state==='pending').length
@@ -171,7 +190,9 @@ function draw(keep=true){
  Lab.bind(draw)
 }
 async function showProjects(){
- const list=await api('list')
+ showLibrary(await api('list'))
+}
+function showLibrary(list){
  Object.assign(S,{p:null,b:null,r:null,doc:null,projects:list,page:'projects',members:null,board:null,review:null,filter:'',source:null,events:null})
  closeDialog();draw(false)
 }
@@ -350,7 +371,7 @@ const tasks={
    const token=F.val('id-token')
    $('#id-token').value=''
    await api('external',{token})
-   authTabs?.postMessage('changed');await session()
+   authTabs?.postMessage('changed');await session(true)
  },
  'logout':async()=>{await api('logout');authTabs?.postMessage('changed');await session()},
  'stop':()=>openDialog('关闭本机工作台',hint('将结束此工程库的所有本机连接，请先保存其他窗口的改动。已保存的版本与待同步记录会保留。','warn'),F.cancel()+button('do-stop','关闭服务','stop','danger')),

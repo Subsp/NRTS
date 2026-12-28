@@ -2,7 +2,7 @@
 import sys,os,hashlib,json
 from pathlib import Path
 MANIFEST='4b13ef0fca70fb1876134fc531d69f06668c16040a214989803cb75ac448bd2c'
-READER_MANIFEST='bd907db472342402caaf787dcd75279bf391210b3f489a69bbda309c7db66b5a'
+READER_MANIFEST='d0529621db8a5bbe73988be744a2a8e96fccaa99a5011762f2f83f78643e4062'
 
 def activate(*,reader=False):
     source=Path(os.environ['NRTS_STUDIO_HOME']).resolve()/'lab'

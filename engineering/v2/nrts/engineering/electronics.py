@@ -109,6 +109,9 @@ class Electronics:
         marker=b'render().catch('
         demand(raw.count(marker)==1,'规则页入口与已核对版本不符。')
         raw=raw.replace(marker,SELECTOR+marker)
+        # Overlay the local design system only on the verified rendering, never on archived bytes.
+        css=Path(__file__).with_name('web').joinpath('system.css').read_bytes()
+        raw=raw.replace(b'</style>',b'\n'+css+b'</style>',1)
         if not self.d.access.allowed(a,'export',SCOPE):
             raw=raw.replace(b'</head>',b'<style>#export{display:none!important}</style></head>') if b'</head>' in raw else raw.replace(b'</style>',b'#export{display:none!important}</style>',1)
         self.d.require(a,'read',SCOPE)
