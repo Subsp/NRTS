@@ -102,7 +102,7 @@ class LanguageContract(unittest.TestCase):
             before=state.read_bytes()
             result={**old}
             prior_decisions(old_file,result)
-            self.assertEqual(Path(result["previousArchive"]),old_file)
+            self.assertTrue(Path(result["previousArchive"]).samefile(old_file))
             self.assertEqual(state.read_bytes(),before)
 
     def test_real_candidate_and_raw_citation(self):

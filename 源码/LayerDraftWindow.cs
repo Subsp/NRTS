@@ -306,18 +306,15 @@ internal sealed class LayerDraftWindow:WorkbenchForm {
         Choose();status.Text=LastApplication;State();
     }
     internal static string ApplicationSummary(List<AdoptionResult> results,string objectName){
-        string counts=String.Join("，",results.GroupBy(x=>x.status).Select(g=>g.Key+" "+g.Count()+" 项"));
-        return (results.Any(r=>r.status=="新增"||r.status=="更新")?"已将勾选项应用到「"+objectName+"」。":"本次没有更改工程对象或关系。")+counts;
+        string counts=String.Join("，",results.GroupBy(x=>x.status).Select(g=>(g.Key=="相同"?"已有":g.Key)+" "+g.Count()+" 项"));
+        string warning=String.Join("；",results.Select(r=>r.warning).Where(s=>!String.IsNullOrWhiteSpace(s)).Distinct());
+        return (results.Any(r=>r.status=="新增"||r.status=="更新")?"已应用到「"+objectName+"」。":"本次没有更改工程对象或关系。")+counts+
+            (warning.Length==0?"":"。"+warning);
     }
 }
 public partial class MainForm {
     void OpenLayerBuild(){
-        var origin=model;var scope=canvas.Scope;
-        LayerDraftWindow window=null;
-        window=(LayerDraftWindow)ShowPage(PageKey("本层初建",origin.Root,scope),
-            ()=>new LayerDraftWindow(origin,scope,ShowOriginal,()=>{if(IsCurrent(origin)&&draftScope==scope)draftRows=null;RefreshAfter(origin,window.LastApplication);},
-                (dim,rows,activate)=>PreviewLayer(origin,scope,dim,rows,activate)));
-        window.Generate();
+        StartGraphBuild();
     }
 }
 }

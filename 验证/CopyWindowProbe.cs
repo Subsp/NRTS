@@ -20,9 +20,9 @@ internal static class CopyWindowProbe {
     }
     static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
     static void Pump(){Application.DoEvents();Application.DoEvents();}
-    static void Wait(Func<bool> ready){
+    static void Wait(Func<bool> ready,Func<string> detail=null){
         var time=Stopwatch.StartNew();while(!ready()&&time.ElapsedMilliseconds<5000){Pump();Thread.Sleep(5);}
-        Check(ready(),"timed out waiting for window");
+        Check(ready(),"timed out waiting for window"+(detail==null?"":": "+detail()));
     }
     static IEnumerable<Control> Tree(Control c){
         foreach(Control child in c.Controls){yield return child;foreach(var nested in Tree(child))yield return nested;}
@@ -70,14 +70,34 @@ internal static class CopyWindowProbe {
     static void Layout(WorkbenchForm f,string kind,int pct,params Button[] buttons){
         f.Show();Pump();if(f.MinimumSize.Width>0)f.Size=f.MinimumSize;Pump();
         float factor=pct/100f/(f.DeviceDpi/96f);
+        var nativeSize=f.Size;
+        var targetSize=new Size((int)Math.Ceiling(nativeSize.Width*factor),(int)Math.Ceiling(nativeSize.Height*factor));
+        var screen=Screen.FromHandle(f.Handle);Panel host=null;Control surface=f;Control[] content=null;
+        bool embedded=targetSize.Width>screen.WorkingArea.Width||targetSize.Height>screen.WorkingArea.Height;
+        try{
+        if(embedded){
+            // Form.SetBoundsCore caps even a non-top-level Form. Host its actual
+            // loaded controls (including the original custom caption) directly,
+            // preserving dock order, padding and theme at the full logical size.
+            content=f.Controls.Cast<Control>().ToArray();f.Hide();f.SuspendLayout();
+            host=new Panel{Size=nativeSize,Padding=f.Padding,Font=f.Font,BackColor=f.BackColor,ForeColor=f.ForeColor,Visible=true};
+            host.Controls.AddRange(content);host.CreateControl();surface=host;
+        }
         if(Math.Abs(factor-1)>.02){
-            var controls=Tree(f).PrependForm(f).ToArray();
+            var controls=Tree(surface).PrependForm(surface).ToArray();
             var fonts=controls.Select(c=>c.Font).Distinct().ToDictionary(x=>x,x=>new Font(x.FontFamily,x.Size*factor,x.Style));
             var original=controls.Select(c=>c.Font).ToArray();
-            f.AutoScaleMode=AutoScaleMode.None;f.Scale(new SizeF(factor,factor));
+            f.AutoScaleMode=AutoScaleMode.None;surface.Scale(new SizeF(factor,factor));
             for(int i=0;i<controls.Length;i++)controls[i].Font=fonts[original[i]];
         }
-        f.PerformLayout();Pump();
+        if(!embedded)f.MinimumSize=targetSize;surface.Size=targetSize;
+        surface.PerformLayout();Pump();
+        Log(new{test="layout-size",kind,pct,nativeDpi=f.DeviceDpi,nativeWidth=nativeSize.Width,nativeHeight=nativeSize.Height,
+            targetWidth=targetSize.Width,targetHeight=targetSize.Height,physicalWidth=surface.Width,physicalHeight=surface.Height,
+            clientWidth=surface.ClientSize.Width,clientHeight=surface.ClientSize.Height,screenWidth=screen.Bounds.Width,screenHeight=screen.Bounds.Height,
+            workWidth=screen.WorkingArea.Width,workHeight=screen.WorkingArea.Height,
+            embeddedLayoutHost=embedded,layoutSurface=embedded?"actual-controls-panel":"native-form",offscreen=surface.Width>screen.WorkingArea.Width||surface.Height>screen.WorkingArea.Height});
+        Check(surface.Width>=targetSize.Width&&surface.Height>=targetSize.Height,kind+"/"+pct+" cannot retain the required logical layout size");
         foreach(var b in buttons){
             string name=b.AccessibilityObject.Name;
             Check(!String.IsNullOrWhiteSpace(name),"no accessible name: "+b.Text);
@@ -90,10 +110,16 @@ internal static class CopyWindowProbe {
                 kind+"/"+pct+" truncates "+b.Text);
             if(b.Enabled){Check(b.CanSelect&&b.TabStop,kind+"/not selectable "+b.Text);}
         }
-        using(var bmp=new Bitmap(f.Width,f.Height)){
-            f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(output,kind+"-"+pct+".png"),ImageFormat.Png);
+        using(var bmp=new Bitmap(surface.Width,surface.Height)){
+            surface.DrawToBitmap(bmp,new Rectangle(Point.Empty,surface.Size));bmp.Save(Path.Combine(output,kind+"-"+pct+".png"),ImageFormat.Png);
         }
-        Log(new{test="layout",kind,pct,nativeDpi=f.DeviceDpi,width=f.Width,height=f.Height,buttons=buttons.Select(b=>b.AccessibilityObject.Name).ToArray()});
+        Log(new{test="layout",kind,pct,nativeDpi=f.DeviceDpi,width=surface.Width,height=surface.Height,buttons=buttons.Select(b=>b.AccessibilityObject.Name).ToArray()});
+        }finally{
+            if(host!=null){
+                host.Controls.Clear();f.Controls.AddRange(content);f.Padding=host.Padding;f.Font=host.Font;
+                f.ResumeLayout(true);f.Size=targetSize;f.Show();host.Dispose();Pump();
+            }
+        }
     }
     static IEnumerable<Control> PrependForm(this IEnumerable<Control> children,Control parent){
         yield return parent;foreach(var child in children)yield return child;
@@ -116,7 +142,10 @@ internal static class CopyWindowProbe {
                 draft.LoadManifest(manifest);Layout(draft,"草稿",pct,ButtonNamed(draft,"打开选中原文"),ButtonNamed(draft,"应用勾选项"),ButtonNamed(draft,"勾选全部建议"));
             }
             using(var parameter=new ParameterDialog(p,p.RootId,source)){
-                parameter.Show();Wait(()=>ButtonNamed(parameter,"开始提取").Enabled);
+                var reading=(Label)typeof(ParameterDialog).GetField("status",Private).GetValue(parameter);string opening=reading.Text;
+                parameter.Show();Wait(()=>ButtonNamed(parameter,"开始提取").Enabled||reading.Text!=opening,()=>reading.Text);
+                Log(new{test="parameter-read",pct,status=reading.Text,source,sourceKnown=p.Items[p.RootId].Files.Contains(source)});
+                Check(ButtonNamed(parameter,"开始提取").Enabled,"parameter source did not become readable: "+reading.Text);
                 Layout(parameter,"提取参数",pct,ButtonNamed(parameter,"开始提取"),ButtonNamed(parameter,"导出提取任务"),ButtonNamed(parameter,"导入提取结果…"),ButtonNamed(parameter,"应用勾选项"));
                 ButtonNamed(parameter,"开始提取").Select();Key(parameter,Keys.Tab);Check(parameter.ActiveControl!=ButtonNamed(parameter,"开始提取"),"Tab navigation");
             }

@@ -1,0 +1,53 @@
+name: Windows validation
+
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            验证/requirements.txt
+      - name: Install document and validation dependencies
+        run: python -m pip install -r "验证/requirements.txt"
+      - name: Build the Windows desktop application
+        shell: pwsh
+        run: ./构建发行.ps1 -Destination "$env:RUNNER_TEMP\nrts-release"
+      - name: Run offline regression checks
+        shell: pwsh
+        run: python "验证/run_all.py" --work "$env:RUNNER_TEMP\nrts-validation"
+      - name: Keep validation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-validation
+          path: ${{ runner.temp }}/nrts-validation
+          if-no-files-found: ignore
+          include-hidden-files: true
+      - name: Keep the validated Windows build
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nrts-windows
+          path: ${{ runner.temp }}/nrts-release

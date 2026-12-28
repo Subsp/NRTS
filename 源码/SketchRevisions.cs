@@ -22,6 +22,8 @@ public partial class Project {
             if(next.TryGetValue(field,out after)&&after!=null&&(!saved.TryGetValue(field,out before)||Json(before)!=Json(after))){saved[field]=after;changed=true;}
             field=side+"Id";
             if(Field(saved,field)!=Field(next,field)){saved[field]=Field(next,field);changed=true;}
+            field=side+"IdentityMode";
+            if(Field(saved,field)!=Field(next,field)){saved[field]=Field(next,field);changed=true;}
         }
         foreach(var group in incoming.evidence.GroupBy(p=>p.owner+"\n"+p.doc)){
             var fresh=group.First();

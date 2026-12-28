@@ -42,7 +42,8 @@ internal sealed class OwnedProcess:IDisposable {
             using(var registration=deadline.Token.Register(owned.Stop))using(var output=new MemoryStream()){
                 try{
                     var stdout=p.StandardOutput.BaseStream.CopyToAsync(output);var stderr=p.StandardError.ReadToEndAsync();
-                    var stdin=Task.Run(async()=>{using(var pipe=p.StandardInput.BaseStream)await pipe.WriteAsync(input,0,input.Length).ConfigureAwait(false);});
+                    Task stdin=Task.FromResult(0);
+                    if(input!=null)stdin=Task.Run(async()=>{using(var pipe=p.StandardInput.BaseStream)await pipe.WriteAsync(input,0,input.Length).ConfigureAwait(false);});
                     var exit=Task.Run(()=>p.WaitForExit());
                     Task.WhenAll(stdout,stderr,stdin,exit).Wait(deadline.Token);
                     if(p.ExitCode!=0)throw new IOException("辅助程序退出 "+p.ExitCode+" · "+stderr.Result.Trim().Substring(0,Math.Min(600,stderr.Result.Trim().Length)));

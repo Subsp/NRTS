@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace LayerDesk {
 internal sealed class AdoptionResult {
-    public string key,status,modelId;
+    public string key,status,modelId,warning;
     internal void Set(string id,bool added,bool updated){modelId=id;status=added?"新增":updated?"更新":"相同";}
 }
 internal sealed partial class LayerReview {
@@ -13,14 +13,16 @@ internal sealed partial class LayerReview {
     internal static List<AdoptionResult> Adopt(string file,Project project,RefinementPlan plan,string[] keys){
         return Locked(file,()=>{
             VerifySelection(file,keys);
-            var changes=project.ApplyWithResults(plan,keys);
-            Edit(file,s=>{
-                foreach(var entry in changes){
-                    s.applied[entry.key]=entry;
-                    if(!s.accepted.Contains(entry.key))s.accepted.Add(entry.key);
-                    s.history.Add(new DecisionChange{utc=DateTime.UtcNow.ToString("o"),key=entry.key,action="采纳",reason=entry.status+" · "+entry.modelId});
-                }
-            });return changes;
+            var changes=project.ApplyVersioned("应用图中建议",()=>project.ApplyWithResults(plan,keys));
+            try{Edit(file,s=>{
+                    foreach(var entry in changes){
+                        s.applied[entry.key]=entry;
+                        if(!s.accepted.Contains(entry.key))s.accepted.Add(entry.key);
+                        s.history.Add(new DecisionChange{utc=DateTime.UtcNow.ToString("o"),key=entry.key,action="采纳",reason=entry.status+" · "+entry.modelId});
+                    }
+                });
+            }catch(Exception ex){foreach(var entry in changes)entry.warning="拓扑应用已完成，但归档复核记录未能保存："+ex.GetBaseException().Message;}
+            return changes;
         });
     }
     internal static T Locked<T>(string file,Func<T> action){

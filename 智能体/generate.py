@@ -396,6 +396,17 @@ def get_catalog(root, scope, refine=False, layer=False):
     return data
 
 
+def pinned_source_digest(document):
+    """Verify the desktop's selected immutable revision before any model reads it."""
+    actual = file_digest(document["path"])
+    expected = document.get("digest")
+    if document.get("documentRevisionId") and not expected:
+        raise DiagnosticError("source.revision_missing_digest", "资料修订缺少文件指纹，请重新读取资料清单。"+document["file"])
+    if expected and actual != expected:
+        raise DiagnosticError("source.snapshot_changed", "选定的资料修订内容已改变，请检查原件历史后重新生成。"+document["file"])
+    return actual
+
+
 def review_text(result):
     lines = [f"原文证据 {len(result['evidence'])} 条，建议关系 {len(result['edges'])} 条，端口 {len(result['ports'])} 个，待确认 {len(result['deferred'])} 项。"]
     for e in result["edges"]:
@@ -502,7 +513,7 @@ def run(args):
     run_dir = Path(tempfile.mkdtemp(prefix="取证-",dir=base))
     print(str(run_dir),flush=True)
     for doc in catalog["documents"]:
-        if doc["readable"]:doc["digest"]=file_digest(doc["path"])
+        if doc["readable"]:doc["digest"]=pinned_source_digest(doc)
     catalog["boardProgress"] = True
     save(run_dir/"来源清单.json",catalog)
     save(run_dir/"维度任务.json",task)

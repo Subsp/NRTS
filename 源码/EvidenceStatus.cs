@@ -43,8 +43,10 @@ internal sealed class EvidenceStatus {
             .Concat(p.Links.edges.Where(e=>e.review!=null).SelectMany(e=>e.review.sources??empty))
             .Concat((p.Links.layerSketches??new List<RefinementRow>()).SelectMany(r=>r.evidence.Select(x=>x.Citation())));
         Func<string,string,string,string,FileState> check=(owner,file,digest,id)=>{
-            string path,actual;
-            if(!paths.TryGetValue(owner+"\\n"+file,out path)||(!String.IsNullOrEmpty(id)&&p.DocumentId(owner,file)!=id))
+            string path=null,actual;
+            try{if(!String.IsNullOrWhiteSpace(file))path=p.ResolveSourceRevision(String.IsNullOrEmpty(id)?p.DocumentId(owner,file):id,digest);}
+            catch(IOException){return FileState.Unreadable;}catch(UnauthorizedAccessException){return FileState.Unreadable;}
+            if(path==null&&(!paths.TryGetValue(owner+"\\n"+file,out path)||(!String.IsNullOrEmpty(id)&&p.DocumentId(owner,file)!=id)))
                 path=LayerLiterature.Resolve(p,new EvidenceSource{owner=owner,file=file,sha256=digest,documentId=id});
             if(path==null)return FileState.NotLocated;
             if(!hashes.TryGetValue(path,out actual)){

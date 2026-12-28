@@ -9,6 +9,8 @@ using System.Windows.Forms;
 namespace LayerDesk {
 public sealed class SemanticDecision {
     public string fingerprint, verdict, reason, reviewer, utc;
+    public string actionId,action;
+    public string[] relatedKeys;
     public bool visualChecked;
 }
 internal sealed partial class LayerReview {
@@ -16,7 +18,7 @@ internal sealed partial class LayerReview {
 }
 internal static class SemanticReview {
     internal static bool Required(RefinementRow row){
-        return row.kind=="edge"||row.kind=="sketch"||row.bindingRole=="applicability"||row.evidence.Any(p=>p.needsVisualReview);
+        return row.kind=="edge"||row.kind=="sketch"||row.bindingRole=="applicability"||row.identityMode!=null||row.evidence.Any(p=>p.needsVisualReview);
     }
     internal static string Prompt(RefinementRow row){
         return (String.IsNullOrWhiteSpace(row.reviewQuestion)?"":"待人工核对 · "+row.reviewQuestion+Environment.NewLine)+(row.evidence.Any(p=>p.needsVisualReview)?"图面范围待人工核对 · ":"")+(Required(row)?"引文定位与关系支持性分别复核":"按位置复检原文");

@@ -91,7 +91,13 @@ def check():
         doc=documents[0];path=Path(doc["path"]);doc["digest"]=file_digest(path)
         reader=Reader({"documents":[doc]},home)
         def read(r):return json.loads(r.call("read_text",{"doc":doc["id"],"start":1})[0]["text"])
-        first_ev=read(reader);path.write_text("Board changed",encoding="utf-8");mixed_ev=read(Reader({"documents":[doc]},home));path.write_text("Board\n",encoding="utf-8")
+        first_ev=read(reader);path.write_text("Board changed",encoding="utf-8")
+        try:read(Reader({"documents":[doc]},home));raise AssertionError("Reader accepted changed pinned bytes")
+        except ValueError:pass
+        # A legacy/untrusted producer can still submit an event; final validation
+        # must reject it even after the source is restored to its original bytes.
+        def unpinned(items):return [{k:v for k,v in item.items() if k not in ("digest","documentRevisionId")} for item in items]
+        mixed_ev=read(Reader({"documents":unpinned([doc])},home));path.write_text("Board\n",encoding="utf-8")
         assert file_digest(path)==doc["digest"]==first_ev["sha256"]!=mixed_ev["sha256"]
         def raw(ev,k):return dict(id=k,read_id=ev["read_id"],start=1,end=1,text=ev["text"],observation="quoted",roles=[],versionScope=None)
         proposal={"objects":[],"ports":[],"edges":[],"evidence":[raw(first_ev,"ok"),raw(mixed_ev,"bad")],"deferred":[]}
@@ -107,7 +113,7 @@ def check():
                 ev=json.loads(Reader({"documents":docs},folder).call("read_text",{"doc":source["id"],"start":1})[0]["text"])
                 save(folder/"proposal.json",{"evidence":[raw(ev,"original")],"gaps":[]});return
             path.write_text("changed during synthesis",encoding="utf-8")
-            ev=json.loads(Reader({"documents":docs},folder).call("read_text",{"doc":"T1","start":1})[0]["text"])
+            ev=json.loads(Reader({"documents":unpinned(docs)},folder).call("read_text",{"doc":"T1","start":1})[0]["text"])
             path.write_text("Board\n",encoding="utf-8")
             data={field:[] for field in schema["properties"]};data["evidence"]=[raw(ev,"altered")];save(folder/"proposal.json",data)
         args=SimpleNamespace(project=project,scope="root",refine=True,dimension="示意图",board_level=False,relation_type=None,question=None,workers=2,output=temp/"ordinary",show_contract=False)
@@ -120,10 +126,10 @@ def check():
             out=layer.synthesize(temp/"cached",scoped,rules,"示意图",cache,{("T1","示意图"):"x"},[],"offline")
             cached=read_json(Path(out))
             assert len(cached["evidence"])==1 and cached["generationErrors"] and any(e["issueCode"]=="source.snapshot_changed" for e in cached["invalidEvidence"])
-        empty=project/"empty.txt";empty.write_bytes(b"");r=Reader({"documents":[{**doc,"path":str(empty)}]},home)
+        empty=project/"empty.txt";empty.write_bytes(b"");r=Reader({"documents":[{**doc,"path":str(empty),"digest":file_digest(empty)}]},home)
         inspection=json.loads(r.call("inspect_document",{"doc":doc["id"]})[0]["text"]);assert inspection["read_id"] and coverage([inspection])["empty"]
         assert not coverage([])["complete"]
-        long=project/"long.txt";long.write_text("x"*25000,encoding="utf-8");r=Reader({"documents":[{**doc,"path":str(long)}]},home)
+        long=project/"long.txt";long.write_text("x"*25000,encoding="utf-8");r=Reader({"documents":[{**doc,"path":str(long),"digest":file_digest(long)}]},home)
         a=read(r);b=json.loads(r.call("read_text",{"doc":doc["id"],"start":1,"offset":a["nextOffset"]})[0]["text"])
         assert not coverage([a])["complete"] and coverage([b,a])["complete"]
         print("PASS missing output, failed read group, bad field types, unknown references, duplicate ids, partial synthesis, targeted retry, read-change-restore, empty inspection and contiguous windows")

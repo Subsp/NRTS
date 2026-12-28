@@ -48,7 +48,7 @@ def fixture(path, n, relation_count, docs):
         (parts[k%len(parts)]/f"source{k}.txt").write_text(f"source {k}",encoding="utf-8")
 
 
-def private_run(exe, args, timeout=120, window_labels=()):
+def private_run(exe, args, timeout=120, window_labels=(), on_timeout=None):
     user = ct.WinDLL("user32", use_last_error=True)
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     class Startup(ct.Structure):
@@ -78,7 +78,11 @@ def private_run(exe, args, timeout=120, window_labels=()):
             if window_labels:
                 confirm_window(user, desktop, p.pid, window_labels)
             if kernel.WaitForSingleObject(p.proc,timeout*1000)!=0:
-                kernel.TerminateProcess(p.proc,3);kernel.WaitForSingleObject(p.proc,3000)
+                try:
+                    if on_timeout is not None:
+                        on_timeout(p.pid)
+                finally:
+                    kernel.TerminateProcess(p.proc,3);kernel.WaitForSingleObject(p.proc,3000)
                 raise TimeoutError("isolated probe timed out: "+str(args))
             code=w.DWORD();kernel.GetExitCodeProcess(p.proc,ct.byref(code));return code.value
         finally:

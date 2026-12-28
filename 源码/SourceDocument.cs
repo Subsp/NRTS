@@ -45,14 +45,25 @@ public sealed class SourceDocument {
         }
     }
     static byte[] ReadNative(string script,string mode,byte[] bytes,CancellationToken cancel,string cancelMarker=null){
+        cancel.ThrowIfCancellationRequested();
         var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体",script);
-        var start=new System.Diagnostics.ProcessStartInfo(PythonRuntime(),"-B "+TopologyTask.Quote(path)+" "+mode){
-            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+        // .NET Framework creates StandardInput with Console.InputEncoding and can
+        // emit a BOM before raw BaseStream writes. A private input snapshot keeps
+        // PNG/ZIP/PDF bytes exact without changing the process-wide console code page.
+        string input=Path.Combine(Path.GetTempPath(),"nrts-input-"+Guid.NewGuid().ToString("N")+".bin");
+        var start=new System.Diagnostics.ProcessStartInfo(PythonRuntime(),"-B "+TopologyTask.Quote(path)+" "+mode+" --input-file "+TopologyTask.Quote(input)){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=false,RedirectStandardOutput=true,RedirectStandardError=true,
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
         if(cancelMarker!=null)start.EnvironmentVariables["NRTS_SLIDE_CANCEL"]=cancelMarker;
-        try{return OwnedProcess.Run(start,bytes,cancel,180000);}
+        try{
+            using(var stream=new FileStream(input,FileMode.CreateNew,FileAccess.Write,FileShare.Read)){
+                stream.Write(bytes,0,bytes.Length);stream.Flush(true);
+                return OwnedProcess.Run(start,null,cancel,180000);
+            }
+        }
         catch(IOException ex){throw new IOException("未能完成来源文件处理。请根据以下错误检查文件及读取环境，再重试。"+Environment.NewLine+ex.Message,ex);}
+        finally{try{File.Delete(input);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
     static readonly HashSet<string> lineExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
         ".txt",".md",".csv",".tsv",".svg",".dxf",".net",".kicad_sch",".c",".h",".cpp",".hpp",".cs",".py",".rs",".js",".ts",

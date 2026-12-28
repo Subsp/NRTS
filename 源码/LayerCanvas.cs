@@ -4,13 +4,57 @@ using System.Linq;
 using System.Windows.Forms;
 
 namespace LayerDesk {
+internal sealed class CanvasElementRef {
+    internal readonly string kind,node,id;
+    internal CanvasElementRef(string kind,string node,string id){this.kind=kind;this.node=node;this.id=id;}
+    internal string Key{get{return kind+"\0"+(kind=="port"?node:"")+"\0"+id;}}
+}
 public partial class Project {
     bool canvasProjection;
     internal readonly Dictionary<string,RefinementRow> displayRows=new Dictionary<string,RefinementRow>();
     internal readonly Dictionary<string,List<RefinementRow>> participatingRows=new Dictionary<string,List<RefinementRow>>();
     internal readonly Dictionary<string,Mention> displayMentions=new Dictionary<string,Mention>();
+    internal readonly HashSet<string> independentRoles=new HashSet<string>(StringComparer.Ordinal);
     internal readonly Dictionary<string,string> canonicalTargets=new Dictionary<string,string>();
     internal readonly Dictionary<string,string> legacyDisplayIds=new Dictionary<string,string>();
+    readonly Dictionary<string,HashSet<string>> suggestionKeysByElement=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+    readonly Dictionary<string,Dictionary<string,CanvasElementRef>> elementsBySuggestion=new Dictionary<string,Dictionary<string,CanvasElementRef>>(StringComparer.Ordinal);
+    readonly Dictionary<string,HashSet<string>> replacementKeysByEdge=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+    IEnumerable<string> SuggestionKeys(CanvasElementRef element){
+        HashSet<string> keys;return suggestionKeysByElement.TryGetValue(element.Key,out keys)?keys.OrderBy(k=>k,StringComparer.Ordinal).ToArray():new string[0];
+    }
+    internal IEnumerable<string> SuggestionKeysForNode(string id){return SuggestionKeys(new CanvasElementRef("node",id,id));}
+    internal IEnumerable<string> SuggestionKeysForEdge(string id){return SuggestionKeys(new CanvasElementRef("edge",null,id));}
+    internal IEnumerable<string> SuggestionKeysForPort(End end){return end==null?new string[0]:SuggestionKeys(new CanvasElementRef("port",end.node,end.port));}
+    internal IEnumerable<string> ReplacementKeysForEdge(string id){
+        HashSet<string> keys;return id!=null&&replacementKeysByEdge.TryGetValue(id,out keys)?keys.OrderBy(k=>k,StringComparer.Ordinal).ToArray():new string[0];
+    }
+    internal bool IsReplacementTargetEdge(string id){return id!=null&&replacementKeysByEdge.ContainsKey(id);}
+    internal IEnumerable<CanvasElementRef> ElementsForSuggestion(string key){
+        Dictionary<string,CanvasElementRef> elements;
+        return key!=null&&elementsBySuggestion.TryGetValue(key,out elements)?elements.Values.OrderBy(e=>e.Key,StringComparer.Ordinal).ToArray():new CanvasElementRef[0];
+    }
+    void AssociateElement(CanvasElementRef element,RefinementRow row){
+        if(row==null||row.projectionReference||String.IsNullOrEmpty(row.key)||String.IsNullOrEmpty(element.id))return;
+        HashSet<string> keys;if(!suggestionKeysByElement.TryGetValue(element.Key,out keys))suggestionKeysByElement[element.Key]=keys=new HashSet<string>(StringComparer.Ordinal);
+        keys.Add(row.key);
+        Dictionary<string,CanvasElementRef> elements;
+        if(!elementsBySuggestion.TryGetValue(row.key,out elements))elementsBySuggestion[row.key]=elements=new Dictionary<string,CanvasElementRef>(StringComparer.Ordinal);
+        elements[element.Key]=element;
+    }
+    void AssociateNode(string id,RefinementRow row){
+        if(row==null||row.projectionReference)return;
+        AssociateElement(new CanvasElementRef("node",id,id),row);
+        List<RefinementRow> rows;if(!participatingRows.TryGetValue(id,out rows))participatingRows[id]=rows=new List<RefinementRow>();
+        if(!rows.Any(r=>r.key==row.key))rows.Add(row);
+    }
+    void AssociatePort(End end,RefinementRow row){
+        AssociateElement(new CanvasElementRef("port",end.node,end.port),row);AssociateNode(end.node,row);
+    }
+    void AssociateEdge(Edge edge,RefinementRow row){
+        AssociateElement(new CanvasElementRef("edge",edge.from.node,edge.id),row);
+        AssociatePort(edge.from,row);AssociatePort(edge.to,row);
+    }
     Project(Project original,bool draft){
         evidenceStatus=original.evidenceStatus;canvasProjection=true;Root=original.Root;RootId=original.RootId;Registry=original.Registry;
         Layout=draft?Decode<DiagramState>(Json(original.Layout)):original.Layout;
@@ -33,6 +77,8 @@ public partial class Project {
         string prefix="~view:";while(Items.Keys.Any(id=>id.StartsWith(prefix,StringComparison.Ordinal))||
             Links.edges.Any(e=>e.id.StartsWith(prefix,StringComparison.Ordinal)))prefix+="~";
         var added=new HashSet<string>();
+        var overridden=new HashSet<string>((draft??new List<RefinementRow>()).Select(r=>r.key));
+        var clonedEdges=new HashSet<string>();
         var legacyPositions=new Dictionary<string,HashSet<string>>();
         var ends=new Dictionary<string,End>();
         Func<string,string,string,RefinementRow,string> node=(id,parent,name,row)=>{
@@ -41,10 +87,8 @@ public partial class Project {
                 view.Items.Add(id,new Item{Part=part,Parent=parent});view.Order.Add(id);
                 view.children[parent].Add(id);view.children.Add(id,new List<string>());view.displayRows[id]=row;
             }
-            List<RefinementRow> rows;
-            if(!view.participatingRows.TryGetValue(id,out rows))view.participatingRows[id]=rows=new List<RefinementRow>();
-            if(!rows.Contains(row))rows.Add(row);
-            UnionSources(view.Items[id].Part.literature,row.evidence.Select(p=>p.Citation()));
+            view.AssociateNode(id,row);
+            if(!row.projectionReference)UnionSources(view.Items[id].Part.literature,row.evidence.Select(p=>p.Citation()));
             return id;
         };
         Func<string,string,string,string,List<EvidenceSource>,End> terminal=(id,name,side,code,proof)=>{
@@ -54,36 +98,48 @@ public partial class Project {
             UnionSources(pin.sources,proof);
             return new End{node=id,port=code};
         };
-        foreach(var r in saved.Concat(draft??new List<RefinementRow>())){
+        foreach(var r in saved.Where(r=>!overridden.Contains(r.key)).Concat(draft??new List<RefinementRow>())){
             if(!added.Add(r.key)||!InContext(r.condition,context))continue;
             var refs=r.evidence.Select(p=>p.Citation()).ToList();
             string owner;End a,b;
             if(r.kind=="object"){
                 if(!map.TryGetValue(r.parent,out owner))continue;
-                string stable=CandidateObjectId(owner,r);
-                if(view.Items.ContainsKey(stable)&&view.Items[stable].Part.acceptedCandidate==stable)map[r.key]=stable;
+                string stable=ResolvedObjectId(owner,r);
+                if(r.projectionReference&&!view.Items.ContainsKey(stable))continue;
+                if(r.identityMode=="existing"){
+                    if(!view.Items.ContainsKey(stable))continue;
+                    map[r.key]=stable;
+                }else if(view.Items.ContainsKey(stable)&&view.Items[stable].Part.acceptedCandidate==stable)map[r.key]=stable;
                 else map[r.key]=node(view.Items.ContainsKey(stable)?prefix+stable:stable,owner,r.name,r);
+                if(!r.projectionReference)UnionSources(view.Items[map[r.key]].Part.literature,refs);
+                view.AssociateNode(map[r.key],r);
                 continue;
             }
             if(r.kind=="binding"||r.kind=="port"){
                 if(!map.TryGetValue(r.owner,out owner))continue;
                 var part=view.Items[owner].Part;
-                if(r.kind=="binding"){UnionSources(part.literature,refs);continue;}
-                var port=part.ports.FirstOrDefault(p=>p.dimension==dimension&&p.name==r.name);
-                ends[r.key]=terminal(owner,r.name,r.side,port==null?prefix+r.key:port.id,refs);
+                if(r.kind=="binding"){if(!r.projectionReference)UnionSources(part.literature,refs);view.AssociateNode(owner,r);continue;}
+                string portId=ResolvedPortId(owner,r);
+                if((r.identityMode=="existing"||r.projectionReference)&&!part.ports.Any(p=>p.id==portId&&p.dimension==dimension))continue;
+                ends[r.key]=terminal(owner,r.name,r.side,portId,r.referenceOnly||r.projectionReference?new List<EvidenceSource>():refs);
+                view.AssociatePort(ends[r.key],r);
                 continue;
             }
             if(r.kind=="sketch"){
                 Func<bool,End> endpoint=left=>{
                     var mention=MentionOf(r,left);var decision=Decision(mention.id);
-                    string obj=Confirmed(mention,decision)&&decision.targetId!=null&&map.ContainsKey("@id:"+decision.targetId)?decision.targetId:null;
-                    if(obj!=null&&!Below(obj,scope)){
+                    string mode=left?r.leftIdentityMode:r.rightIdentityMode,target=left?r.leftId:r.rightId,obj=null;
+                    if(mode=="mapped"){
+                        if(!String.IsNullOrEmpty(target)&&!map.TryGetValue(target,out obj)&&view.Items.ContainsKey(target))obj=target;
+                    }else if(mode!="independent"&&Confirmed(mention,decision)&&decision.targetId!=null&&map.ContainsKey("@id:"+decision.targetId))obj=decision.targetId;
+                    if(obj!=null&&!view.Below(obj,scope)){
                         string canonical=obj;
-                        obj=node(prefix+"external:"+canonical,scope,Items[canonical].Part.name,r);
+                        obj=node(prefix+"external:"+canonical,scope,view.Items[canonical].Part.name,r);
                         view.canonicalTargets[obj]=canonical;view.displayMentions[obj]=mention;
-                        view.Items[obj].Part.category=Items[canonical].Part.category;
+                        view.Items[obj].Part.category=view.Items[canonical].Part.category;
                     }else if(obj==null){
                         obj=node(prefix+ViewOccurrence.From(r,left).id,scope,mention.label,r);view.displayMentions[obj]=mention;
+                        if(mode=="independent")view.independentRoles.Add(obj);
                         view.Items[obj].Part.category=mention.category;
                         if((left?r.leftMention:r.rightMention)==null&&!String.IsNullOrWhiteSpace(r.roleSource)){
                             string old=prefix+"role:"+r.roleSource+"|"+mention.label;HashSet<string> replacements;
@@ -93,23 +149,38 @@ public partial class Project {
                     }
                     var part=view.Items[obj].Part;
                     UnionSources(part.literature,refs);
-                    List<RefinementRow> associated;
-                    if(!view.participatingRows.TryGetValue(obj,out associated))view.participatingRows[obj]=associated=new List<RefinementRow>();
-                    if(!associated.Contains(r))associated.Add(r);
+                    view.AssociateNode(obj,r);
                     UnionSources(part.nameSources,refs.Where(p=>p.owner==mention.owner&&p.file==mention.file&&p.location==mention.location));
                     return terminal(obj,r.name,left?"right":"left",prefix+"sketch:"+r.key+(left?":L":":R"),refs);
                 };
                 a=endpoint(true);b=endpoint(false);
             }else if(r.kind!="edge"||!ends.TryGetValue(r.source,out a)||!ends.TryGetValue(r.target,out b))continue;
-            if(r.kind=="edge"&&Links.edges.Any(e=>e.dimension==dimension&&e.name==r.name&&e.MatchesReview()&&
+            var existing=r.kind=="edge"?view.Links.edges.FirstOrDefault(e=>e.id!=r.replacesEdgeId&&e.dimension==dimension&&e.name==r.name&&e.MatchesReview()&&
                 (e.from.Same(a)&&e.to.Same(b)||r.direction!="单向"&&e.from.Same(b)&&e.to.Same(a))&&e.review.direction==r.direction&&
                 e.review.carrier==r.carrier&&e.review.condition==r.condition&&e.review.variant==r.variant&&e.review.relationType==r.relationType&&e.review.pathKind==r.pathKind&&
-                String.Equals(e.review.via??"",r.via??"",StringComparison.Ordinal)))continue;
+                String.Equals(e.review.via??"",r.via??"",StringComparison.Ordinal)):null;
+            if(existing!=null){
+                if(Links.edges.Any(e=>Object.ReferenceEquals(e,existing))&&clonedEdges.Add(existing.id)){
+                    int i=view.Links.edges.IndexOf(existing);existing=Decode<Edge>(Json(existing));view.Links.edges[i]=existing;
+                }
+                if(existing.review.sources==null)existing.review.sources=new List<EvidenceSource>();
+                UnionSources(existing.review.sources,refs);view.AssociateEdge(existing,r);continue;
+            }
             var edge=new Edge{id=prefix+r.key,dimension=dimension,name=r.name,from=a,to=b};
             edge.review=new EdgeReview{dimension=dimension,name=r.name,from=a,to=b,carrier=r.carrier??r.name,
-                direction=r.direction,relationType=r.relationType??r.name,condition=r.condition,sources=refs,note=r.note,semanticReview=r.semanticReview};
+                direction=r.direction,relationType=r.relationType??r.name,condition=r.condition,pathKind=r.pathKind,variant=r.variant,
+                via=r.via,basis=r.basis,claimLevel=r.claimLevel,sources=refs,note=r.note,semanticReview=r.semanticReview};
             if(r.kind=="sketch")edge.sketchNote=String.Join(" · ",new[]{r.name,r.condition}.Where(v=>!String.IsNullOrWhiteSpace(v)));
-            view.Links.edges.Add(edge);view.displayRows[edge.id]=r;
+            view.Links.edges.Add(edge);view.displayRows[edge.id]=r;view.AssociateEdge(edge,r);
+        }
+        foreach(var row in draft??new List<RefinementRow>()){
+            var targets=new HashSet<string>();
+            if(!String.IsNullOrEmpty(row.replacesEdgeId))targets.Add(row.replacesEdgeId);
+            if(!String.IsNullOrEmpty(row.replacesSketchKey))targets.UnionWith(view.ElementsForSuggestion(row.replacesSketchKey).Where(e=>e.kind=="edge").Select(e=>e.id));
+            foreach(var edge in view.Links.edges.Where(e=>targets.Contains(e.id))){
+                HashSet<string> keys;if(!view.replacementKeysByEdge.TryGetValue(edge.id,out keys))view.replacementKeysByEdge[edge.id]=keys=new HashSet<string>(StringComparer.Ordinal);
+                keys.Add(row.key);view.AssociateEdge(edge,row);
+            }
         }
         foreach(var old in legacyPositions.Where(entry=>entry.Value.Count==1))view.legacyDisplayIds[old.Value.Single()]=old.Key;
         return view;
@@ -148,9 +219,10 @@ public partial class MainForm {
     List<RefinementRow> shownRows;
     Project shownProject;string shownScope,shownDimension;
     void UpdateLayerCanvas(){
+        SyncGraphContext();
         if(draftRoot!=model.Root||draftScope!=canvas.Scope||draftDimension!=canvas.Mode)draftRows=null;
-        exitPreview.Visible=draftRows!=null;
-        if(shownProject==model&&shownScope==canvas.Scope&&shownDimension==canvas.Mode&&shownRows==draftRows)return;
+        exitPreview.Visible=CurrentDraft(false)!=null||draftRows!=null;
+        if(shownProject==model&&shownScope==canvas.Scope&&shownDimension==canvas.Mode&&shownRows==draftRows){UpdateGraphBar();return;}
         shownProject=model;shownScope=canvas.Scope;shownDimension=canvas.Mode;shownRows=draftRows;
         var saved=(model.Links.layerSketches??new List<RefinementRow>()).Where(r=>r.scope==canvas.Scope&&r.dimension==canvas.Mode).ToList();
         availableContexts=ScopedContextEdges().Where(e=>e.MatchesReview()).Select(e=>e.review.condition)
@@ -160,7 +232,9 @@ public partial class MainForm {
         activeContext=preferred==""||availableContexts.Contains(preferred)?preferred:availableContexts.Count==1?availableContexts[0]:"";
         contextButton.Visible=availableContexts.Count>0;contextButton.Text="场景 · "+(activeContext==""?"仅通用":activeContext)+" ▾";
         var target=(saved.Count>0||draftRows!=null||availableContexts.Count>0)?model.CanvasModel(canvas.Scope,canvas.Mode,saved,draftRows,availableContexts.Count>0?activeContext:null):model;
+        AttachGraphNotes(target);
         if(canvas.Model!=target)canvas.SetModel(target,false);
+        UpdateGraphBar();
     }
     void PreviewLayer(Project origin,string scope,string dimension,List<RefinementRow> data,bool activate){
         if(IsDisposed||Disposing)return;
@@ -172,6 +246,8 @@ public partial class MainForm {
         UpdateModulePane();if(activate){Details();canvas.Fit();Activate();canvas.Focus();}
     }
     void SelectCanvasRow(string id,string edge){
+        if(TrySelectGraphElement(id,edge))return;
+        graphSelectedKey=null;
         RefinementRow r;
         if((edge??id)!=null&&canvas.Model.displayRows.TryGetValue(edge??id,out r)){
             SetSelection(null,null,true,null);canvas.Selected=id;canvas.EdgeId=edge;
@@ -188,8 +264,17 @@ public partial class MainForm {
                     if(role!=null&&m.id!=role.id)continue;
                     var decision=model.Decision(m.id);string target=decision==null?null:decision.targetId;
                     string status=model.IdentityStatus(m,decision);
+                    string mode=left?r.leftIdentityMode:r.rightIdentityMode;
+                    if(mode!=null){
+                        string reference=left?r.leftId:r.rightId;
+                        target=mode=="mapped"&&reference!=null&&reference.StartsWith("@id:",StringComparison.Ordinal)?reference.Substring(4):null;
+                        status=mode=="independent"?"保留独立角色":target!=null&&model.Items.ContainsKey(target)?"本条关系已明确对应":"对应对象需要重新检查";
+                    }
                     InfoText(m.label+" #"+Project.ShortId(m.id)+" · "+status+(target!=null&&model.Items.ContainsKey(target)?" · "+model.ObjectPath(target):""),42);
-                    if(draftRows==null){string suggestion=left?r.leftId:r.rightId;InfoBtn("对应判断 · "+m.label,()=>IdentityDialog(m,suggestion));}
+                    if(draftRows==null){
+                        if(model.HasExplicitMentionIdentity(m.id))InfoText("需要修改对应时，请更新建议，再在主拓扑中选择对象并应用。",54);
+                        else{string suggestion=left?r.leftId:r.rightId;InfoBtn("对应判断 · "+m.label,()=>IdentityDialog(m,suggestion));}
+                    }
                 }
             }
             List<RefinementRow> rows;if(id!=null&&canvas.Model.participatingRows.TryGetValue(id,out rows))
@@ -202,6 +287,7 @@ public partial class MainForm {
         SetSelection(id,edge,true,null);
     }
     void IdentityDialog(Mention mention,string proposed){
+        if(model.HasExplicitMentionIdentity(mention.id)){SetStatus("这个提及已有按关系保存的明确对应。请更新建议，在主拓扑修改对应后应用。",true);return;}
         var origin=model;var previous=origin.Decision(mention.id);
         string priorId=previous==null?null:previous.id;
         var targets=origin.Order.OrderByDescending(id=>origin.Below(id,canvas.Scope)).ThenBy(origin.ObjectPath,StringComparer.OrdinalIgnoreCase).ToList();

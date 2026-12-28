@@ -13,7 +13,7 @@ public partial class Project{
     static void CheckSchema(string text,string filename){
         if(text==null)return;
         var raw=Decode<Dictionary<string,object>>(text);object version;
-        Check(raw!=null&&(!raw.TryGetValue("schemaVersion",out version)||version is int&&(int)version==1),"不支持的工程文件结构版本："+filename);
+        Check(raw!=null&&(!raw.TryGetValue("schemaVersion",out version)||version is int&&((int)version==1||(int)version==2)),"不支持的工程文件结构版本："+filename);
     }
     static bool Nonblank(string value){return !String.IsNullOrWhiteSpace(value);}
     void ValidateSketches(Relations links,HashSet<string> ids){
@@ -26,10 +26,12 @@ public partial class Project{
             Check(Nonblank(row.scope)&&Items.ContainsKey(row.scope),path+".scope 未指向本工程对象。");
             Check(Nonblank(row.name)&&Nonblank(row.left)&&Nonblank(row.right),path+" 缺少名称或端点名称。");
             Check(new[]{"无向","单向","双向"}.Contains(row.direction),path+".direction 无效。");
-            foreach(var pair in new[]{Tuple.Create(row.leftId,"leftId"),Tuple.Create(row.rightId,"rightId")}){
-                if(String.IsNullOrEmpty(pair.Item1)||pair.Item1=="@module")continue;
-                string id=pair.Item1.StartsWith("@id:",StringComparison.Ordinal)?pair.Item1.Substring(4):null;
-                Check(id!=null&&Items.ContainsKey(id)&&(id==row.scope||Items[id].Parent==row.scope),path+"."+pair.Item2+" 指向无效或非本层对象："+pair.Item1);
+            foreach(var pair in new[]{Tuple.Create(row.leftId,"leftId",row.leftIdentityMode),Tuple.Create(row.rightId,"rightId",row.rightIdentityMode)}){
+                Check(pair.Item3==null||pair.Item3=="mapped"||pair.Item3=="independent",path+" 的端点对应方式无效。");
+                if(pair.Item3=="independent"){Check(String.IsNullOrEmpty(pair.Item1),path+" 的独立角色仍指向工程对象。");continue;}
+                if(pair.Item3==null&&(String.IsNullOrEmpty(pair.Item1)||pair.Item1=="@module"))continue;
+                string id=pair.Item1!=null&&pair.Item1.StartsWith("@id:",StringComparison.Ordinal)?pair.Item1.Substring(4):null;
+                Check(id!=null&&Items.ContainsKey(id)&&(pair.Item3=="mapped"||id==row.scope||Items[id].Parent==row.scope),path+"."+pair.Item2+" 指向无效或不允许的对象："+pair.Item1);
             }
             Check(row.evidence!=null&&row.evidence.Count>0,path+".evidence 缺失。");
             for(int j=0;j<row.evidence.Count;j++){

@@ -22,7 +22,7 @@ if((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -Erro
     $sourceDirty=[bool](git -C $root status --porcelain -- 源码)
     if(!$sourceDirty){$sourceCommit=(git -C $root log -1 --format=%H -- 源码)}
 }
-$manifest=[ordered]@{version='1.8.5';sourceCommit=$sourceCommit;sourceDirty=$sourceDirty;compiler=(Get-Item $cc).VersionInfo.FileVersion;sources=$hashes;files=$files}
+$manifest=[ordered]@{version='1.8.6';sourceCommit=$sourceCommit;sourceDirty=$sourceDirty;compiler=(Get-Item $cc).VersionInfo.FileVersion;sources=$hashes;files=$files}
 [IO.File]::WriteAllText((Join-Path $root '发行清单.json'),($manifest|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
 if($Destination){
     if(Test-Path -LiteralPath $Destination){throw '发行目标必须为新的空目录路径。'}

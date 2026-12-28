@@ -113,8 +113,9 @@ def render(data, timeout=150):
 
 
 if __name__ == "__main__":
+    from native_input import read_input
     try:
-        original = sys.stdin.buffer.read()
+        original = read_input()
         if sys.argv[1] == "text":
             sys.stdout.buffer.write(json.dumps(pages(original), ensure_ascii=False).encode("utf-8"))
         elif sys.argv[1] == "validate":
