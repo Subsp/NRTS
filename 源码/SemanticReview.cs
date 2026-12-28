@@ -9,6 +9,7 @@ using System.Windows.Forms;
 namespace LayerDesk {
 public sealed class SemanticDecision {
     public string fingerprint, verdict, reason, reviewer, utc;
+    public string method,agentReportFingerprint;
     public bool visualChecked;
 }
 internal sealed partial class LayerReview {
@@ -83,6 +84,7 @@ internal static class SemanticReview {
         SemanticDecision record;
         Project.Check(plan.approvals.TryGetValue(row.key,out record)&&record!=null&&record.verdict=="支持"&&
             !String.IsNullOrWhiteSpace(record.reason),"需要逐项记录人工语义结论及依据："+row.name);
+        Project.Check(AgentBatchReview.Matches(plan,row,record),"Agent 批量核验记录已失效："+row.name);
         Project.Check(record.fingerprint==Fingerprint(plan,row,index),"人工语义复核所依据的候选内容已变更："+row.name);
         Project.Check(!row.evidence.Any(p=>p.needsVisualReview)||record.visualChecked,"人工语义复核缺少图面确认："+row.name);
         if(plan.decisionFile!=null){
@@ -97,12 +99,19 @@ internal static class SemanticReview {
     internal static bool Confirm(WorkbenchForm owner,Project project,RefinementPlan plan,IEnumerable<string> keys,string file,Action<string,EvidenceSource> open){
         var chosen=new HashSet<string>(keys);var state=Latest(file);plan.decisionFile=file;var index=plan.Index();
         var pending=new Queue<Tuple<RefinementRow,string,SemanticDecision>>();
+        var batch=new List<RefinementRow>();
         foreach(var row in plan.selectionRows.Where(r=>chosen.Contains(r.key)&&Required(r))){
             string fp=Fingerprint(plan,row,index);SemanticDecision last;state.TryGetValue(fp,out last);
-            if(last!=null&&last.verdict=="支持"&&!String.IsNullOrWhiteSpace(last.reason)&&(!row.evidence.Any(p=>p.needsVisualReview)||last.visualChecked)){
+            if(last!=null&&last.verdict=="支持"&&!String.IsNullOrWhiteSpace(last.reason)&&AgentBatchReview.Matches(plan,row,last)&&(!row.evidence.Any(p=>p.needsVisualReview)||last.visualChecked)){
                 plan.approvals[row.key]=last;continue;
             }
+            if(last==null&&AgentBatchReview.Supported(plan,row)!=null){batch.Add(row);continue;}
             pending.Enqueue(Tuple.Create(row,fp,last));
+        }
+        if(batch.Count>0){
+            owner.ShowPage(WorkbenchForm.PageKey("Agent批量核验",file,String.Join(",",batch.Select(r=>r.key))),
+                ()=>AgentBatchReview.Page(plan,batch,file));
+            return false;
         }
         if(pending.Count==0)return true;
         Action next=null;next=()=>{

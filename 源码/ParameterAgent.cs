@@ -103,20 +103,19 @@ public static class ParameterAgent {
         Project.Check(cli!=null,"找不到 Codex 命令行程序，暂时无法调用模型。请确认 Codex 已安装；也可将环境变量 LAYERDESK_CODEX 设置为 codex.exe 的完整路径后重试。");return cli;
     }
     public static string Run(string prompt,CancellationToken token){
-        string cli=FindCli(),temp=Path.Combine(Path.GetTempPath(),"LayerDesk-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
-        try{
-            File.WriteAllText(Path.Combine(temp,"schema.json"),Schema,new UTF8Encoding(false));
-            var start=new ProcessStartInfo(cli,"exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only -m "+Model+
-                " -c model_reasoning_effort=medium -c web_search=disabled --disable shell_tool --disable unified_exec --disable apps --disable plugins --output-schema schema.json -o result.json -"){
-                WorkingDirectory=temp,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true,
-                StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
-            // Authentication comes from the user's CLI installation. Only selected source text travels in the request.
-            try{OwnedProcess.Run(start,new UTF8Encoding(false).GetBytes(prompt),token,180000);}
-            catch(TimeoutException ex){throw new TimeoutException("参数提取已等待 180 秒。请缩小页码或文本段范围后重试。",ex);}
-            catch(IOException ex){throw new IOException("参数提取未取得结果。请查看以下错误，并检查 Codex 登录状态和模型权限。"+Environment.NewLine+ex.Message,ex);}
-            var resultPath=Path.Combine(temp,"result.json");Project.Check(File.Exists(resultPath),"模型结束但未写入提取结果，请核对登录和模型权限。");
-            return File.ReadAllText(resultPath,Encoding.UTF8);
-        }finally{foreach(var file in new[]{"schema.json","result.json"}){var path=Path.Combine(temp,file);if(File.Exists(path))File.Delete(path);}if(!Directory.EnumerateFileSystemEntries(temp).Any())Directory.Delete(temp);}
+        string cli=FindCli(),temp=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "NRTS","agent-runs","parameters-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
+        File.WriteAllText(Path.Combine(temp,"schema-input.json"),Schema,new UTF8Encoding(false));
+        var script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"智能体","agent_runtime.py");
+        var arguments=String.Join(" ",new[]{script,"--parameters","--cli",cli,"--folder",temp}.Select(TopologyTask.Quote));
+        var start=new ProcessStartInfo(SourceDocument.PythonRuntime(),arguments){
+            WorkingDirectory=temp,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true,
+            StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+        start.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
+        try{OwnedProcess.Run(start,new UTF8Encoding(false).GetBytes(prompt),token,180000);}
+        catch(Exception ex){if(token.IsCancellationRequested)throw;throw new IOException(ex.Message+Environment.NewLine+"任务记录："+temp,ex);}
+        var resultPath=Path.Combine(temp,"proposal.json");Project.Check(File.Exists(resultPath),"模型未产生结果。任务记录："+temp);
+        return File.ReadAllText(resultPath,Encoding.UTF8);
     }
     public const string Schema=@"{""type"":""object"",""additionalProperties"":false,""required"":[""rows"",""missing""],""properties"":{""missing"":{""type"":""array"",""items"":{""type"":""string""}},""rows"":{""type"":""array"",""items"":{""type"":""object"",""additionalProperties"":false,""required"":[""subject"",""name"",""value"",""condition"",""page"",""quote""],""properties"":{""subject"":{""type"":""string""},""name"":{""type"":""string""},""value"":{""type"":""string""},""condition"":{""type"":""string""},""page"":{""type"":""integer""},""quote"":{""type"":""string""}}}}}}";
 }

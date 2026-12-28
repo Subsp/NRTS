@@ -602,6 +602,11 @@ public partial class MainForm:WorkbenchForm {
 }
 public static class EntryPoint {
     [STAThread] public static void Main(string[] args){
+        if(args.Length==4&&args[0]=="--agent-command"){
+            try{AgentCommand.Run(args[1],args[2],args[3]);}
+            catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);Environment.ExitCode=1;}
+            return;
+        }
         if(args.Length==3&&args[0]=="--check-project-copy"){
             try{var project=new Project(args[1]);File.WriteAllText(args[2],Project.Json(new{objects=project.Items.Count,
                 edges=project.Links.edges.Count,sketches=(project.Links.layerSketches??new List<RefinementRow>()).Count,

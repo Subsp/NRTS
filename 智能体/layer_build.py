@@ -12,6 +12,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import generate as g
+from agent_review import investigate, suggested_keys
+from agent_semantics import review as semantic_review, required as semantic_required
+from agent_workspace import Workspace, remove_dependents, repair_selection
 from parallel_read import journal
 from diagnostics import DiagnosticError, note_fields, note
 from review_context import coverage, dimension_signature, prior_decisions
@@ -347,8 +350,20 @@ def synthesize(folder, catalog, rules, dim, cache, keys, pending, cli):
     result["readings"]=[{k:n[k] for k in ("doc","file","finding","note","documentId")} for n in notes]
     result["selectionRows"]=g.selection_rows(result,catalog)
     extras(result,proposal,catalog,dim)
-    g.save(folder/"待语义复核.json",result)
-    return str(folder/"待语义复核.json")
+    result["agentConflictReviews"] = investigate(g,folder,catalog,result,cli)
+    archive = folder/"待语义复核.json"
+    if catalog.get("projectSnapshot") and catalog.get("projectRoot"):
+        result["agentBaseRevision"] = catalog["projectSnapshot"]
+        selected = suggested_keys(result["selectionRows"], result["agentConflictReviews"])
+        result["agentSemanticReviews"] = semantic_review(g,folder,catalog,result,cli,selected)
+        supported = {r["key"] for r in result["agentSemanticReviews"] if r["verdict"]=="supported"}
+        blocked = {r["key"] for r in result["selectionRows"] if semantic_required(r) and r["key"] not in supported}
+        selected = remove_dependents(result["selectionRows"], selected, blocked)
+        result["agentSelectedKeys"] = sorted(selected)
+        g.save(archive,result)
+    else:
+        g.save(archive,result)
+    return str(archive)
 
 
 def open_saved(home,scope):
@@ -391,7 +406,7 @@ def build(root, scope, output=None, workers=3, open_first=False, reread=()):
 
 
 def synthesis_policy(rules,dim,prompt_hashes):
-    inputs=["synthesis-3",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
+    inputs=["synthesis-6-agent-workspace",rules["version"],g.GRAPH_TERMS.get("通用"),g.GRAPH_TERMS.get(dim),prompt_hashes["取证提示.md"]]
     if dim!=SKETCH:inputs.append(prompt_hashes["子对象细化提示.md"])
     return inputs
 
@@ -408,7 +423,7 @@ def build_locked(root,home,catalog,workers,reread=()):
         emit("fingerprint","正在核对资料的文件指纹",activity=f"{i} / {len(docs)}　{d['file']}")
         d["digest"]=digest(d["path"]) if d["readable"] else ""
         for dim in dimensions:
-            token=key(["reading-3",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
+            token=key(["reading-4-agent-contract",VERSION,rules["version"],dim,defs[dim],d["owner"],d["file"],d["digest"]])
             keys[d["id"],dim]=token
             checkpoint=home/"阅读缓存"/(token+".json")
             entry=oldcache.get(token) or (g.read_json(checkpoint) if checkpoint.is_file() else None)
@@ -416,7 +431,7 @@ def build_locked(root,home,catalog,workers,reread=()):
             if entry and not entry.get("retry") and not force: cache[token]=entry
             elif d["readable"]: pending.setdefault(d["id"],[]).append(dim)
     prompt_hashes={name:digest(g.HERE/name) for name in ("取证提示.md","子对象细化提示.md")}
-    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],synthesis_policy(rules,dim,prompt_hashes)) for dim in dimensions}
+    signatures={dim:dimension_signature(catalog,dim,defs[dim],[(d["id"],keys[d["id"],dim]) for d in docs],[synthesis_policy(rules,dim,prompt_hashes),catalog.get("projectSnapshot")]) for dim in dimensions}
     prior=previous.get("dimensions",{})
     def reusable(dim):
         item=prior.get(dim,{})
@@ -464,9 +479,20 @@ def build_locked(root,home,catalog,workers,reread=()):
                 except (OSError,ValueError,TypeError,KeyError) as exc:
                     report["deferred"].append(note("review.history_unavailable","无法对照此前的处理记录，请检查上次归档。"+str(exc),[catalog["scope"],dim]))
                 g.save(path,report)
+                workspace_failed=False
+                if report.get("agentBaseRevision"):
+                    try:
+                        workspace=Workspace(path)
+                        state=workspace.initialize(report["agentSelectedKeys"])
+                        if state["rejected"]:
+                            emit("repair","正在根据工程内核反馈调查草稿冲突",done,total,directory=str(run))
+                            repair_selection(g,workspace,cli)
+                    except Exception as exc:
+                        workspace_failed=True
+                        error_notes.append(note("agent.workspace_validation_failed",dim+" · "+str(exc),[catalog["scope"],dim]))
                 issues=report.get("generationErrors") or []
                 error_notes.extend(note("synthesis.incomplete",dim+" · "+s) for s in issues)
-                plans[dim]={"signature":signatures[dim],"path":str(path),"retry":bool(issues)}
+                plans[dim]={"signature":signatures[dim],"path":str(path),"retry":bool(issues) or workspace_failed}
             except Exception as exc:
                 folder=jobs[future][0];error_notes.append(note(job_code(folder,exc,"synthesis.failed"),dim+"："+job_error(folder,exc),dim))
             done+=1;emit("synthesize","已处理 "+(defs[dim].get("name") or dim),done,total)
@@ -487,7 +513,7 @@ def build_locked(root,home,catalog,workers,reread=()):
     elif errors:
         emit("partial","部分资料或图类型需要重试。",total,total,str(result),errorCode="layer.partial")
     else:
-        emit("complete","草稿已生成，可以开始人工复核。",total,total,str(result))
+        emit("complete","草稿已生成，竞争关系已尝试调查；请查看拓扑与待决问题。",total,total,str(result))
     return str(result)
 
 

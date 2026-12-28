@@ -416,28 +416,8 @@ def review_text(result):
 
 
 def ask_model(cli, directory, prompt, schema):
-    if not cli:
-        raise DiagnosticError("model.not_found","未找到模型程序。请通过 TOPOLOGY_CODEX 指定 codex.exe 路径后重试。")
-    save(directory/"schema.json", schema)
-    (directory/"prompt.txt").write_text(prompt, encoding="utf-8")
-    toml = lambda value: json.dumps(value, ensure_ascii=False)
-    opts = [cli,"exec","--ephemeral","--skip-git-repo-check","--ignore-user-config","-s","read-only",
-            "-m","gpt-6.2-sol","-c","model_reasoning_effort=medium","-c","web_search=disabled",
-            "--disable","shell_tool","--disable","unified_exec","--disable","apps","--disable","plugins",
-            "-c","mcp_servers.literature.command="+toml(sys.executable),
-            "-c","mcp_servers.literature.args="+toml([str(HERE/"reader.py"),str(directory/"来源清单.json")]),
-            "-c","mcp_servers.literature.required=true","--output-schema","schema.json","-o","proposal.json","-"]
-    with (directory/"cli.log").open("wb") as log:
-        with subprocess.Popen(opts, stdin=subprocess.PIPE, cwd=directory, stdout=log, stderr=subprocess.STDOUT) as proc:
-            try:
-                proc.communicate(prompt.encode("utf-8"), timeout=900)
-            except subprocess.TimeoutExpired:
-                if os.name=="nt" and proc.poll() is None:
-                    subprocess.run(["taskkill.exe","/PID",str(proc.pid),"/T","/F"], stdout=log, stderr=log)
-                proc.kill()
-                raise
-            if proc.returncode:
-                raise RuntimeError(f"模型调用失败（{proc.returncode}），见 {directory/'cli.log'}")
+    from agent_runtime import invoke
+    return invoke(cli, directory, prompt, schema)
 
 
 def proposal_schema(refine, dimension, definition, board_level=False):

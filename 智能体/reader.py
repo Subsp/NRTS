@@ -234,7 +234,9 @@ TOOLS = [
 
 
 def serve(manifest):
+    from agent_runtime import ToolGate
     reader = Reader(read_json(manifest),Path(manifest).parent)
+    gate = ToolGate(reader.output, manifest)
     for line in sys.stdin.buffer:
         request = json.loads(line)
         if "id" not in request:
@@ -250,7 +252,7 @@ def serve(manifest):
         elif method=="tools/call":
             params = request.get("params",{})
             try:
-                result = {"content":reader.call(params["name"],params.get("arguments",{}))}
+                result = {"content":gate.call(reader,params["name"],params.get("arguments",{}))}
             except Exception as error:
                 with (reader.output/"阅读记录.jsonl").open("a",encoding="utf-8") as stream:
                     stream.write(json.dumps({"tool":params.get("name"),"doc":params.get("arguments",{}).get("doc"),"error":str(error)},ensure_ascii=False)+"\n")
