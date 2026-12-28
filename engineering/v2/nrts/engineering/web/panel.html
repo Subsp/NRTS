@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Adapted from Open-MBEE/OpenSysML v0.14.1, editors/vscode/src/diagram.ts and markup.ts. See third-party notices. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SysML diagram</title>
+    <style>
+      body { margin: 0; padding: 0.5rem; font-family: var(--vscode-font-family); color: var(--vscode-foreground);
+        box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; }
+      #bar { display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.5rem; flex-wrap: wrap; }
+      #nav { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: auto; white-space: nowrap; }
+      #nav button { font: inherit; padding: 0 0.5rem; min-width: 1.75rem; height: 1.6rem; cursor: pointer;
+        color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+        background: var(--vscode-button-secondaryBackground, transparent);
+        border: 1px solid var(--vscode-button-border, var(--vscode-widget-border, transparent)); border-radius: 2px; }
+      #nav button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground)); }
+      #nav button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+      #relations { position: relative; font-size: 0.9em; margin: 0; }
+      #relations > summary { cursor: pointer; list-style: none; padding: 0.15rem 0.5rem; border-radius: 2px;
+        border: 1px solid var(--vscode-button-border, var(--vscode-widget-border, transparent));
+        background: var(--vscode-button-secondaryBackground, transparent); color: var(--vscode-button-secondaryForeground, var(--vscode-foreground)); }
+      #relations > summary::-webkit-details-marker { display: none; }
+      #relations.filtered > summary { border-color: var(--vscode-focusBorder); }
+      #relation-list { position: absolute; z-index: 10; left: 0; top: calc(100% + 0.25rem); min-width: 14rem; max-height: 60vh; overflow-y: auto;
+        padding: 0.35rem 0.5rem; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+        border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border)); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }
+      #relation-list label { display: flex; align-items: center; gap: 0.4rem; padding: 0.1rem 0; white-space: nowrap; cursor: pointer; }
+      #relation-list .count { margin-left: auto; opacity: 0.7; font-variant-numeric: tabular-nums; }
+      #nav button#auto-layout, #nav button#reset-layout { margin-left: 0.25rem; }
+      #zoom { min-width: 3.2em; text-align: center; font-size: 0.9em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+      #view { flex: 1 1 auto; max-width: 30rem; }
+      #style { max-width: 14rem; }
+      #kind { opacity: 0.8; font-size: 0.9em; }
+      #status { color: var(--vscode-errorForeground); min-height: 1.2em; font-size: 0.9em; white-space: pre-wrap; }
+      #status.hint { color: var(--vscode-descriptionForeground, var(--vscode-foreground)); }
+      /* The diagram is the scroll container, so the viewport is its scroll offsets and the toolbar stays put. */
+      #diagram { overflow: auto; flex: 1 1 auto; min-height: 0; }
+      #diagram.panning, #diagram.panning * { cursor: grabbing; }
+      #menu { position: fixed; z-index: 10; min-width: 12rem; max-height: calc(100vh - 1rem); overflow-y: auto;
+        padding: 0.25rem 0; margin: 0; list-style: none;
+        background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+        color: var(--vscode-menu-foreground, var(--vscode-foreground));
+        border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+      #menu li { padding: 0.25rem 1rem; cursor: pointer; white-space: nowrap; }
+      #menu li:hover { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
+      #menu li.separator { height: 0; padding: 0; margin: 0.25rem 0; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-widget-border)); cursor: default; }
+      #menu li.title { opacity: 0.7; cursor: default; font-size: 0.9em; }
+      #menu li.disabled { opacity: 0.5; cursor: default; }
+      #menu li.disabled:hover { background: transparent; color: inherit; }
+      #diagram.stale { opacity: 0.45; }
+      #diagram:focus { outline: none; }
+      #diagram svg { display: block; font-family: var(--vscode-font-family); user-select: none; touch-action: none; }
+      #diagram.dragging, #diagram.dragging * { cursor: grabbing; }
+      #diagram.dragging.refused, #diagram.dragging.refused * { cursor: not-allowed; }
+      #diagram g.lifted { opacity: 0.75; }
+      #diagram .opensysml-drop-target > .shape, #diagram .opensysml-drop-target > g.shape > circle {
+        stroke: var(--vscode-focusBorder); stroke-width: 3px; stroke-dasharray: 6 3;
+        fill: var(--vscode-editor-selectionBackground, var(--vscode-list-activeSelectionBackground));
+      }
+      #diagram g.opensysml-node { cursor: pointer; }
+      #diagram g.opensysml-node.movable { cursor: grab; }
+      #diagram g.opensysml-node.included > .shape, #diagram g.opensysml-node.included > g.shape > * { stroke-dasharray: 6 3; }
+      #diagram .shape { fill: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke: var(--vscode-foreground); stroke-width: 1.25px; }
+      #diagram .shape.container { fill: var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+      #diagram .shape.filled { fill: var(--vscode-foreground); }
+      #diagram .port-shape { fill: var(--vscode-editorWidget-background, var(--vscode-editor-background)); stroke: var(--vscode-foreground); stroke-width: 1.25px; }
+      #diagram .port-shape.container { fill: var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+      #diagram .port-shape.filled { fill: var(--vscode-foreground); }
+      #diagram .port-label { fill: var(--vscode-foreground); font-size: 0.85em; }
+      #diagram .pin-arrow { fill: var(--vscode-foreground); font-size: 8px; pointer-events: none; }
+      #diagram .shape.mark { stroke: none; }
+      #diagram .label { fill: var(--vscode-foreground); }
+      #diagram .label .head { font-weight: 600; }
+      #diagram .label .keyword { font-size: 0.85em; opacity: 0.8; }
+      #diagram .label .detail { font-size: 0.9em; opacity: 0.9; }
+      #diagram .collapsed { fill: var(--vscode-foreground); opacity: 0.7; }
+      #diagram .line { fill: none; stroke: var(--vscode-foreground); stroke-width: 1.25px; }
+      #diagram .lifeline { stroke: var(--vscode-foreground); stroke-width: 1px; stroke-dasharray: 6 4; opacity: 0.6; }
+      #diagram .succession .line, #diagram .import .line, #diagram .derive .line, #diagram .refine .line,
+      #diagram .dependency .line, #diagram .anchor .line, #diagram .succession-flow .line, #diagram .expose .line,
+      #diagram .dependency-client .line { stroke-dasharray: 5 4; }
+      #diagram .shape.item { fill: none; stroke: none; }
+      #diagram .arrow-fill { fill: var(--vscode-foreground); }
+      #diagram .arrow-line { fill: none; stroke: var(--vscode-foreground); stroke-width: 1.25px; }
+      #diagram .arrow-hollow { fill: var(--vscode-editor-background); stroke: var(--vscode-foreground); stroke-width: 1px; }
+      #diagram .edge-label { fill: var(--vscode-foreground); font-size: 0.85em; paint-order: stroke; stroke: var(--vscode-editor-background); stroke-width: 3px; stroke-linejoin: round; }
+      #diagram .waypoint { fill: var(--vscode-editor-background); stroke: var(--vscode-focusBorder); stroke-width: 1.5px; cursor: move; }
+      #diagram .segment { fill: var(--vscode-focusBorder); opacity: 0; cursor: copy; }
+      #diagram .segment:hover, #diagram .waypoint:hover { opacity: 1; }
+      #diagram svg:hover .segment { opacity: 0.45; }
+      #diagram .opensysml-selected > .shape, #diagram .opensysml-selected > g.shape > circle {
+        stroke: var(--vscode-focusBorder); stroke-width: 3px;
+      }
+      /* A clicked node is the focus: it, its neighbours and the edges between them stay; the rest dims. */
+      #diagram svg.has-focus g.opensysml-node:not(.related), #diagram svg.has-focus g.opensysml-edge:not(.related),
+      #diagram svg.has-focus g.edge-handles:not(.related) { opacity: 0.22; }
+      #diagram g.opensysml-node.related > .shape, #diagram g.opensysml-node.related > g.shape > circle {
+        stroke: var(--vscode-textLink-activeForeground, var(--vscode-focusBorder)); stroke-width: 2px;
+      }
+      #diagram g.opensysml-node.focus > .shape, #diagram g.opensysml-node.focus > g.shape > circle {
+        stroke: var(--vscode-textLink-activeForeground, var(--vscode-focusBorder)); stroke-width: 3.5px;
+      }
+      #diagram g.opensysml-edge.related .line { stroke: var(--vscode-textLink-activeForeground, var(--vscode-focusBorder)); stroke-width: 2px; }
+      #diagram table.opensysml-table { border-collapse: collapse; font-size: 0.9em; }
+      #diagram .opensysml-table th, #diagram .opensysml-table td { text-align: left; padding: 0.25rem 0.75rem; border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border)); white-space: nowrap; }
+      #diagram .opensysml-table th { font-weight: 600; position: sticky; top: 0; background: var(--vscode-editor-background); }
+      #diagram .opensysml-table tr.located { cursor: pointer; }
+      #diagram .opensysml-table tr.located:hover { background: var(--vscode-list-hoverBackground); }
+      #diagram .opensysml-table tr.opensysml-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+      #diagram .empty { opacity: 0.8; }
+      #diagram .start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+      #diagram .start p { margin: 0; flex-basis: 100%; }
+      #diagram .start button, #bar > button { font: inherit; padding: 0.2rem 0.75rem; cursor: pointer; border-radius: 2px;
+        color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+        background: var(--vscode-button-secondaryBackground, transparent);
+        border: 1px solid var(--vscode-button-border, var(--vscode-widget-border, transparent)); }
+      #diagram .start button:hover, #bar > button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground)); }
+      #diagram .start button:focus-visible, #bar > button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+      /* The pilot visualizer's Standard B&W, as the DOT and PlantUML forms draw it; a palette's fills ride on each shape. */
+      #diagram.pilot { background: white; color: black; }
+      #diagram.pilot svg { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; }
+      #diagram.pilot .shape { fill: var(--node-fill, white); stroke: var(--node-border, #181818); stroke-width: 0.5px; }
+      #diagram.pilot .shape.container { fill: var(--node-fill, white); }
+      #diagram.pilot .shape.usage { rx: 10px; }
+      #diagram.pilot .shape.package { rx: 0; stroke-width: 1.5px; }
+      #diagram.pilot .shape.region { rx: 0; stroke-dasharray: 4 4; }
+      #diagram.pilot .shape.filled { fill: black; stroke: black; }
+      #diagram.pilot .port-shape { fill: var(--node-fill, white); stroke: var(--node-border, #181818); stroke-width: 0.5px; }
+      #diagram.pilot .port-shape.container { fill: var(--node-fill, white); }
+      #diagram.pilot .port-shape.package { stroke-width: 1.5px; }
+      #diagram.pilot .port-shape.region { stroke-dasharray: 4 4; }
+      #diagram.pilot .port-shape.filled { fill: black; stroke: black; }
+      #diagram.pilot .port-label { fill: black; }
+      #diagram.pilot .label { fill: black; }
+      #diagram.pilot .label .head { font-weight: bold; }
+      #diagram.pilot .label .keyword { font-style: italic; font-size: 0.72em; opacity: 1; }
+      #diagram.pilot .label .detail { opacity: 1; }
+      #diagram.pilot .collapsed { fill: black; }
+      #diagram.pilot .line { stroke: #181818; stroke-width: 1px; }
+      #diagram.pilot .connection .line { stroke-width: 3px; }
+      #diagram.pilot .lifeline { stroke: #181818; }
+      #diagram.pilot .arrow-fill { fill: #181818; }
+      #diagram.pilot .arrow-line { stroke: #181818; stroke-width: 1px; }
+      #diagram.pilot .arrow-hollow { fill: white; stroke: #181818; }
+      #diagram.pilot .edge-label { fill: black; stroke: white; }
+      #diagram.pilot .waypoint { fill: white; }
+      #diagram.pilot .opensysml-drop-target > .shape, #diagram.pilot .opensysml-drop-target > g.shape > circle {
+        stroke: var(--vscode-focusBorder); stroke-width: 3px; stroke-dasharray: 6 3; fill: #dbe9ff;
+      }
+      #diagram.pilot .opensysml-selected > .shape, #diagram.pilot .opensysml-selected > g.shape > circle {
+        stroke: var(--vscode-focusBorder); stroke-width: 3px;
+      }
+      #diagram.pilot .opensysml-table th, #diagram.pilot .opensysml-table td { border-color: #181818; }
+      #diagram.pilot .opensysml-table th { background: white; }
+      #diagram.pilot .opensysml-table tr.located:hover { background: #eee; }
+      #diagram.pilot .opensysml-table tr.opensysml-selected { background: #dbe9ff; color: black; }
+      /* Cameo Systems Modeler's look over the pilot's rules: 11px Arial, pale-yellow gradient fills, thin dark borders. */
+      #diagram.cameo svg { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 11px; }
+      #diagram.cameo .shape { fill: var(--node-fill, url(#cameo-fill)); stroke: var(--node-border, #5B5B59); stroke-width: 1px; }
+      #diagram.cameo .shape.container { fill: var(--node-fill, url(#cameo-fill)); }
+      #diagram.cameo .shape.usage { rx: 8px; }
+      #diagram.cameo .shape.filled { fill: #424242; stroke: #424242; }
+      #diagram.cameo .port-shape { fill: var(--node-fill, url(#cameo-fill)); stroke: var(--node-border, #5B5B59); stroke-width: 1px; }
+      #diagram.cameo .port-shape.container { fill: var(--node-fill, url(#cameo-fill)); }
+      #diagram.cameo .port-shape.filled { fill: #424242; stroke: #424242; }
+      #diagram.cameo .port-label { fill: #424242; }
+      #diagram.cameo .label { fill: #424242; }
+      #diagram.cameo .label .keyword { font-style: normal; font-size: 0.82em; }
+      #diagram.cameo .collapsed { fill: #424242; }
+      #diagram.cameo .line { stroke: #424242; }
+      #diagram.cameo .connection .line { stroke-width: 1px; }
+      #diagram.cameo .arrow-fill { fill: #424242; }
+      #diagram.cameo .arrow-line { stroke: #424242; }
+      #diagram.cameo .arrow-hollow { fill: white; stroke: #424242; }
+      #diagram.cameo .edge-label { fill: #424242; }
+      details { margin-top: 0.75rem; font-size: 0.9em; }
+      pre { white-space: pre-wrap; }
+    </style>
+    <link rel="stylesheet" href="/panel-nrts.css">
+  </head>
+  <body data-state='{"uri":"nrts:/current.sysml","view":"","avoid":"/libavoid.wasm"}'>
+<div id="bar">
+  <label for="view">视图</label>
+  <select id="view"></select>
+  <label for="style">风格</label>
+  <select id="style"></select>
+  <span id="kind"></span>
+  <details id="relations" hidden>
+    <summary title="按类别显示关系">关系</summary>
+    <div id="relation-list" role="group" aria-label="Relationship kinds"></div>
+  </details>
+  <button id="add" type="button" hidden title="选择要新增的元素类型">新增</button>
+  <span id="nav" role="group" aria-label="Zoom">
+    <button id="zoom-out" type="button" title="缩小（−）" aria-label="Zoom out">−</button>
+    <span id="zoom" aria-live="polite">100%</span>
+    <button id="zoom-in" type="button" title="放大（+）" aria-label="Zoom in">+</button>
+    <button id="zoom-fit" type="button" title="完整显示图面">适应</button>
+    <button id="zoom-reset" type="button" title="原始比例（0）">1:1</button>
+    <button id="auto-layout" type="button" title="临时忽略手动布局，不会写入模型">自动布局</button>
+    <button id="reset-layout" type="button" hidden title="返回原布局">恢复布局</button>
+  </span>
+</div>
+<div id="status"></div>
+<div id="diagram" tabindex="-1"></div>
+<ul id="menu" hidden role="menu"></ul>
+<details id="notices" hidden>
+  <summary></summary>
+  <ul id="notice-list"></ul>
+</details>
+<details id="undrawable" hidden>
+  <summary></summary>
+  <ul id="undrawable-list"></ul>
+</details>
+    <script src="/diagram-host.js"></script>
+    <script src="/official-view.js"></script>
+  </body>
+</html>

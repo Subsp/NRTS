@@ -1,0 +1,12 @@
+{
+  "reference": "ffc77f4",
+  "source": {
+    "naming": "4707d45fa37aaf4dce169d776bbbcd813d9b8f150aa72e6d76e7ac6697f91bb0",
+    "contract": "275a88e3172d4f36d97cb50a7c3ca709fb0823e1d71be51399910d7ce21c39d7",
+    "provider": "823d3b2c7fe9bf91a8b65eba011a82f4d42cd2cdb06e2f235221b1d5b881281d",
+    "executable": "bac9f541170cc46bd141fcf84e0cfff7ecf021d46f36968885eb3c5dbdf5e98b",
+    "progress": "de0de5449b65a58c890cb65a6b0dca22ddb3137133d4ed707226dfc0f8b81ef5",
+    "gateway": "aeea13b1b83f3cab99f146e93feed9123cba28ac3ab0cb80e12018334b87802e",
+    "bridge": "6d51583658bf65f10cc278b8f4a78a73d818566d93fe5ddb487360eea523d071"
+  }
+}

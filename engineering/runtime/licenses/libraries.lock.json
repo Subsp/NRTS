@@ -1,0 +1,12 @@
+{
+  "Kernel_Data_Type_Library-1.0.0.kpar": "e06da28840ce0096a4427e65d16675b316d2885554c6fb3055c02c5ee810095c",
+  "Kernel_Function_Library-1.0.0.kpar": "6ba4c8922ba4e5b796a16aa973aa11f20e82a33a3408dd03dc2d0893515ede06",
+  "Kernel_Semantic_Library-1.0.0.kpar": "ee79efa775226ba79e775c2d8be734e002b25ffe8f1e1f532733611a27757269",
+  "SysML_Analysis_Library-2.0.0.kpar": "9df30c149af239ba3df3c8a98f77b936d5efacae6b484bc9e741354511f796f0",
+  "SysML_Cause_and_Effect_Library-2.0.0.kpar": "3d6087d84dc1e2ecef44578d1d3575c1f4083035636b0e956d353ac15f17451c",
+  "SysML_Geometry_Library-2.0.0.kpar": "bcf4dad921854b90819f0b3bedd16e79b9757d70b9c72e7f48d74d8da19d2b5b",
+  "SysML_Metadata_Library-2.0.0.kpar": "9b40847ce2508ad9415e3aa142c01285beb19d8596e551db9042657aa5a9ea8b",
+  "SysML_Quantities_and_Units_Library-2.0.0.kpar": "bbb8060678903fa30a12e7c9f2f6cadd0f14c5c15191397d78600f135a16c38d",
+  "SysML_Requirement_Derivation_Library-2.0.0.kpar": "c0b984673ad19773a51758a8c8227fba4f792372b4d72e5fd6db36d2c325dea1",
+  "SysML_Systems_Library-2.0.0.kpar": "afa43d61437c22c521b4f2c9f288ee70cf19da5e09b97238038345aa7d43fb9e"
+}

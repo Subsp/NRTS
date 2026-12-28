@@ -1,0 +1,22 @@
+# This vocabulary belongs to the bundled examples only. Never classify an imported part by name.
+EXAMPLE_NAMES = {
+    "Plant":"控制工程","Current":"电流端口","checkLimit":"输出限值",
+    "timingLink":"触发连接","TriggerLine":"触发线","OpticalPath":"光路",
+    "sourceUnit":"光源","receiver":"接收器","monitorUnit":"监测器","sampleIn":"采样输入",
+    "lightOut":"出光口","lightIn":"受光口","triggerIn":"触发输入","triggerOut":"触发输出",
+    "bench":"联调台","protectionPanel":"保护板","driveBoard":"驱动板","motorBoard":"电机板",
+    "frameTransfer":"帧传输","Frame":"图像帧","sensorBoard":"传感板","processorBoard":"处理板","powerUnit":"电源","dcUnit":"直流电源",
+    "fuse":"保险丝","shunt":"采样电阻","panel":"配电板","motor":"电机","turntable":"转台",
+    "lens":"镜头","camera":"相机传感器","recorder":"记录器","heatSink":"散热器","pump":"泵",
+    "videoTrace":"板内视频连接","acquire":"采集","storeFrame":"保存图像","controller":"采集状态",
+    "sensor":"传感器","driver":"驱动器","engine":"负载","unit":"控制单元","output":"输出",
+    "input":"输入","maximum":"额定上限","inputPower":"输入功率","voltage":"电压",
+    "senseLink":"采样电阻通路","fuseLink":"保险丝通路","connector":"板间连接",
+    "supply":"供电端","pixels":"像素流","spindle":"主轴","surface":"表面","feed":"输入端",
+    "inlet":"入口","outlet":"出口","coupling":"联轴器","shaft":"轴","opticalAxis":"光轴",
+    "DriveModes":"电机控制","idle":"待机","running":"运行","recording":"采集中",
+    "cable":"电缆","traceIn":"保护板输入","traceBetween":"板内连接","traceOut":"保护板输出",
+    "windingFeed":"绕组馈电","inputBus":"输入母线","ratedCurrent":"额定电流","bits":"位宽",
+    "limit":"上限","caseHeat":"外壳散热","beam":"光束","Mode":"模式","Modes":"采集模式",
+    "inputPort":"输入端","outputStream":"输出流","inputStream":"输入流","start":"启动","stop":"停止",
+}

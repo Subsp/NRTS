@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NRTS · 工程拓扑</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 36" width="34" aria-hidden="true"><path fill="#e8b84c" d="M1 33V12L11 2v21zm14-9V2l10 10v22zm14 9V12L39 2v21z"/></svg>NRTS</div>
+<button id="openShelf" hidden>工程与资料</button><button id="openProcedure" hidden>运行流程</button><span id="project">本地工作模型</span><span id="rev"></span>
+<div class="spacer"></div><span class="online" id="mode">连接中</span><button id="openBoard" hidden>版图全景</button><button id="reload">刷新</button><button id="download">导出模型</button><button id="check" class="primary">检查模型</button></header>
+<main><aside id="tree"><div class="kicker">01　/　WORKSPACE</div><h2>工程对象 <small id="amount"></small></h2>
+<label class="search"><span>⌕</span><input id="search" placeholder="搜索名称或编号" aria-label="搜索对象"></label>
+<nav aria-label="工程对象" id="parts"></nav><div id="docs"></div></aside>
+<section id="canvas">
+<div class="bar"><div><div class="kicker">02　/　STRUCTURE</div><h1>系统拓扑</h1></div><div class="spacer"></div><button id="openMap" hidden>系统全景</button><button id="links" aria-pressed="true">关系</button><button id="issues" aria-pressed="true">待查</button><button id="fit">全图</button></div>
+<div id="board"><div id="scope" hidden><button id="up">返回上层</button><span id="scopeName"></span><button id="prev" aria-label="上一页">‹</button><span id="page"></span><button id="next" aria-label="下一页">›</button></div><svg id="graph" viewBox="0 0 1000 640" aria-label="系统拓扑图"></svg>
+<div id="legend"><i></i> 模型连接 <b></b> 当前焦点 <span id="count"></span></div>
+<div class="zoom"><button id="minus" aria-label="缩小">−</button><output id="scale">100%</output><button id="plus" aria-label="放大">+</button></div>
+</div>
+<div id="changes" role="status" aria-live="polite"></div>
+</section>
+<aside id="inspector"><div class="kicker">03　/　INSPECTOR</div><div id="tabs"><button data-tab="detail" aria-selected="true">检查</button><button data-tab="desk" id="askTab" hidden>调查</button><button data-tab="issues">待查</button><button data-tab="history">活动</button></div>
+<div id="detail"></div></aside></main>
+<footer><span id="health">本地连接</span><span id="focus">未选择对象</span><div class="spacer"></div><span id="status">等待工作区</span></footer>
+<dialog id="editor"><h2 id="editTitle">修改模型名称</h2><p id="editHint">只修改模型名称，保留对象标识和连接。请输入英文字母、数字及下划线，以字母开头。</p><input id="newname" aria-label="新名称" maxlength="80"><p id="feedback" role="alert"></p><div class="row"><button id="cancel">取消</button><button id="apply" class="primary">预览修改</button></div></dialog>
+<dialog id="mapDesk" aria-label="系统全景">
+<div class="atlasHead"><button id="closeMap">← 工作台</button><b>系统全景</b>
+<select id="mapFacet" aria-label="语义视图"></select>
+<input id="mapSearch" type="search" placeholder="查找部件、端口或需求" aria-label="在全景中查找">
+<div class="spacer"></div><button id="mapFit">重置视野</button><button id="mapAssess">核验接口</button><button id="mapTrace">追踪路径</button></div>
+<div class="atlasHead" id="mapRoute" hidden>
+<select aria-label="追踪起点" id="routeStart"></select><span>→</span>
+<select aria-label="追踪终点" id="routeEnd"></select>
+<select aria-label="追踪类型" id="routeMode"><option value="structure">结构和接口</option><option value="flow">有向流</option><option value="interface">仅接口</option></select>
+<label><input type="checkbox" id="routeQuoted">逐段需引文</label>
+<button id="traceNow" class="primary">计算路径</button><button id="backMap">返回总图</button></div>
+<div class="atlasBody">
+<svg id="systemGraph" aria-label="系统关系图"></svg>
+<div id="mapInfo" class="atlasSide"></div>
+</div><div id="mapStatus" role="status"></div>
+</dialog>
+<dialog id="atlas" aria-label="版图全景">
+<div class="atlasHead"><button id="leaveBoard">← 工作台</button><b>版图全景</b><select id="boardDoc" aria-label="版图资料"></select><select id="boardMember" aria-label="设计版图"></select>
+<span id="boardStats"></span><div class="spacer"></div><button id="connectors" aria-pressed="false">显示连接器</button><button id="allBoard">全景</button></div>
+<div class="atlasBody"><canvas id="boardMap" tabindex="0" aria-label="网络图，滚轮缩放，拖动平移"></canvas>
+<div class="atlasSide"><input id="boardSearch" type="search" placeholder="搜索位号、型号、网络" aria-label="搜索版图"><div id="boardInfo"></div></div></div>
+<div id="boardStatus" role="status"></div></dialog>
+<dialog id="shelf" aria-label="工程与资料">
+<div class="bar"><b>工程与资料</b><span class="spacer"></span><button id="closeShelf">回到工作台</button></div>
+<div id="shelfBody"></div>
+</dialog>
+<dialog id="procedureDialog" aria-label="运行流程"></dialog>
+<dialog id="authorDialog" aria-label="草稿编辑"></dialog>
+<dialog id="wireReview" aria-label="模型连线核对"><div id="wireBody"></div></dialog>
+<script src="/issues.js"></script><script src="/wiring.js"></script><script src="/alternatives.js"></script><script src="/versions.js"></script><script src="/assembly.js"></script><script src="/library.js"></script><script src="/board.js"></script><script src="/overview.js"></script><script src="/navigation.js"></script><script src="/assistant.js"></script><script src="/authoring.js"></script><script src="/procedure.js"></script><script src="/trial.js"></script><script src="/app.js"></script></body></html>

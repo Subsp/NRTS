@@ -1,0 +1,147 @@
+"""Drive the checked-out app with Edge. All accounts and work products are temporary."""
+from pathlib import Path
+import argparse
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CASES = ('budget', 'valve', 'motion', 'rig', 'lanes', 'register', 'apollo')
+
+
+def exercise(page):
+    def click(selector):
+        page.locator(selector).first.click(timeout=20000)
+        page.wait_for_selector('#busy[hidden]', state='attached', timeout=540000)
+        page.wait_for_timeout(100)
+        error = page.locator('#dialog-error:visible,#login-error:visible,#toast.error:visible')
+        if error.count():
+            raise AssertionError(error.first.inner_text()[:250])
+
+    def action(key):
+        click('[data-do="' + key + '"]')
+
+    def nav(page_id):
+        click('#rail [data-page="' + page_id + '"]')
+
+    key = secrets.token_urlsafe(32)
+    page.locator('#user').fill('review')
+    page.locator('#password').fill(key)
+    page.locator('#confirm-pass').fill(key)
+    click('#login button')
+    page.locator('#rail').wait_for()
+    action('about')
+    assert '7 / 7' in page.locator('.readiness-table').inner_text()
+    action('close')
+    nav('electronics')
+    assert '本机资料未接入' in page.locator('#modal').inner_text()
+    action('close')
+
+    for case in CASES:
+        start = time.monotonic()
+        action('catalog')
+        options = page.locator('#modal [data-do="pick-sample"]')
+        assert {row.get_attribute('data-key') for row in options.all()} == set(CASES)
+        click(f'#modal [data-do="pick-sample"][data-key="{case}"]')
+        action('table-create' if case == 'register' else 'copy-case')
+        if case == 'register':
+            page.locator('#table-body').wait_for(timeout=50000)
+            click('.major[data-do="table-study"]')
+            assert page.locator('tr[data-study]').count() == 7
+            action('close')
+        else:
+            page.locator('.workflow-stations').wait_for(timeout=50000)
+        if case == 'budget':
+            action('fork')
+            page.locator('#entry').fill('改动功率预算')
+            action('do-fork')
+            for part, value, blocked in [('processor::demandWatts', '85', True),
+                                         ('source::availableWatts', '140', False)]:
+                nav('params')
+                action('edit')
+                page.locator(f'.parameter-entry[data-key="PowerBudget::{part}"]').fill(value)
+                action('preview-edit')
+                assert ('合稿受阻' in page.locator('#modal').inner_text()) == blocked
+                page.locator('#note').fill('核对三路总功率及余量')
+                action('save')
+            nav('history')
+        elif case in ('motion', 'valve'):
+            nav('motion')
+            expected = ('Bench' if case == 'motion' else 'Valve') + '::controller'
+            assert page.locator('#motion-machine').input_value() == expected
+        elif case == 'rig':
+            nav('assistant')
+            assert not page.locator('#talk-consent').is_checked()
+            with page.expect_response(lambda r: r.url.endswith('/api') and
+                                      r.request.post_data_json.get('op') == 'localEvidence',
+                                      timeout=180000) as evidence:
+                action('local-evidence')
+            answer = evidence.value.json()
+            record = answer.get('result', answer.get('data', answer))
+            assert record['external'] is False and record['events'] and all(event['ok'] for event in record['events'])
+            action('close')
+        elif case == 'lanes':
+            nav('topology')
+        elif case == 'apollo':
+            nav('params')
+        print(f"PASS {case} ({time.monotonic() - start:.1f}s)", flush=True)
+        click('.brand[data-do="projects"]')
+    action('profile')
+    action('stop')
+    page.locator('[data-do="do-stop"]').first.click()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--python', type=Path, default=ROOT / '.venv/Scripts/python.exe')
+    args = parser.parse_args()
+    if not args.python.is_file():
+        sys.exit('Run setup.cmd or use --python to select the workbench interpreter.')
+    with tempfile.TemporaryDirectory(prefix='nrts-ui-') as temp:
+        folder = Path(temp)
+        env = {k: v for k, v in os.environ.items()
+               if not k.upper().startswith(('NRTS_', 'PYTHON', 'DESK_', 'SYSML', 'OPENAI_', 'CODEX_'))}
+        env.update(PYTHONPATH=str(ROOT / 'v2'), NRTS_STUDIO_HOME=str(ROOT), TEMP=temp, TMP=temp,
+                   NRTS_PROJECTS=str(folder / 'projects'))
+        log = folder / 'server.log'
+        with log.open('wb') as output:
+            proc = subprocess.Popen([str(args.python.resolve()), '-P', '-B', '-s', '-X', 'utf8',
+                                     '-m', 'nrts.engineering', '--no-flexo', '--no-browser'],
+                                    cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(600):
+                url = re.search(r'http://127\.0\.0\.1:\d+/\S*', log.read_text('utf8', errors='replace'))
+                if url:
+                    break
+                if proc.poll() is not None:
+                    raise RuntimeError('Workbench did not start. Run start.cmd --check.')
+                time.sleep(.2)
+            if not url or 'setup=' not in url.group(0):
+                raise RuntimeError('Expected a fresh temporary workbench.')
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel='msedge', headless=True,
+                                             args=['--disable-background-networking', '--no-first-run'])
+                page = browser.new_page(viewport={'width': 1680, 'height': 1120}, locale='zh-CN')
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.goto(url.group(0), wait_until='domcontentloaded', timeout=150000)
+                exercise(page)
+                browser.close()
+                assert not errors, errors
+            assert proc.wait(timeout=40) == 0
+            print('PASS temporary workbench stopped')
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=30)
+
+
+if __name__ == '__main__':
+    main()
+

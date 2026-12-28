@@ -2,13 +2,21 @@
 
 **面向人类与智能体协作的工程工作台（Agent-native Engineering Environment）**
 
+## 工程管理 1.2.0
+
+从 [工程管理源码与安装说明](engineering/README.md) 进入新版工作台。首次在 Windows 上运行 `engineering\setup.cmd`，随后双击 `engineering\open-workbench.cmd`。新版使用独立的本机工程库，仓库根目录保留原 Windows 客户端。
+
+[七个公开示例](engineering/examples/README.md) 覆盖拓扑、参数联动、条件回放、登记表建模和并行合稿。首次试用可打开 [供电分配](engineering/examples/budget)，也可加载 Airbus 的 [Apollo 11 登月舱模型](engineering/examples/apollo)。两个示例都可以在独立方案里修改负载并检查系统余量。
+
+## 既有工作台与知识内核
+
 NRTS 用工程目录、独立对象、端口和拓扑关系组织工程。它不仅管理文件，还记录工程判断的来源、依据、适用范围、不确定性与修订历史，使人和 Agent 能在同一个工程环境中调查问题、提出修正并审查变更。
 
 > **当前开发状态（B5-F）**：工程知识内核、受限提交链路和确定性 Agent 任务已通过离线验收。新工作台的拓扑联动尚待实际操作验收，真实模型推理尚未验证。本文图均为功能逻辑示意，不是软件截图。
 
 ## 版本与入口
 
-- `main`：已发布的旧版 Windows 工作台及使用说明。本文介绍项目的最新开发方向和验收进展，并不表示新版功能已经合入主分支。
+- `main` 根目录保留旧版 Windows 工作台及使用说明。下文记录知识内核开发阶段的验收范围，工程管理 1.2.0 的操作与验证见 [工程目录](engineering/README.md)。
 - [B5-F 公开开发源码](https://github.com/Subsp/NRTS/tree/1034af8d731ab5e5ae7b7311ba3de8e7730e9f91)：公开快照 `1034af8`，对应本地冻结版本 `0e0de92` 的源码与合成验证材料；工程特定的历史资料不公开。
 - [旧版使用说明](使用说明.md) · [Agent 架构](https://github.com/Subsp/NRTS/tree/1034af8d731ab5e5ae7b7311ba3de8e7730e9f91/Agent架构.md) · [原生事实包](https://github.com/Subsp/NRTS/tree/1034af8d731ab5e5ae7b7311ba3de8e7730e9f91/原生事实包.md) · [知识核心](https://github.com/Subsp/NRTS/tree/1034af8d731ab5e5ae7b7311ba3de8e7730e9f91/知识核心.md)。
 

@@ -1,0 +1,13 @@
+--- a/src/main/kotlin/org/openmbee/flexo/mms/routes/gsp/ModelLoad.kt
++++ b/src/main/kotlin/org/openmbee/flexo/mms/routes/gsp/ModelLoad.kt
+@@ -89,5 +89,9 @@
+ 
+         // response
+-        call.response.header(HttpHeaders.ETag, transactionId)
++        // NRTS 2026-12-27: exact If-Match is already enforced on the old branch
++        // in createBranchModifyingTransaction. ConditionalHeaders would compare it
++        // a second time against the new tag after commit. For this write only,
++        // return the commit Location and obtain the new tag by reading the branch.
++        if (ifMatch?.isStar != false) call.response.header(HttpHeaders.ETag, transactionId)
+         call.response.header(HttpHeaders.Location, prefixes["morc"]!!)
+         call.respondText(constructCommitResponseText, contentType = RdfContentTypes.Turtle)

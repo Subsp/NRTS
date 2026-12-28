@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link href="/dialogue.css" rel="stylesheet">
+<title>NRTS 工程对话</title>
+<script type="module" src="/dialogue.js"></script>
+  <link href="/renewal.css" rel="stylesheet">
+  <link href="/handbook.css" rel="stylesheet">
+  <link href="/placements.css" rel="stylesheet">
+  <link href="/segments.css" rel="stylesheet">
+  <link href="/net_chart.css" rel="stylesheet">
+  <link href="/version_review.css" rel="stylesheet">
+</head>
+<body>
+<main>
+ <header>
+  <div class="signature"><svg viewBox="0 0 26 24" width="25" height="24" aria-hidden="true"><path fill="currentColor" d="M0 21 8 3h6L6 21zm19-18h6l-8 18h-6z"/></svg>NRTS</div>
+  <strong id="project">本机工程</strong>
+  <span id="revision"></span>
+ </header>
+ <section id="work" aria-labelledby="title">
+  <div class="caption"><h1 id="title">正在连接工程</h1><span id="badge"></span></div>
+  <div id="canvas" aria-label="当前问题的图面"></div>
+  <div id="note"></div>
+ </section>
+ <section id="dialog" aria-label="工程对话">
+  <div class="conversation">
+   <div id="voice" hidden><div id="mark" aria-hidden="true"></div><p id="reply" role="status" aria-live="polite"></p></div>
+   <div id="compose">
+    <span aria-hidden="true" class="prompt">›</span>
+    <textarea id="message" rows="1" enterkeyhint="send" spellcheck="false" maxlength="1400" autofocus
+     placeholder="通过此处与agent交流..." aria-label="告诉智能体你想做什么" aria-describedby="hint"></textarea>
+    <span id="hint">回车发送</span>
+   </div>
+  </div>
+ </section>
+</main>
+</body>
+</html>

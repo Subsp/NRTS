@@ -1,0 +1,10 @@
+OpenSysML 0.14.1 - Copyright the OpenSysML authors.
+Apache License Version 2.0. Upstream source and editor notices are retained.
+Release https://github.com/Open-MBEE/OpenSysML/releases/tag/v0.14.1
+Source https://github.com/Open-MBEE/OpenSysML/tree/v0.14.1/editors/vscode/src
+Unchanged upstream webview.js, libavoid.wasm and sysml-lsp.exe.
+NRTS adapts the panel markup and style in v2/nrts/engineering/web/panel.html
+and supplies a separate local editor host, authorization and proposal workflow.
+The exact release artifacts are pinned below.
+opensysml.vsix    e14e2db16c7176a7ae8dd5bb4ed24d551e5f8683ac5e4807488742f66485a510
+opensysml-windows-amd64.zip    9ff00debca69d586a49118ec71675a91e11cf57eede297a44d6a62fc570350c4

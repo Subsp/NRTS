@@ -1,0 +1,1063 @@
+{
+  "9ff00debca69d586a49118ec71675a91e11cf57eede297a44d6a62fc570350c4": {
+    "url": "https://github.com/Open-MBEE/OpenSysML/releases/download/v0.14.1/opensysml-windows-amd64.zip",
+    "outputs": {
+      "sysml.exe": "sysml.exe",
+      "sysml-lsp.exe": "sysml-lsp.exe"
+    }
+  },
+  "e14e2db16c7176a7ae8dd5bb4ed24d551e5f8683ac5e4807488742f66485a510": {
+    "url": "https://github.com/Open-MBEE/OpenSysML/releases/download/v0.14.1/opensysml.vsix",
+    "outputs": {
+      "diagram/webview.js": "extension/dist/webview.js",
+      "diagram/libavoid.wasm": "extension/dist/libavoid.wasm"
+    }
+  },
+  "04a657f3420a8de2a1c75bb5eaca7216fa2e3d615d59e7509616722aa4fa3bdf": {
+    "url": "https://github.com/Open-MBEE/sysml-toolkit/releases/download/v0.13.1/sysmlv2-0.13.1-x86_64-pc-windows-msvc.zip",
+    "outputs": {
+      "nrts/sysmlv2.exe": "sysmlv2-0.13.1-x86_64-pc-windows-msvc/sysmlv2.exe"
+    }
+  },
+  "153d361c51741919c8d35483cb9929879ba4ff33c2a037dd03ceb5611e4e4b8d": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-fuseki-server/4.6.1/jena-fuseki-server-4.6.1.jar",
+    "outputs": {
+      "fuseki.jar": null
+    }
+  },
+  "e06da28840ce0096a4427e65d16675b316d2885554c6fb3055c02c5ee810095c": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/Kernel_Data_Type_Library-1.0.0.kpar",
+    "outputs": {
+      "nrts/library/Kernel_Data_Type_Library-1.0.0/Collections.kerml": "Collections.kerml",
+      "nrts/library/Kernel_Data_Type_Library-1.0.0/ScalarValues.kerml": "ScalarValues.kerml",
+      "nrts/library/Kernel_Data_Type_Library-1.0.0/VectorValues.kerml": "VectorValues.kerml"
+    }
+  },
+  "6ba4c8922ba4e5b796a16aa973aa11f20e82a33a3408dd03dc2d0893515ede06": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/Kernel_Function_Library-1.0.0.kpar",
+    "outputs": {
+      "nrts/library/Kernel_Function_Library-1.0.0/BaseFunctions.kerml": "BaseFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/BooleanFunctions.kerml": "BooleanFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/CollectionFunctions.kerml": "CollectionFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/ComplexFunctions.kerml": "ComplexFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/ControlFunctions.kerml": "ControlFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/DataFunctions.kerml": "DataFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/IntegerFunctions.kerml": "IntegerFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/NaturalFunctions.kerml": "NaturalFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/NumericalFunctions.kerml": "NumericalFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/OccurrenceFunctions.kerml": "OccurrenceFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/RationalFunctions.kerml": "RationalFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/RealFunctions.kerml": "RealFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/ScalarFunctions.kerml": "ScalarFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/SequenceFunctions.kerml": "SequenceFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/StringFunctions.kerml": "StringFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/TrigFunctions.kerml": "TrigFunctions.kerml",
+      "nrts/library/Kernel_Function_Library-1.0.0/VectorFunctions.kerml": "VectorFunctions.kerml"
+    }
+  },
+  "ee79efa775226ba79e775c2d8be734e002b25ffe8f1e1f532733611a27757269": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/Kernel_Semantic_Library-1.0.0.kpar",
+    "outputs": {
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Base.kerml": "Base.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Clocks.kerml": "Clocks.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/ControlPerformances.kerml": "ControlPerformances.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/FeatureReferencingPerformances.kerml": "FeatureReferencingPerformances.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/KerML.kerml": "KerML.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Links.kerml": "Links.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Metaobjects.kerml": "Metaobjects.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Objects.kerml": "Objects.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Observation.kerml": "Observation.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Occurrences.kerml": "Occurrences.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Performances.kerml": "Performances.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/SpatialFrames.kerml": "SpatialFrames.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/StatePerformances.kerml": "StatePerformances.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Transfers.kerml": "Transfers.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/TransitionPerformances.kerml": "TransitionPerformances.kerml",
+      "nrts/library/Kernel_Semantic_Library-1.0.0/Triggers.kerml": "Triggers.kerml"
+    }
+  },
+  "9df30c149af239ba3df3c8a98f77b936d5efacae6b484bc9e741354511f796f0": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Analysis_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Analysis_Library-2.0.0/AnalysisTooling.sysml": "AnalysisTooling.sysml",
+      "nrts/library/SysML_Analysis_Library-2.0.0/SampledFunctions.sysml": "SampledFunctions.sysml",
+      "nrts/library/SysML_Analysis_Library-2.0.0/StateSpaceRepresentation.sysml": "StateSpaceRepresentation.sysml",
+      "nrts/library/SysML_Analysis_Library-2.0.0/TradeStudies.sysml": "TradeStudies.sysml"
+    }
+  },
+  "3d6087d84dc1e2ecef44578d1d3575c1f4083035636b0e956d353ac15f17451c": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Cause_and_Effect_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Cause_and_Effect_Library-2.0.0/CausationConnections.sysml": "CausationConnections.sysml",
+      "nrts/library/SysML_Cause_and_Effect_Library-2.0.0/CauseAndEffect.sysml": "CauseAndEffect.sysml"
+    }
+  },
+  "bcf4dad921854b90819f0b3bedd16e79b9757d70b9c72e7f48d74d8da19d2b5b": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Geometry_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Geometry_Library-2.0.0/ShapeItems.sysml": "ShapeItems.sysml",
+      "nrts/library/SysML_Geometry_Library-2.0.0/SpatialItems.sysml": "SpatialItems.sysml"
+    }
+  },
+  "9b40847ce2508ad9415e3aa142c01285beb19d8596e551db9042657aa5a9ea8b": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Metadata_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Metadata_Library-2.0.0/ImageMetadata.sysml": "ImageMetadata.sysml",
+      "nrts/library/SysML_Metadata_Library-2.0.0/ModelingMetadata.sysml": "ModelingMetadata.sysml",
+      "nrts/library/SysML_Metadata_Library-2.0.0/ParametersOfInterestMetadata.sysml": "ParametersOfInterestMetadata.sysml",
+      "nrts/library/SysML_Metadata_Library-2.0.0/RiskMetadata.sysml": "RiskMetadata.sysml"
+    }
+  },
+  "bbb8060678903fa30a12e7c9f2f6cadd0f14c5c15191397d78600f135a16c38d": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Quantities_and_Units_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQ.sysml": "ISQ.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQAcoustics.sysml": "ISQAcoustics.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQAtomicNuclear.sysml": "ISQAtomicNuclear.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQBase.sysml": "ISQBase.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQCharacteristicNumbers.sysml": "ISQCharacteristicNumbers.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQChemistryMolecular.sysml": "ISQChemistryMolecular.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQCondensedMatter.sysml": "ISQCondensedMatter.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQElectromagnetism.sysml": "ISQElectromagnetism.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQInformation.sysml": "ISQInformation.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQLight.sysml": "ISQLight.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQMechanics.sysml": "ISQMechanics.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQSpaceTime.sysml": "ISQSpaceTime.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/ISQThermodynamics.sysml": "ISQThermodynamics.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/MeasurementRefCalculations.sysml": "MeasurementRefCalculations.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/MeasurementReferences.sysml": "MeasurementReferences.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/Quantities.sysml": "Quantities.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/QuantityCalculations.sysml": "QuantityCalculations.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/SI.sysml": "SI.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/SIPrefixes.sysml": "SIPrefixes.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/TensorCalculations.sysml": "TensorCalculations.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/Time.sysml": "Time.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/USCustomaryUnits.sysml": "USCustomaryUnits.sysml",
+      "nrts/library/SysML_Quantities_and_Units_Library-2.0.0/VectorCalculations.sysml": "VectorCalculations.sysml"
+    }
+  },
+  "c0b984673ad19773a51758a8c8227fba4f792372b4d72e5fd6db36d2c325dea1": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Requirement_Derivation_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Requirement_Derivation_Library-2.0.0/DerivationConnections.sysml": "DerivationConnections.sysml",
+      "nrts/library/SysML_Requirement_Derivation_Library-2.0.0/RequirementDerivation.sysml": "RequirementDerivation.sysml"
+    }
+  },
+  "afa43d61437c22c521b4f2c9f288ee70cf19da5e09b97238038345aa7d43fb9e": {
+    "url": "https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2025-12/SysML_Systems_Library-2.0.0.kpar",
+    "outputs": {
+      "nrts/library/SysML_Systems_Library-2.0.0/Actions.sysml": "Actions.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Allocations.sysml": "Allocations.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/AnalysisCases.sysml": "AnalysisCases.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Attributes.sysml": "Attributes.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Calculations.sysml": "Calculations.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Cases.sysml": "Cases.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Connections.sysml": "Connections.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Constraints.sysml": "Constraints.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Flows.sysml": "Flows.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Interfaces.sysml": "Interfaces.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Items.sysml": "Items.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Metadata.sysml": "Metadata.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Parts.sysml": "Parts.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Ports.sysml": "Ports.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Requirements.sysml": "Requirements.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/StandardViewDefinitions.sysml": "StandardViewDefinitions.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/States.sysml": "States.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/SysML.sysml": "SysML.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/UseCases.sysml": "UseCases.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/VerificationCases.sysml": "VerificationCases.sysml",
+      "nrts/library/SysML_Systems_Library-2.0.0/Views.sysml": "Views.sysml"
+    }
+  },
+  "07be99758b699e194f70fb9784d94202dc6c98212877829e3d72b020f2660576": {
+    "url": "https://repo.maven.apache.org/maven2/org/eclipse/jetty/alpn/alpn-api/1.1.3.v20160715/alpn-api-1.1.3.v20160715.jar",
+    "outputs": {
+      "api/alpn-api-1.1.3.v20160715.jar": null,
+      "layer/alpn-api-1.1.3.v20160715.jar": null
+    }
+  },
+  "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.jar",
+    "outputs": {
+      "api/annotations-23.0.0.jar": null,
+      "layer/annotations-23.0.0.jar": null
+    }
+  },
+  "ca70c90a5d1ce1511880ce9c93d4ad22108f61111d3daf91eb52762b571bd179": {
+    "url": "https://repo.maven.apache.org/maven2/com/github/ben-manes/caffeine/caffeine/3.2.3/caffeine-3.2.3.jar",
+    "outputs": {
+      "api/caffeine-3.2.3.jar": null,
+      "layer/caffeine-3.2.3.jar": null
+    }
+  },
+  "e50cbc8379325ee17e8127eed7eb88fb70b94ba16e5e3d97e12401a1fc248fb8": {
+    "url": "https://repo.maven.apache.org/maven2/com/github/andrewoma/dexx/collection/0.7/collection-0.7.jar",
+    "outputs": {
+      "api/collection-0.7.jar": null,
+      "layer/collection-0.7.jar": null
+    }
+  },
+  "6af66595f9f6a7bb58ce66518d6888d40b547c366d2262f06676eee19528ff66": {
+    "url": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.20.0/commons-codec-1.20.0.jar",
+    "outputs": {
+      "api/commons-codec-1.20.0.jar": null,
+      "layer/commons-codec-1.20.0.jar": null
+    }
+  },
+  "00f93263c267be201b8ae521b44a7137271b16688435340bf629db1bac0a5845": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.5.0/commons-collections4-4.5.0.jar",
+    "outputs": {
+      "api/commons-collections4-4.5.0.jar": null,
+      "layer/commons-collections4-4.5.0.jar": null
+    }
+  },
+  "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar",
+    "outputs": {
+      "api/commons-compress-1.28.0.jar": null,
+      "layer/commons-compress-1.28.0.jar": null
+    }
+  },
+  "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-csv/1.14.1/commons-csv-1.14.1.jar",
+    "outputs": {
+      "api/commons-csv-1.14.1.jar": null,
+      "layer/commons-csv-1.14.1.jar": null
+    }
+  },
+  "7d643a2afea8b058b762aa6fb90e5b256f6c729739f8b3784c3370ddc609e88d": {
+    "url": "https://repo.maven.apache.org/maven2/commons-io/commons-io/2.21.0/commons-io-2.21.0.jar",
+    "outputs": {
+      "api/commons-io-2.21.0.jar": null,
+      "layer/commons-io-2.21.0.jar": null
+    }
+  },
+  "69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0.jar",
+    "outputs": {
+      "api/commons-lang3-3.20.0.jar": null,
+      "layer/commons-lang3-3.20.0.jar": null
+    }
+  },
+  "4a4b0affb22a9572409d3a6bde99ce3f2045c551cadc1ca7fe09690892c526c3": {
+    "url": "https://repo.maven.apache.org/maven2/com/typesafe/config/1.4.5/config-1.4.5.jar",
+    "outputs": {
+      "api/config-1.4.5.jar": null,
+      "layer/config-1.4.5.jar": null
+    }
+  },
+  "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.jar",
+    "outputs": {
+      "api/error_prone_annotations-2.41.0.jar": null,
+      "layer/error_prone_annotations-2.41.0.jar": null
+    }
+  },
+  "dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar",
+    "outputs": {
+      "api/gson-2.13.2.jar": null,
+      "layer/gson-2.13.2.jar": null
+    }
+  },
+  "52539b39498b86ca9910b0eacc608a8c78de8db3842caa84bc87169372202cc0": {
+    "url": "https://repo.maven.apache.org/maven2/org/glassfish/jakarta.json/2.0.1/jakarta.json-2.0.1.jar",
+    "outputs": {
+      "api/jakarta.json-2.0.1.jar": null,
+      "layer/jakarta.json-2.0.1.jar": null
+    }
+  },
+  "0b7b8b003a90ea491579b62f5118828e45112914c65589b00faa49d6ec785839": {
+    "url": "https://repo.maven.apache.org/maven2/org/fusesource/jansi/jansi/2.4.2/jansi-2.4.2.jar",
+    "outputs": {
+      "api/jansi-2.4.2.jar": null,
+      "layer/jansi-2.4.2.jar": null
+    }
+  },
+  "affd06771589ebfe454bb11315a4f466ecaa135b95f3e7939534cf1d2fd7064c": {
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/jcl-over-slf4j/2.0.17/jcl-over-slf4j-2.0.17.jar",
+    "outputs": {
+      "api/jcl-over-slf4j-2.0.17.jar": null,
+      "layer/jcl-over-slf4j-2.0.17.jar": null
+    }
+  },
+  "b6549606710e3d7164d9c6cad07c92aa4d08ef0b40e4e666daf0e3c7fe05d03f": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-arq/6.0.0/jena-arq-6.0.0.jar",
+    "outputs": {
+      "api/jena-arq-6.0.0.jar": null,
+      "layer/jena-arq-6.0.0.jar": null
+    }
+  },
+  "ae167ddbf22fdf27c05a4189606792faeea2691d8c44d78fbaa3d1754147de14": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-base/6.0.0/jena-base-6.0.0.jar",
+    "outputs": {
+      "api/jena-base-6.0.0.jar": null,
+      "layer/jena-base-6.0.0.jar": null
+    }
+  },
+  "af3e951cfb56882f0d67aa2196f34d710ceaed739743fb8938333768df2d7a61": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-core/6.0.0/jena-core-6.0.0.jar",
+    "outputs": {
+      "api/jena-core-6.0.0.jar": null,
+      "layer/jena-core-6.0.0.jar": null
+    }
+  },
+  "20c60726a138b7fc791e0705a80a6352e0ff037d7c1ef0ece93cc40637e44c45": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-iri3986/6.0.0/jena-iri3986-6.0.0.jar",
+    "outputs": {
+      "api/jena-iri3986-6.0.0.jar": null,
+      "layer/jena-iri3986-6.0.0.jar": null
+    }
+  },
+  "44e2e7914bf0c251c4a5dcbce8f51f8cb98b2f22b5a27962456678985bc97c88": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-langtag/6.0.0/jena-langtag-6.0.0.jar",
+    "outputs": {
+      "api/jena-langtag-6.0.0.jar": null,
+      "layer/jena-langtag-6.0.0.jar": null
+    }
+  },
+  "e19b02b475ed79a01cc17780ea5f430a037cdbea7a3509032b73f103ad513d21": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/jena/jena-querybuilder/6.0.0/jena-querybuilder-6.0.0.jar",
+    "outputs": {
+      "api/jena-querybuilder-6.0.0.jar": null
+    }
+  },
+  "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab": {
+    "url": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar",
+    "outputs": {
+      "api/jspecify-1.0.0.jar": null,
+      "layer/jspecify-1.0.0.jar": null
+    }
+  },
+  "714df4be819545ff4de1f36aa2183e0dea94b4c8cdf7ca29e9c89919baf36362": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.3.0/kotlin-reflect-2.3.0.jar",
+    "outputs": {
+      "api/kotlin-reflect-2.3.0.jar": null,
+      "layer/kotlin-reflect-2.3.0.jar": null
+    }
+  },
+  "6f64eac736db9434dd6925b4a518b9d1d17177652320c37916cf9ba3ce7d7d7a": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.21/kotlin-stdlib-2.3.21.jar",
+    "outputs": {
+      "api/kotlin-stdlib-2.3.21.jar": null
+    }
+  },
+  "5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar",
+    "outputs": {
+      "api/kotlinx-coroutines-core-jvm-1.10.2.jar": null,
+      "layer/kotlinx-coroutines-core-jvm-1.10.2.jar": null
+    }
+  },
+  "d65dee3cafa6f7bfaefedb493fc68b5c63abe750734fb8af92fac7a0d3101457": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-slf4j/1.10.2/kotlinx-coroutines-slf4j-1.10.2.jar",
+    "outputs": {
+      "api/kotlinx-coroutines-slf4j-1.10.2.jar": null,
+      "layer/kotlinx-coroutines-slf4j-1.10.2.jar": null
+    }
+  },
+  "3da805e9da2ff3cb119f744dcd11de6a18e32a5b933518f17418ba5795cfa775": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-io-bytestring-jvm/0.8.2/kotlinx-io-bytestring-jvm-0.8.2.jar",
+    "outputs": {
+      "api/kotlinx-io-bytestring-jvm-0.8.2.jar": null,
+      "layer/kotlinx-io-bytestring-jvm-0.8.2.jar": null
+    }
+  },
+  "610770cc855edf1c57d9fcd7c69fd040af57adaf8834505f91805de680783d13": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-io-core-jvm/0.8.2/kotlinx-io-core-jvm-0.8.2.jar",
+    "outputs": {
+      "api/kotlinx-io-core-jvm-0.8.2.jar": null,
+      "layer/kotlinx-io-core-jvm-0.8.2.jar": null
+    }
+  },
+  "1f0afa172110e45a7231ef1b44ae8fd84c1ebaff96f3fc3ad68ef8c48120b59c": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar",
+    "outputs": {
+      "api/kotlinx-serialization-core-jvm-1.9.0.jar": null,
+      "layer/kotlinx-serialization-core-jvm-1.9.0.jar": null
+    }
+  },
+  "98abb132b03e11b80318d45350ec9ebbb5453d26505e81331bf2eea7143b6fbe": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-io-jvm/1.9.0/kotlinx-serialization-json-io-jvm-1.9.0.jar",
+    "outputs": {
+      "api/kotlinx-serialization-json-io-jvm-1.9.0.jar": null
+    }
+  },
+  "d94cc34cae39246a1af74fda63f9c4812ce12216ef641d5fa3bbbb539a6922d8": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar",
+    "outputs": {
+      "api/kotlinx-serialization-json-jvm-1.9.0.jar": null,
+      "layer/kotlinx-serialization-json-jvm-1.9.0.jar": null
+    }
+  },
+  "46906daeff1dc1bfa1d63acf832c0760b84dd156c597879a63a907260229fe98": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-cio-jvm/3.4.3/ktor-client-cio-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-client-cio-jvm-3.4.3.jar": null
+    }
+  },
+  "07135fedd308c9bdbfb4252c9822dabb6f2bc3e6d233d77bfa10583857e3cd77": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-content-negotiation-jvm/3.4.3/ktor-client-content-negotiation-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-client-content-negotiation-jvm-3.4.3.jar": null
+    }
+  },
+  "f39261e894dfc392c73a7c9e4cd9f3a6f20539a75249d8b9c4c249b800fdf8f0": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-core-jvm/3.4.3/ktor-client-core-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-client-core-jvm-3.4.3.jar": null
+    }
+  },
+  "0f04a1b8380131a14e9705bf1dcbc9df232f1241533fc5b8d1abd830747ddca4": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-events-jvm/3.4.3/ktor-events-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-events-jvm-3.4.3.jar": null
+    }
+  },
+  "f049584126b6f4da2e93d7d43336296312e2a88d5d5263f1d1d24f1b8d66ff3a": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-http-cio-jvm/3.4.3/ktor-http-cio-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-http-cio-jvm-3.4.3.jar": null
+    }
+  },
+  "b3134c2c6c49bcc9747a424278d0723edba24a253b36450eabcc7fa562e2ada9": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-http-jvm/3.4.3/ktor-http-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-http-jvm-3.4.3.jar": null
+    }
+  },
+  "45da46292e1c2b0580c487eba767d7dbcb50460df2d6e8937f43e875d92b44df": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-io-jvm/3.4.3/ktor-io-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-io-jvm-3.4.3.jar": null
+    }
+  },
+  "a6ba3e2ad6bb38a23b08f08edc32e3a60040ad952c6c3a9e08872d5d96dd8b45": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-network-jvm/3.4.3/ktor-network-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-network-jvm-3.4.3.jar": null
+    }
+  },
+  "84c83adc5042ed2287dfbc7f8452414f7cfcace0e9d07acabf947e364dd31735": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-network-tls-jvm/3.4.3/ktor-network-tls-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-network-tls-jvm-3.4.3.jar": null
+    }
+  },
+  "600c94994439ebccc91c3fc1cd3186acbab6f41a3db044c8f7841611f442d719": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-resources-jvm/3.4.3/ktor-resources-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-resources-jvm-3.4.3.jar": null
+    }
+  },
+  "587dfba946272f65b4125fd0a68242c42d84de39ffc2b82e37babf37e42d6919": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-serialization-jvm/3.4.3/ktor-serialization-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-serialization-jvm-3.4.3.jar": null
+    }
+  },
+  "328a27284e4cdc0d1554216b7e4acf859fe3b0cfd421cc2075c43c13e3c76127": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-serialization-kotlinx-json-jvm/3.4.3/ktor-serialization-kotlinx-json-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-serialization-kotlinx-json-jvm-3.4.3.jar": null
+    }
+  },
+  "a1f16b2dc7781294db5f4ccaa8ce97af943051b5f3c06edf61bafb7ed18a9b31": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-serialization-kotlinx-jvm/3.4.3/ktor-serialization-kotlinx-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-serialization-kotlinx-jvm-3.4.3.jar": null
+    }
+  },
+  "3015723efca4c863c82f8c419157af755e7ada9b0d92cc05d7aab8cd71bdc578": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-auth-jvm/3.4.3/ktor-server-auth-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-auth-jvm-3.4.3.jar": null
+    }
+  },
+  "6a33ff5f109d512a24240e85ddf5eccc1c7bc33760579b6bc23d55ecbdd89dcb": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-auto-head-response-jvm/3.4.3/ktor-server-auto-head-response-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-auto-head-response-jvm-3.4.3.jar": null
+    }
+  },
+  "47cc7edee6f2a66d019d7aa5b90e59b8e1ebac454f6b4eb0d947c24fcdcec2f0": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-call-logging-jvm/3.4.3/ktor-server-call-logging-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-call-logging-jvm-3.4.3.jar": null
+    }
+  },
+  "cf83da786dc338dd3255cfacda12910bd0909bf4fdcd43ddc7473f54b4970004": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-compression-jvm/3.4.3/ktor-server-compression-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-compression-jvm-3.4.3.jar": null
+    }
+  },
+  "a04b88e2572efc2e7ef396d9de4a43cf075e06dea25e193b992e12478b421c1c": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-content-negotiation-jvm/3.4.3/ktor-server-content-negotiation-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-content-negotiation-jvm-3.4.3.jar": null
+    }
+  },
+  "3710307268e14f17aa91ced4bde286102d845f76d759a67e7170a377843915ae": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-core-jvm/3.4.3/ktor-server-core-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-core-jvm-3.4.3.jar": null
+    }
+  },
+  "f4fccf65035c58abe7f64fee4e1fc08440d826e1ebfbe2dd2e68e7aafb0ccbc8": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-default-headers-jvm/3.4.3/ktor-server-default-headers-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-default-headers-jvm-3.4.3.jar": null
+    }
+  },
+  "ef25b83ecb0afab97f46a00ad236ea3b00d5240d4357409b2e6bb2a0bd109775": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-hsts-jvm/3.4.3/ktor-server-hsts-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-hsts-jvm-3.4.3.jar": null
+    }
+  },
+  "1ffa8dcb238cdce3c955678826f94f293ad68641fa154d4adcbabec78ebb61fb": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-metrics-jvm/3.4.3/ktor-server-metrics-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-metrics-jvm-3.4.3.jar": null
+    }
+  },
+  "7a83fe00ad5a42a62fd535668efa0d5a04b288078b0474450ead7627a1852aef": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-netty-jvm/3.4.3/ktor-server-netty-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-netty-jvm-3.4.3.jar": null
+    }
+  },
+  "8d8f1be2fc086491f183069d72fb946127527be3edd0cce2b6f8b0b4b3f75ff8": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-resources-jvm/3.4.3/ktor-server-resources-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-resources-jvm-3.4.3.jar": null
+    }
+  },
+  "da67794e6c2b96af0d1aa314c5e010db32033f1acf7bf6d8d54a516f6dd54039": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-sessions-jvm/3.4.3/ktor-server-sessions-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-sessions-jvm-3.4.3.jar": null
+    }
+  },
+  "9324ad52dbb1fd36a82691bc49e0d05e3d0d24cc3dcab7c8a9bb25a24fadb260": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-status-pages-jvm/3.4.3/ktor-server-status-pages-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-server-status-pages-jvm-3.4.3.jar": null
+    }
+  },
+  "a906b26ec53389016c92e9e24ae9d79976e3e58267713d0cb9a8f26a3f3f6907": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-sse-jvm/3.4.3/ktor-sse-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-sse-jvm-3.4.3.jar": null
+    }
+  },
+  "e48b9ce51870f410c7ab5c040c8e6d02694827ebfdfc5a2b84f086ad049bb561": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-utils-jvm/3.4.3/ktor-utils-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-utils-jvm-3.4.3.jar": null
+    }
+  },
+  "d999a7b90b3d9ad2ef0d117c4ace62b10bd7ac1345cd1c6a7680a43fffbe0ed0": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-websocket-serialization-jvm/3.4.3/ktor-websocket-serialization-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-websocket-serialization-jvm-3.4.3.jar": null
+    }
+  },
+  "ed2fbfb81d3029cf05a62ac7b6d45b38a873a02f8ee60b04ae65346ed5299ee4": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-websockets-jvm/3.4.3/ktor-websockets-jvm-3.4.3.jar",
+    "outputs": {
+      "api/ktor-websockets-jvm-3.4.3.jar": null
+    }
+  },
+  "dfd26d55b0c88e065ec795cdf8a823128021eebd310e4895cbb4289b56445383": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/thrift/libthrift/0.22.0/libthrift-0.22.0.jar",
+    "outputs": {
+      "api/libthrift-0.22.0.jar": null,
+      "layer/libthrift-0.22.0.jar": null
+    }
+  },
+  "3e1533d0321f8815eef46750aee0111b41554f9a4644c3c4d2d404744b09f60f": {
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.5.18/logback-classic-1.5.18.jar",
+    "outputs": {
+      "api/logback-classic-1.5.18.jar": null,
+      "layer/logback-classic-1.5.18.jar": null
+    }
+  },
+  "85139e7b57b464f8e5e36326dd81317648bed199ccc4f98cd42585f8d7571027": {
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.5.18/logback-core-1.5.18.jar",
+    "outputs": {
+      "api/logback-core-1.5.18.jar": null,
+      "layer/logback-core-1.5.18.jar": null
+    }
+  },
+  "3c70d19049d10f474ab803706b9c0677bcf5fd9e1afeb4f6c496f62e38b27678": {
+    "url": "https://repo.maven.apache.org/maven2/io/dropwizard/metrics/metrics-core/4.2.37/metrics-core-4.2.37.jar",
+    "outputs": {
+      "api/metrics-core-4.2.37.jar": null
+    }
+  },
+  "5428a69086194193fcde3a0efc51520f5cf6a0453c928d65fbe52f8325f57537": {
+    "url": "https://repo.maven.apache.org/maven2/io/dropwizard/metrics/metrics-jvm/4.2.37/metrics-jvm-4.2.37.jar",
+    "outputs": {
+      "api/metrics-jvm-4.2.37.jar": null
+    }
+  },
+  "20dffa0e42c7b90b8c114d00c73bdf8f8ff5b363e3180b449359b2609e339561": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.12.Final/netty-buffer-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-buffer-4.2.12.Final.jar": null
+    }
+  },
+  "ea267e1006386fa24c40089e97740904095bbadd9e5014d2e953907816df9e25": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.12.Final/netty-codec-base-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-codec-base-4.2.12.Final.jar": null
+    }
+  },
+  "ba123232dd562710744b98b9917083db63279190862f83f3c0c72a24f714ae15": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.12.Final/netty-codec-compression-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-codec-compression-4.2.12.Final.jar": null
+    }
+  },
+  "2e9a74893b73fa9baebec1d880c274b75a62db2d56a3aa4ba783f38fd2355805": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.12.Final/netty-codec-http-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-codec-http-4.2.12.Final.jar": null
+    }
+  },
+  "54eef9d85571083c76724bd263f609823a7416206765642b5ce13ab0f0a807cc": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.12.Final/netty-codec-http2-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-codec-http2-4.2.12.Final.jar": null
+    }
+  },
+  "9b03e4d08ef4c3e4e97065186fd3e1485301532ef4303f9fc29049dd13475b8d": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.12.Final/netty-common-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-common-4.2.12.Final.jar": null
+    }
+  },
+  "78fa734626bc67cef39191d1284325d95400e1efcb1b3fe75b59af3fab6992d9": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.12.Final/netty-handler-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-handler-4.2.12.Final.jar": null
+    }
+  },
+  "533be5715f97b5a3409844c095b8dd4ab7e2988fd1920cd82545873dddc812ca": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.12.Final/netty-resolver-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-resolver-4.2.12.Final.jar": null
+    }
+  },
+  "5add99236edf95d005d429bc0cb9748678749b5b01fd69557aa7f63b6232fea8": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.12.Final/netty-transport-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-4.2.12.Final.jar": null
+    }
+  },
+  "f4580cd2164d11f3c358fe7b485d75a99c2541b76cd122e8fb0e849d0a1220d5": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.12.Final/netty-transport-classes-epoll-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-classes-epoll-4.2.12.Final.jar": null
+    }
+  },
+  "f003f86bed8c61a8f4248b7bb0b65c3fc922e505b36ba5085836deb4ceb78257": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-kqueue/4.2.12.Final/netty-transport-classes-kqueue-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-classes-kqueue-4.2.12.Final.jar": null
+    }
+  },
+  "d6b60ae0551a4671d5168e278f4129708f3f73fc68df9790b723d1b18efddb97": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.12.Final/netty-transport-native-epoll-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-native-epoll-4.2.12.Final.jar": null
+    }
+  },
+  "cbab4481172287038da590065da9c1a25d54c03d9c1429c455c057a29a775b2a": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-kqueue/4.2.12.Final/netty-transport-native-kqueue-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-native-kqueue-4.2.12.Final.jar": null
+    }
+  },
+  "18ab01d6ba0f44bb2a4393020a30f3a1f53998ea0c6e29d5076b6b652d4c9023": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.12.Final/netty-transport-native-unix-common-4.2.12.Final.jar",
+    "outputs": {
+      "api/netty-transport-native-unix-common-4.2.12.Final.jar": null
+    }
+  },
+  "3ca892fd6ea8b37d01bb6917dbc0bf2637548b756753f65a28d4f1d4d982347f": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/4.33.4/protobuf-java-4.33.4.jar",
+    "outputs": {
+      "api/protobuf-java-4.33.4.jar": null,
+      "layer/protobuf-java-4.33.4.jar": null
+    }
+  },
+  "73443a71a2e2401c7d518a487983539fcaf5f9652efbd178f929e7b6d36881d0": {
+    "url": "https://repo.maven.apache.org/maven2/org/roaringbitmap/RoaringBitmap/1.3.0/RoaringBitmap-1.3.0.jar",
+    "outputs": {
+      "api/RoaringBitmap-1.3.0.jar": null,
+      "layer/RoaringBitmap-1.3.0.jar": null
+    }
+  },
+  "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832": {
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar",
+    "outputs": {
+      "api/slf4j-api-2.0.17.jar": null,
+      "layer/slf4j-api-2.0.17.jar": null
+    }
+  },
+  "2e10d36721b19957ef414555b79507364a31554d282b5e41a54b0108cec8939a": {
+    "url": "https://repo.maven.apache.org/maven2/com/apicatalog/titanium-jcs/1.1.1/titanium-jcs-1.1.1.jar",
+    "outputs": {
+      "api/titanium-jcs-1.1.1.jar": null,
+      "layer/titanium-jcs-1.1.1.jar": null
+    }
+  },
+  "739918b6618da79d99bd39bcf4f9d16cbcb2147a44b686ca8bdb9e4fed2ed231": {
+    "url": "https://repo.maven.apache.org/maven2/com/apicatalog/titanium-json-ld/1.7.0/titanium-json-ld-1.7.0.jar",
+    "outputs": {
+      "api/titanium-json-ld-1.7.0.jar": null,
+      "layer/titanium-json-ld-1.7.0.jar": null
+    }
+  },
+  "1c414428e51cc08f3147f154d955860422e491c4856d2613bb63797a0450b161": {
+    "url": "https://repo.maven.apache.org/maven2/com/apicatalog/titanium-rdf-api/1.0.0/titanium-rdf-api-1.0.0.jar",
+    "outputs": {
+      "api/titanium-rdf-api-1.0.0.jar": null,
+      "layer/titanium-rdf-api-1.0.0.jar": null
+    }
+  },
+  "325ba3413deb96b7cf7f8c64cd6ed23035e3f8133a7ebb401cd6b763dff889c6": {
+    "url": "https://repo.maven.apache.org/maven2/com/apicatalog/titanium-rdf-n-quads/1.0.2/titanium-rdf-n-quads-1.0.2.jar",
+    "outputs": {
+      "api/titanium-rdf-n-quads-1.0.2.jar": null,
+      "layer/titanium-rdf-n-quads-1.0.2.jar": null
+    }
+  },
+  "e316255bbfcd9fe50d165314b85abb2b33cb2a66a93c491db648e498a82c2de1": {
+    "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/3.33.0/checker-qual-3.33.0.jar",
+    "outputs": {
+      "layer/checker-qual-3.33.0.jar": null
+    }
+  },
+  "d3d530d0f28fd0fbbffe2b0b338f70e8cb96f1605579e2e3abd4db29cac24e69": {
+    "url": "https://repo.maven.apache.org/maven2/commons-cli/commons-cli/1.9.0/commons-cli-1.9.0.jar",
+    "outputs": {
+      "layer/commons-cli-1.9.0.jar": null
+    }
+  },
+  "a2c1f5af2f584a8cd2bc59b2dca155fd7b24e120d95f82c902547102ddf76550": {
+    "url": "https://repo.maven.apache.org/maven2/com/concurrentli/concurrentli/1.3.2/concurrentli-1.3.2.jar",
+    "outputs": {
+      "layer/concurrentli-1.3.2.jar": null
+    }
+  },
+  "a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.1/failureaccess-1.0.1.jar",
+    "outputs": {
+      "layer/failureaccess-1.0.1.jar": null
+    }
+  },
+  "bc65dea7cfd9e4dacf8419d8af0e741655857d27885bb35d943d7187fc3a8fce": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.jar",
+    "outputs": {
+      "layer/guava-32.1.2-jre.jar": null
+    }
+  },
+  "f204ebbd552614a22b8531ffe350d47f8fd42c45bb60517c07974dc27a5a1dd3": {
+    "url": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.15.4/jackson-annotations-2.15.4.jar",
+    "outputs": {
+      "layer/jackson-annotations-2.15.4.jar": null
+    }
+  },
+  "8dc9210dd285db366f45f518dd1e6a9ccfeb0f1a8e184a899fe96d29edf1fd94": {
+    "url": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.15.4/jackson-core-2.15.4.jar",
+    "outputs": {
+      "layer/jackson-core-2.15.4.jar": null
+    }
+  },
+  "0f99ff7719eef3ee85608b3dee6ecf3c698003fe9d6e34eabbfabccdc9b5ac2c": {
+    "url": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.15.4/jackson-databind-2.15.4.jar",
+    "outputs": {
+      "layer/jackson-databind-2.15.4.jar": null
+    }
+  },
+  "defc50d5066630d46737ba3077e1e13df7201baf5817394c9a4d3d23e2ad3019": {
+    "url": "https://repo.maven.apache.org/maven2/com/auth0/java-jwt/4.5.0/java-jwt-4.5.0.jar",
+    "outputs": {
+      "layer/java-jwt-4.5.0.jar": null
+    }
+  },
+  "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar",
+    "outputs": {
+      "layer/jsr305-3.0.2.jar": null
+    }
+  },
+  "d20c5222c0eab0b801b20f4e390568af7771412aef2224e2c32d8cbb58a360bc": {
+    "url": "https://repo.maven.apache.org/maven2/com/auth0/jwks-rsa/0.23.0/jwks-rsa-0.23.0.jar",
+    "outputs": {
+      "layer/jwks-rsa-0.23.0.jar": null
+    }
+  },
+  "0ae12504a5040ebaf37703908483420d1a5624dd1d93f357665f8c77c848a01e": {
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.20/kotlin-stdlib-2.3.20.jar",
+    "outputs": {
+      "layer/kotlin-stdlib-2.3.20.jar": null
+    }
+  },
+  "91bf859fa59f097d6261a3dc4b18c35ac220a6460a26175813c5bc6c171f1fb7": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-cio-jvm/3.4.2/ktor-client-cio-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-client-cio-jvm-3.4.2.jar": null
+    }
+  },
+  "93b0f677335acc71ecd455e971bca62838ee189d0778bac4a09432accc263269": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-content-negotiation-jvm/3.4.2/ktor-client-content-negotiation-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-client-content-negotiation-jvm-3.4.2.jar": null
+    }
+  },
+  "a254666b65984f7133190b4a0c1b810bb08b018ac7ed2c5cc3623edff82bc3c2": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-client-core-jvm/3.4.2/ktor-client-core-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-client-core-jvm-3.4.2.jar": null
+    }
+  },
+  "22bb4b337f242d3b70d05fa523ce8fa0ab8ddccd33cd0fe020bcb9b8894dbf90": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-events-jvm/3.4.2/ktor-events-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-events-jvm-3.4.2.jar": null
+    }
+  },
+  "1ac95e1c44e3b7e438d89ec855c0846533efa62579dcd6780985fa9dfb6f169a": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-http-cio-jvm/3.4.2/ktor-http-cio-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-http-cio-jvm-3.4.2.jar": null
+    }
+  },
+  "b84550e8af91cfea996f8c0a1f85fb49114618544462bbbf62c9a066aacddd2d": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-http-jvm/3.4.2/ktor-http-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-http-jvm-3.4.2.jar": null
+    }
+  },
+  "d8deef4205fb0fc7bf62e1ea9e00b846a1f6ed796bff1f33a506af5a4450ccae": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-io-jvm/3.4.2/ktor-io-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-io-jvm-3.4.2.jar": null
+    }
+  },
+  "2b8c1546780065dfa379bfeb705f2564845be065ae1f69cf14bba1c6083a7610": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-network-jvm/3.4.2/ktor-network-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-network-jvm-3.4.2.jar": null
+    }
+  },
+  "54d6df0308fd8331bfeb0aa4a1ccdb4c788d4948343cc7fa1e08d264e09f40f2": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-network-tls-jvm/3.4.2/ktor-network-tls-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-network-tls-jvm-3.4.2.jar": null
+    }
+  },
+  "6da53b8e9e2e9d6110ecda076d768215acb8b384c7597dd7b44a5f9593867e9a": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-serialization-jvm/3.4.2/ktor-serialization-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-serialization-jvm-3.4.2.jar": null
+    }
+  },
+  "35c4357425f52f5e4b923d8197a469a947dd55478edc0454e5e681df07d33b23": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-auth-jvm/3.4.2/ktor-server-auth-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-auth-jvm-3.4.2.jar": null
+    }
+  },
+  "00a2e162b8b866eb251af0a59361ec6baa5f4938ec24a5d174c36c7d605ae4bd": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-auth-jwt-jvm/3.4.2/ktor-server-auth-jwt-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-auth-jwt-jvm-3.4.2.jar": null
+    }
+  },
+  "89ec1f8a9b7e703287b67725c3692c89b9ad81e5b62e0b980c83367a3b8672de": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-call-logging-jvm/3.4.2/ktor-server-call-logging-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-call-logging-jvm-3.4.2.jar": null
+    }
+  },
+  "5ba842b50caa0237192b35d8fb0250817c8c0868553d502ea18092b652937bc9": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-conditional-headers-jvm/3.4.2/ktor-server-conditional-headers-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-conditional-headers-jvm-3.4.2.jar": null
+    }
+  },
+  "dae564fd1c7a5892b231388f669133c04cd5375be2550a63bf7bc7ffb301a6e2": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-core-jvm/3.4.2/ktor-server-core-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-core-jvm-3.4.2.jar": null
+    }
+  },
+  "f15684267eb54f443926c8b57ebf8aa70d697e95f4422d4348af1bb7adae48ac": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-cors-jvm/3.4.2/ktor-server-cors-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-cors-jvm-3.4.2.jar": null
+    }
+  },
+  "31f864bee3f41b346bfb21853f058df113dd06fc6d21a1c0d6291c447e1f0567": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-default-headers-jvm/3.4.2/ktor-server-default-headers-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-default-headers-jvm-3.4.2.jar": null
+    }
+  },
+  "e86099a585b5ee5a5b3b169af484f890bbf4d9676972b45d8a35c0ba22c1237e": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-forwarded-header-jvm/3.4.2/ktor-server-forwarded-header-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-forwarded-header-jvm-3.4.2.jar": null
+    }
+  },
+  "b066d887f03c83ae9a3b088dc5ab014bff7902f891777537fb87c7dca17fb055": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-host-common-jvm/3.4.2/ktor-server-host-common-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-host-common-jvm-3.4.2.jar": null
+    }
+  },
+  "e8d9a1d4ef25c6f03d379e9bd26c6bb7628fdd25ff9af54ff0f91911a2179f8a": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-netty-jvm/3.4.2/ktor-server-netty-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-netty-jvm-3.4.2.jar": null
+    }
+  },
+  "a6df9ccdae6af3650c4a802a69adc510f99ae17bd2a2316dca7b68eed54fa65c": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-sessions-jvm/3.4.2/ktor-server-sessions-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-sessions-jvm-3.4.2.jar": null
+    }
+  },
+  "b75da021c5783acf3a54482b6557f09cffa0e1aa193caccbe1770a7bf7de175c": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-server-status-pages-jvm/3.4.2/ktor-server-status-pages-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-server-status-pages-jvm-3.4.2.jar": null
+    }
+  },
+  "9ce15e6ba4922ef994ecd7caa222507704a42b40baa601149ec727f60e666662": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-sse-jvm/3.4.2/ktor-sse-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-sse-jvm-3.4.2.jar": null
+    }
+  },
+  "6c7c38b85f5cb954fa002b9633e10b50628ec8255386cb808711e4781b3509c9": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-utils-jvm/3.4.2/ktor-utils-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-utils-jvm-3.4.2.jar": null
+    }
+  },
+  "c5b55d92bd4f65f420b6e220eee93068faeb90e0ee9bd9eb9c878e1f851b60e5": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-websocket-serialization-jvm/3.4.2/ktor-websocket-serialization-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-websocket-serialization-jvm-3.4.2.jar": null
+    }
+  },
+  "d1f454306e2c1896cbb928afbb24732b2cb33218f09c03221322953f514f5750": {
+    "url": "https://repo.maven.apache.org/maven2/io/ktor/ktor-websockets-jvm/3.4.2/ktor-websockets-jvm-3.4.2.jar",
+    "outputs": {
+      "layer/ktor-websockets-jvm-3.4.2.jar": null
+    }
+  },
+  "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+    "outputs": {
+      "layer/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar": null
+    }
+  },
+  "42b9ef7160bfbbe558a4a8d5ef5b8d9f2369b91dc9f745484fe37c248a719fbe": {
+    "url": "https://repo.maven.apache.org/maven2/com/linkedin/migz/migz/2.0.beta-1/migz-2.0.beta-1.jar",
+    "outputs": {
+      "layer/migz-2.0.beta-1.jar": null
+    }
+  },
+  "d013a96acea4889bc01ee03738d53c2e4a05e3faec14c25a92b4224c77d7a408": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.9.Final/netty-buffer-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-buffer-4.2.9.Final.jar": null
+    }
+  },
+  "284a28b84f54bace36a9e602e3d9694696d22c56f27197af046e1a6547f2b093": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.9.Final/netty-codec-base-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-codec-base-4.2.9.Final.jar": null
+    }
+  },
+  "4523a65fe95bf474afdcfaf7e2c214b088d2376dacc43737be2acf968520be7e": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.9.Final/netty-codec-compression-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-codec-compression-4.2.9.Final.jar": null
+    }
+  },
+  "a76ccb5d32c973d3a463710c9bf83354995354d1c39e1e4bc6155c628b71a20a": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.9.Final/netty-codec-http-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-codec-http-4.2.9.Final.jar": null
+    }
+  },
+  "11dd20dee783f75036a51462588b3f1f42ee7588be6cecc8a9f59f4c2f3acfe4": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.9.Final/netty-codec-http2-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-codec-http2-4.2.9.Final.jar": null
+    }
+  },
+  "99d965d507b09599ab2d215e940c690d4f7ce8cd97ff13776aa17eb4e0d90b8a": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.9.Final/netty-common-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-common-4.2.9.Final.jar": null
+    }
+  },
+  "e16126c711c1c8217342882cc0d9086007852cb0f99a351cfebe7725e8c7e100": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.9.Final/netty-handler-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-handler-4.2.9.Final.jar": null
+    }
+  },
+  "f4c3742aa434700e0a263eb8ae9e0b1ae82686743e21d0fc6ba348da59636053": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.9.Final/netty-resolver-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-resolver-4.2.9.Final.jar": null
+    }
+  },
+  "0ae2c16b00262ebb5d672fc9f6aa7be92bb063ebcb0826c3c06e06a19bdd1c3e": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.9.Final/netty-transport-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-4.2.9.Final.jar": null
+    }
+  },
+  "b38f1f0eda4a0431388e8ca1adbba4ddfa44ce4660e35ed5ee28aa306dbd0006": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.9.Final/netty-transport-classes-epoll-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-classes-epoll-4.2.9.Final.jar": null
+    }
+  },
+  "aa42cdd05cd2bc44deeaaae349a98869ab538b7010281e000d6b34d5e05770a6": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-kqueue/4.2.9.Final/netty-transport-classes-kqueue-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-classes-kqueue-4.2.9.Final.jar": null
+    }
+  },
+  "a7786bc5b1d584e82629491d6300b945c19405a542dfca159f963e447a54f667": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.9.Final/netty-transport-native-epoll-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-native-epoll-4.2.9.Final.jar": null
+    }
+  },
+  "83ca00f9224b2dcb582845037cac3cb58e0149d31c8a90dba580d1faf0dd3c82": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-kqueue/4.2.9.Final/netty-transport-native-kqueue-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-native-kqueue-4.2.9.Final.jar": null
+    }
+  },
+  "49345a5dc68dd32b7fe9d3d23640d918c0e8e5dacbb3fc169e0c231a1fc7edea": {
+    "url": "https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.9.Final/netty-transport-native-unix-common-4.2.9.Final.jar",
+    "outputs": {
+      "layer/netty-transport-native-unix-common-4.2.9.Final.jar": null
+    }
+  }
+}

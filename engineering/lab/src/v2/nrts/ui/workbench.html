@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NRTS · 工程工作台</title>
+  <link rel="icon" href="/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/workbench.css">
+  <script type="module" src="/workbench.js"></script>
+  <link href="/load_cases.css" rel="stylesheet">
+  <link href="/renewal.css" rel="stylesheet">
+  <link href="/handbook.css" rel="stylesheet">
+  <link href="/placements.css" rel="stylesheet">
+  <link href="/segments.css" rel="stylesheet">
+  <link href="/net_chart.css" rel="stylesheet">
+  <link href="/version_review.css" rel="stylesheet">
+</head>
+<body>
+<header id="bar">
+  <b class="logo"><i></i>NRTS</b>
+  <span id="project">连接本地工程</span><span id="access"></span>
+  <div class="grow"></div>
+  <span id="engine" aria-label="对话模式"></span>
+  <span id="activity" role="status">正在读取工程</span>
+  <button id="alternate" hidden></button>
+  <button id="build" class="major" data-say="一键建立" hidden>一键建立</button>
+</header>
+<div id="frame">
+  <aside id="navigator" aria-label="工程导航">
+    <header class="panel-head"><strong id="tree-title">工程对象</strong></header>
+    <nav id="nav" aria-label="范围和对象"></nav>
+    <section id="keyline"></section>
+  </aside>
+  <main>
+    <header id="tabs"></header>
+    <div id="toolbar" aria-label="可直接提问"></div>
+    <div id="sheet">
+      <div id="heading"><h1>读取中</h1></div>
+      <div id="canvas" role="region" aria-label="工程拓扑图"></div>
+      <div id="legend"></div>
+    </div>
+    <section id="inspector" aria-label="当前选择详情">
+      <header id="detail-caption"></header>
+      <div id="details"></div>
+    </section>
+  </main>
+  <section id="chat" aria-label="工程对话">
+    <header class="panel-head"><strong>工程对话</strong><button id="wide" aria-expanded="false">展开对话栏</button></header>
+    <div id="context"></div>
+    <div id="log" role="log" aria-label="对话记录" aria-live="polite"></div>
+    <div id="choices"></div>
+    <div id="notice" role="alert" hidden></div>
+    <form id="composer">
+      <div id="reply-to"></div>
+      <div id="decision" role="status" hidden></div>
+      <textarea id="message" rows="2" maxlength="1400" aria-label="向工程助手提问" aria-describedby="decision" placeholder="通过此处与agent交流..."></textarea>
+      <div class="input-actions"><span>回车发送 · 换行请按上档键和回车</span>
+        <button type="submit" id="send" class="major" aria-label="发送消息">发送</button></div>
+    </form>
+  </section>
+</div>
+<footer id="status"><span id="scope">工作台</span><span id="selected"></span><span class="grow"></span><span id="condition"></span></footer>
+</body>
+</html>

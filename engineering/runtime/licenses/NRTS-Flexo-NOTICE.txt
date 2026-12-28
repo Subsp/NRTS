@@ -1,0 +1,9 @@
+NRTS local compatibility change, 2026-12-27
+The bundled Flexo MMS Layer 1 component was built from Open-MBEE flexo-mms-layer1-service 0.3.0.
+Upstream repository https://github.com/Open-MBEE/flexo-mms-layer1-service
+See flexo-mms-layer1-service-0.3.0.txt for the Apache License 2.0.
+NRTS changes only the tag on a successful conditional graph upload response.
+Branch transaction preconditions still use the exact previous entity tag.
+Read the new state from the Location and a fresh read of the branch.
+See NRTS-Flexo-0.3.0.patch for the exact Kotlin change.
+OpenSysML itself has not been patched.

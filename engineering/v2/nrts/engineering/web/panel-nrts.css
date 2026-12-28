@@ -1,0 +1,51 @@
+:root{
+ --vscode-font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;--vscode-foreground:#242b30;--vscode-editor-background:#f6f8f7;--vscode-sideBar-background:#e8edeb;
+ --vscode-editorWidget-background:#fff;--vscode-editorWidget-foreground:#252a2e;--vscode-editorWidget-border:#c4ccca;--vscode-widget-border:#cfd6d5;--vscode-widget-shadow:#1a252824;
+ --vscode-button-border:#cfd6d5;--vscode-button-secondaryBackground:#fff;--vscode-button-secondaryHoverBackground:#fff2c6;--vscode-button-secondaryForeground:#21262a;
+ --vscode-focusBorder:#c38200;--vscode-errorForeground:#a7392a;--vscode-descriptionForeground:#5a686d;
+ --vscode-menu-border:#4b5357;--vscode-menu-background:#202528;--vscode-menu-foreground:#f8fafa;--vscode-menu-selectionBackground:#f3c642;--vscode-menu-selectionForeground:#171b1e;--vscode-menu-separatorBackground:#454b50;
+ --vscode-editor-selectionBackground:#ffe498;--vscode-list-activeSelectionBackground:#ffeabb;--vscode-list-activeSelectionForeground:#23282b;--vscode-textLink-activeForeground:#b37a08;--vscode-list-hoverBackground:#fff5d8
+}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#abb4b1 transparent}
+body{padding:0;font-size:13px;background:#f6f8f7}
+#bar{padding:9px 13px;gap:6px;background:white;border-bottom:1px solid #d7ddda}
+#bar label{color:#646e70;font-size:12px}
+#bar select,#bar #add,#relations>summary,#nav button{font:inherit;height:29px;padding:0 9px;line-height:27px;border:1px solid #c9d1d0;border-radius:2px;color:#25292c;background:white;cursor:pointer}
+#bar #view{max-width:185px;flex:0 1 auto;min-width:100px;font-weight:600}
+#bar #style{width:100px}
+#bar select:hover,#bar button:hover,#relations>summary:hover{background:#fff2c6}
+#bar #kind,#bar label[for=style],#bar #style{display:none}
+#bar #add{background:#f3c642;border-color:#e9b92a;font-weight:600}
+body[data-readonly=yes] #bar #add{display:none}
+#zoom{font:600 12px 'Consolas',monospace;width:48px;color:#222a2e}
+#zoom-in,#zoom-out{font-weight:700!important;font-size:15px!important}
+#status{position:absolute;bottom:11px;left:10px;padding:6px 10px;border:1px solid #d8dedc;border-left:3px solid #edbb29;max-width:85%;background:#fffefaee;color:#384146;z-index:2;pointer-events:none;font-size:12px}
+#status:empty{display:none}
+#diagram{position:relative;background-color:#f6f8f7;background-image:radial-gradient(#cdd4d2 .8px,transparent .9px);background-size:18px 18px}
+#diagram:has(>svg){display:flex}
+#diagram>svg{margin:auto;flex:none;min-width:0;font-size:14px}
+body[data-bound=yes] #diagram .edge-label{font-size:9px;font-weight:600;fill:#694c04;stroke-width:2.5px}
+body[data-bound=yes] #diagram .port-label{font-size:10px;font-weight:600}
+#diagram:not(.pilot):not(.cameo) .shape{stroke:#586367;stroke-width:1.25}
+#diagram:not(.pilot):not(.cameo) .shape.container{stroke:#424e54;stroke-width:1.35}
+#diagram:not(.pilot):not(.cameo) .label .keyword{fill:#59666a;opacity:1;font-size:12px}
+#diagram:not(.pilot):not(.cameo) .label .detail{fill:#344c5d}
+#diagram:not(.pilot):not(.cameo) .label .head{font-weight:650}
+#diagram:not(.pilot):not(.cameo) .port-shape{fill:#ffcf44;stroke:#463e25}
+#diagram:not(.pilot):not(.cameo) .line{stroke:#4b6068;stroke-width:1.65px}
+#diagram:not(.pilot):not(.cameo) .connection .line{stroke:#a16a00;stroke-width:2px}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node:hover>.shape{stroke:#bf8a0d;stroke-width:2px}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node.opensysml-selected>.shape,#diagram:not(.pilot):not(.cameo) g.opensysml-node.focus>.shape{fill:#fff0b4;stroke:#996000;stroke-width:2.3px}
+#diagram:not(.pilot):not(.cameo) g.opensysml-node.related>.shape{stroke:#b87b02}
+#diagram g.opensysml-node.opensysml-selected>.port-shape{fill:#ffbe00;stroke-width:2px}
+#diagram .opensysml-table{background:white;min-width:100%;font-size:13px!important}
+#diagram .opensysml-table th,#diagram .opensysml-table td{padding:9px 14px}
+#diagram .opensysml-table th{background:#293034;color:white}
+#notices,#undrawable{padding:7px 13px;margin:0;max-height:118px;overflow:auto;border-top:1px solid #d7ddda;background:white}
+#menu{font-size:13px;box-shadow:0 8px 20px #131b2230}
+#menu li{padding:7px 14px}#menu li.title{opacity:1;color:#f3c642;font-family:Consolas,monospace}
+#menu li.title:hover{background:transparent}
+#relation-list{box-shadow:0 6px 18px #303a4222;padding:10px}
+#relation-list label{font-size:13px;color:#222}input[type=checkbox]{accent-color:#e2ab12}
+@media(max-width:620px){#nav{gap:2px}#nav button{padding:0 5px}#bar{gap:4px;padding:7px}#bar #view{max-width:130px}}
+

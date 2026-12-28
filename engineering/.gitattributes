@@ -1,0 +1,8 @@
+# Local workbench checks sample, source and configuration digests byte for byte.
+* -text
+*.exe binary
+*.jar binary
+*.zip binary
+*.epro2 binary
+*.dat -text
+

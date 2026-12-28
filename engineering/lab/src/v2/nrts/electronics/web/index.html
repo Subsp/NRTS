@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<title>四工位控制板 · 工程核查 | NRTS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2324282b' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23f3c642' d='M6 26V6h5l10 12V6h5v20h-5L11 14v12z'/%3E%3C/svg%3E">
+<style nonce="@@NONCE@@">@@STYLE@@</style>
+</head>
+<body>
+<header id="bar">
+  <button class="brand" data-do="home" title="NRTS（NeRd's Terminal System，工程工作台）"><i></i>NRTS</button>
+  <span class="divider"></span>
+  <button class="project" data-do="menu" data-val="project">四工位控制板 <i data-icon="down"></i></button>
+  <span class="divider menuSep"></span>
+  <nav id="menubar" aria-label="主菜单">
+    <button data-do="menu" data-val="files">文件</button><button data-do="menu" data-val="views">视图</button>
+    <button data-do="menu" data-val="checks">检查</button><button data-do="menu" data-val="help">帮助</button>
+  </nav>
+  <button class="smallMenu" data-do="menu" data-val="all" title="更多菜单"><i data-icon="more"></i></button>
+  <div class="grow"></div>
+  <span id="readState"><i data-icon="lock"></i>原件只读</span>
+  <button class="major" data-do="page" data-val="handoff" id="reviewBtn"><i data-icon="handoff"></i>工程交接</button>
+</header>
+<div id="workspace">
+  <aside id="left">
+    <div class="paneHead"><h2>工程导航</h2><button class="iconBtn" title="收起导航" data-do="toggle-left"><i data-icon="sidebar"></i></button></div>
+    <label id="lookup"><i data-icon="search"></i><input type="search" id="search" placeholder="查找功能或对象" autocomplete="off" aria-label="搜索功能、器件和网络"><kbd>/</kbd></label>
+    <div id="tree" tabindex="-1" aria-label="工程树"></div>
+    <div id="layers"></div>
+  </aside>
+  <main id="center">
+    <nav id="tabs" aria-label="工作视图"></nav>
+    <div id="tools"></div>
+    <section id="canvas" aria-label="工程图面"></section>
+    <section id="evidence" aria-label="检查与依据">
+       <div id="split" role="separator" tabindex="0" aria-label="调整明细高度" aria-orientation="horizontal"></div>
+       <div id="bottomTabs"></div><div id="records"></div>
+    </section>
+  </main>
+  <aside id="right" aria-label="工程对话">
+     <div class="paneHead"><h2><i data-icon="chat"></i>工程对话</h2>
+       <div class="grow"></div>
+       <button class="iconBtn" data-do="agent-home" title="本次智能体实测"><i data-icon="history"></i></button>
+       <button class="iconBtn" data-do="wide-chat" title="切换对话宽度"><i data-icon="expand"></i></button>
+       <button class="iconBtn" data-do="toggle-right" title="收起工程对话"><i data-icon="sideR"></i></button>
+     </div>
+     <div id="chatTopic"></div>
+     <div id="conversation" aria-live="polite"></div>
+     <section id="composer"></section>
+  </aside>
+</div>
+<footer id="status">
+   <i></i><span id="where">板级检查</span><span class="divider"></span><span id="context"></span>
+   <div class="grow"></div><span id="engine"></span>
+   <span class="divider last"></span><button data-do="toggle-right" title="切换工程对话"><i data-icon="chat"></i>工程对话</button>
+</footer>
+<div id="popup" hidden role="menu"></div>
+<div id="tip" hidden></div><div id="toast" hidden role="status"></div>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="dialogHeader"><h2 id="modalTitle"></h2><button title="关闭" class="iconBtn" data-do="dismiss"><i data-icon="close"></i></button></div><div id="modalBody"></div></dialog>
+<script id="bundle" type="application/json" nonce="@@NONCE@@">@@DATA@@</script>
+<script nonce="@@NONCE@@">"use strict";
+const SESSION=@@SESSION@@;
+const D=JSON.parse(document.getElementById('bundle').textContent);
+@@SCRIPT@@
+</script>
+</body>
+</html>

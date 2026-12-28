@@ -1,0 +1,37 @@
+/* Scope the connection diagram to the two separate generated assemblies. */
+.connection-comparison{width:100%;display:grid;gap:22px;container-type:inline-size}
+.version-line{display:grid;grid-template-columns:98px minmax(0,1fr) clamp(80px,19cqw,158px) minmax(0,1fr);align-items:center}
+.version-line[data-domain=electrical]{--port-accent:var(--electrical,#78cf88)}
+.version-line[data-domain=mechanical]{--port-accent:var(--mechanical,#eeb36e)}
+.version-line:is([data-domain=data],[data-domain=communication]){--port-accent:var(--data,#8bb3ff)}
+.version-line:is([data-domain=energy],[data-domain=software]){--port-accent:var(--software,#a4c4d2)}
+.version-line[data-domain=optical]{--port-accent:var(--optical,#cca7f0)}
+.version-line[data-domain=thermal]{--port-accent:var(--thermal,#ff9985)}
+.version-line[data-domain=fluid]{--port-accent:var(--fluid,#81d4eb)}
+.version-line[data-domain=unclassified]{--port-accent:var(--unclassified,#cdd3d4)}
+.version-label{font-size:14px;font-weight:600}
+.version-approval{display:block;color:var(--ink);font-size:13px;font-weight:400;margin-top:5px}
+.version-end{background:var(--port-paper);box-shadow:inset 0 0 0 1px var(--port-line);padding:13px 15px;overflow-wrap:anywhere}
+.version-end span,.version-end small{display:block;color:var(--port-context);font-size:14px}
+.version-end strong{font-size:16px;display:flex;align-items:baseline;gap:9px;padding-top:3px}
+.version-end strong:before{content:'';flex:0 0 10px;height:10px;border:2px solid var(--port-accent);border-radius:50%}
+.version-end[data-changed]{box-shadow:inset 0 0 0 1px var(--port-line),inset 5px 0 var(--gold)}
+.version-end small{font-size:13px;margin-top:4px}
+.version-line[data-domain=mechanical] strong:before{border-radius:0}
+.version-edge{position:relative;border-bottom:2.5px solid var(--port-accent);color:var(--ink);text-align:center;height:0}
+.version-edge span{position:absolute;inset-inline:0;bottom:6px;font-size:14px;font-weight:600}
+.version-edge small{position:absolute;inset-inline:0;top:6px;font-size:13px;color:var(--port-context)}
+.version-line[data-source=new] .version-edge{border-bottom-style:dashed}
+.version-edge[data-flow=yes]:after{position:absolute;content:'';right:0;top:-5px;border-left:10px solid var(--port-accent);border-block:6px solid transparent}
+.version-payload{font-size:14px;text-align:center;grid-column:2/-1;overflow-wrap:anywhere;margin:9px 0 0}
+#detail-caption .renewal-counts{display:none}
+@media(max-width:880px){
+ #detail-caption .renewal-counts{display:inline;color:var(--ink);font-size:13px;flex-shrink:0}
+ #details .grid-facts:has(dd){padding:3px 10px}
+ .connection-comparison{gap:12px}
+}
+@container(max-width:580px){
+ .version-line{grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr)}
+ .version-label{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+ .version-end{padding:9px}.version-edge span{font-size:13px}.version-payload{grid-column:1/-1}
+}

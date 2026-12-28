@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data: blob:; connect-src 'none';object-src 'none';base-uri 'none'">
+<title>统一规则工作台 · 电路验证</title>
+<style>/*STYLE*/</style>
+<body>
+<header>
+<button id="menu" aria-label="工程导航"></button>
+<a class="brand" href="#board" title="NRTS（NeRd’s Terminal System，工程工作台）">NRTS</a>
+<span class="projectTitle">电路设计验证</span>
+<div class="spine"></div>
+<span class="brandDetail" title="SysML v2（Systems Modeling Language Version 2，系统建模语言第二版）">SysML v2</span>
+<div class="grow"></div>
+<span class="readonly" id="lock"></span>
+<button id="guide">资料与术语</button>
+<button class="primary" id="export">导出数据</button>
+</header>
+<div id="workarea">
+<aside id="rail"><div class="railtitle">工程导航<span id="railicon"></span></div><div id="nav"></div><div id="railbottom"></div></aside>
+<main>
+<nav class="head"><div id="where"></div><div id="tag"></div></nav>
+<div id="doc"></div>
+</main>
+</div>
+<footer><div id="bottom"></div><div class="grow"></div><span class="online"></span>离线数据<span class="footerline"></span>待人工评审</footer>
+<dialog id="manual"><div class="manualhead"><b>资料与术语</b><button aria-label="关闭" id="quit">×</button></div><section id="text"></section></dialog>
+<script type="application/json" id="data">@@BOOT@@</script>
+<script>/*CODE*/</script>
+</body>
+</html>

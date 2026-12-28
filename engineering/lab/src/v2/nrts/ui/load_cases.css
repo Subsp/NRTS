@@ -1,0 +1,108 @@
+/* Compact engineering comparison. The same source values are used at all widths. */
+#canvas:has(.case-board){container-type:inline-size}
+.case-board{display:grid;align-content:center;gap:clamp(14px,3.2vh,36px);padding:clamp(12px,2.8vw,52px);
+ width:100%;min-height:100%;max-width:1620px;margin:auto;color:var(--ink)}
+.case-stack{display:grid;grid-template-columns:repeat(var(--cases),minmax(0,1fr));gap:clamp(12px,2.2vw,32px)}
+.case-insight{--signal:#17675d;min-width:0;background:white;border:1px solid #c9d2d1;border-top:4px solid var(--signal);
+ display:flex;flex-direction:column;padding:clamp(12px,1.6vw,24px);gap:13px;overflow-wrap:anywhere}
+.case-insight.violated{--signal:#ab351d}
+.case-insight.undecided,.case-insight.not_applicable{--signal:#79530a}
+.case-title,.case-subject{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.case-title{justify-content:space-between;font-size:clamp(17px,1.36vw,25px);line-height:1.2}
+.case-title b{color:var(--signal);font-size:15px;font-weight:650}
+.case-subject{line-height:1.4}
+.case-subject span{background:#273133;color:white;font-size:13px;padding:3px 7px;font-weight:600}
+.case-subject strong{font-size:clamp(15px,1.19vw,20px)}
+.case-subject small,.case-reference,.case-remark{font-size:13px;color:var(--soft)}
+.case-stat{flex:1}
+.case-check{display:grid;grid-template-columns:3.2em minmax(4em,1fr) minmax(6.8em,1.2fr) max-content;
+ gap:5px;align-items:baseline;border-top:1px solid #e5e9e8;font-size:14px;padding:7px 0}
+.case-check strong{font-size:16px}
+.case-check.violated strong,.case-check.violated b{color:#a83019}
+.case-check.satisfied b{color:#126457;font-weight:500}
+.case-check.undecided b,.case-remark{color:#845105}
+.case-empty{font-size:15px;font-weight:500;padding-block:4px}
+.case-strip{display:grid;grid-template-columns:repeat(var(--steps),minmax(0,1fr));gap:3px}
+.case-strip span{font-size:13px;font-variant-numeric:tabular-nums;text-align:center;border-bottom:3px solid #68a291;background:#eaf3f1;color:#31564e;padding:2px}
+.case-strip span.violated{background:#ad371e;color:white;border-color:#842910;font-weight:700}
+.case-strip span.undecided,.case-strip span.not_applicable{color:#694207;background:#fff3cf;border-color:#ba840c}
+.case-strip span[aria-current]{outline:1px solid #273133;outline-offset:1px}
+.case-reference{border-left:3px solid var(--gold);padding-left:9px;overflow-wrap:anywhere}
+.case-boundary{font-size:14px;color:#805207;margin-left:8px}
+.case-trace{display:flex;flex-direction:column-reverse;gap:12px;padding:20px 0 8px;background:rgba(248,250,248,.92)}
+.case-ends{display:grid;grid-template-columns:repeat(calc(2 * var(--steps) + 2),minmax(0,1fr))}
+.case-end{display:flex;flex-direction:column;text-align:center;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.case-end span{font-size:13px;font-weight:550}
+.case-long{overflow-x:auto}
+.case-long .case-ends{min-width:calc((var(--steps) + 1) * 85px)}
+.case-long .case-run{min-width:calc(var(--steps) * 85px);margin-inline:max(42.5px,calc(50% / (var(--steps) + 1)))}
+.case-end small{color:#4d5e5d;font-size:13px}
+.case-run{display:flex;align-items:center;margin:0 calc(50% / (var(--steps) + 1))}
+.case-span{position:relative;flex:1;display:flex;justify-content:center;line-height:1.2;color:#375852}
+.case-span::before{content:"";position:absolute;top:50%;left:0;right:0;border-top:2px solid currentColor}
+.case-span::after,.case-span:first-child b::before{content:"";position:absolute;box-sizing:border-box;width:10px;height:10px;border:2px solid #38615a;background:white;
+ right:-5px;top:calc(50% - 4px);border-radius:50%}
+.case-span:first-child b::before{right:auto;left:-5px}
+.case-span b{font-size:13px;padding:4px 6px;background:#f8faf8;z-index:1}
+.case-span.risk{color:#ab351d}
+.case-span.risk b{color:white;background:#ab351d}
+.case-span.unknown{color:#87610d}
+.case-span.unknown::before{border-top-style:dashed}
+.case-witness{padding:5px 14px;display:grid;grid-template-columns:max-content minmax(230px,.75fr) minmax(0,1fr);
+ align-items:center;font-size:14px;gap:16px;border-bottom:1px solid #d5ddda;background:white;overflow-wrap:anywhere}
+.case-witness small{display:block;font-size:12px;color:var(--soft)}
+.case-witness>span{font-size:13px;white-space:pre-wrap}
+@container (max-width:1000px){
+ .case-board{padding:10px;gap:10px}
+ .case-trace{padding:10px 0 4px;gap:8px}
+ .case-end{line-height:1.35}
+ .case-insight{padding:12px;gap:7px}
+ .case-check{font-size:13px;grid-template-columns:2.5em 1fr 1.58fr max-content}
+ .case-check strong{font-size:14px}
+ .case-board[data-phases="3"] .case-stack{grid-template-columns:1fr}
+ .case-board[data-phases="3"] .case-trace{display:none}
+}
+@container (max-width:680px){
+ .case-board{padding:5px;gap:6px}
+ .case-stack{grid-template-columns:1fr;gap:6px}
+ .case-insight{padding:6px 10px;gap:3px}
+ .case-subject span{font-size:12px;padding:1px 4px}
+ .case-strip,.case-trace{display:none}
+ .case-reference{line-height:1.25}
+ .case-title,.case-subject{gap:6px}
+ .case-title{font-size:16px}
+ .case-title b,.case-subject strong{font-size:14px}
+ .case-subject small,.case-reference{font-size:12px}
+ .case-check{padding:2px 0;line-height:1.25}
+}
+@media(max-width:1100px){
+ .case-witness{gap:6px;font-size:13px;padding:4px 10px;line-height:1.35}
+}
+@media(max-width:880px){
+ .case-witness{grid-template-columns:max-content minmax(0,1fr)}
+ .case-witness>span{display:none}
+}
+
+/* The caption and the two citations must fit above the conversation.
+   On short screens the status bar already repeats the design/installation boundary. */
+@media(max-width:880px){
+ body[data-view=load_cases]:not(.expanded){--below:max(118px,14dvh)}
+}
+@media(max-width:880px) and (max-height:840px){
+ body[data-view=load_cases]:not(.expanded){--tabs:0px;--talk:clamp(154px,23dvh,193px)}
+ body[data-view=load_cases] #tabs{visibility:hidden}
+ body[data-view=load_cases] #legend{display:none}
+ body[data-view=load_cases] #sheet{grid-template-rows:auto minmax(0,1fr) 0}
+ body[data-view=load_cases] #heading{min-height:32px}
+ .case-insight{padding-block:6px;gap:3px}
+ .case-check{padding-block:3px}
+ .case-board{padding-block:4px;gap:4px}
+ .case-trace{padding-block:4px;gap:5px}
+}
+@media(max-width:880px) and (max-height:710px){
+ body[data-view=load_cases]:not(.expanded){--below:84px}
+ body[data-view=load_cases] #detail-caption{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+ .case-witness{line-height:1.25;padding-block:3px}
+ .case-insight{padding-block:4px;gap:2px}
+ .case-check{padding-block:2px}
+}

@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this model, please cite it as below."
+authors:
+- family-names: "Helle"
+  given-names: "Philipp"
+  orcid: "https://orcid.org/0000-0001-9363-4958"
+- family-names: "Schramm"
+  given-names: "Gerrit"
+  orcid: "https://orcid.org/0000-0002-4617-5469"
+title: "Apollo 11 SysML v2 Model"
+version: 1.1.0
+date-released: 2026-12-17
+license: MPL-2.0
+repository-code: "https://github.com/airbus/apollo-11-sysml-v2"
+url: "https://github.com/airbus/apollo-11-sysml-v2"
+preferred-citation:
+  type: article
+  authors:
+  - family-names: "Helle"
+    given-names: "Philipp"
+    orcid: "https://orcid.org/0000-0001-9363-4958"
+  - family-names: "Schramm"
+    given-names: "Gerrit"
+    orcid: "https://orcid.org/0000-0002-4617-5469"
+  doi: "10.1002/sys.70074"
+  url: "https://incose.onlinelibrary.wiley.com/doi/abs/10.1002/sys.70074"
+  journal: "Systems Engineering"
+  title: "Fly me to the Moon - Modeling Apollo 11 Using SysML v2"
+  volume: 29
+  issue: 6
+  start: 1171 # First page number
+  end: 1189 # Last page number
+  year: 2026
+  keywords:
+  - "Apollo 11"
+  - "model-based systems engineering (MBSE)"
+  - "SysML v2"
