@@ -168,41 +168,15 @@ class Panel:
         demand(not pair or pair[1] not in output,'不能绕过电路原件修改已配对模型。')
         if areas!=['*']:demand(set(output)=={name},'跨文件的源代码变动需整工程授权。')
         return output,areas,dict(file=name,view=doc['view'],operations=ops)
-    def neighborhood(self,actor,pid,rid,index,key):
+    def neighborhood(self,actor,pid,rid,index,key,offset=0,section='connections'):
         """Return a bounded readout of the same interconnection graph used in the viewer."""
+        from . import topology_query
         self.d.require(actor,'export',pid)
-        demand(isinstance(key,str) and 1<=len(key)<=640,'需要完整的对象限定名。')
-        hits=[o for o in index['objects'] if o.get('key')==key and not o.get('ambiguous')]
-        demand(len(hits)==1,'请先定位唯一对象，再查询连接。')
-        doc=self.open(actor,pid,rid,{'file':hits[0]['file'],'view':'#interconnection'})
-        graph=doc['graph']
-        by={n['id']:n for n in graph['nodes']}
-        match=[n for n in by.values() if n.get('fqn','').replace("'","")==key.replace("'","") and n.get('origin',{}).get('file')==doc['file']]
-        demand(len(match)==1,'此对象没有唯一的互连图位置。')
-        target=match[0]['id']
-        def within(ident):
-            seen=set()
-            while ident in by and ident not in seen:
-                if ident==target:return True
-                seen.add(ident);ident=by[ident].get('parent')
-            return False
-        def endpoint(ident):
-            n=by.get(ident,{})
-            return (n.get('fqn') or n.get('name') or '')[:450]
-        total=0;connections=[];used=0
-        for edge in graph['edges']:
-            if not any(within(edge.get(side)) for side in ('from','to')):continue
-            total+=1
-            origin=edge.get('origin') or {}
-            entry=dict(name=(edge.get('fqn') or edge.get('label',''))[:300],kind=edge.get('kind'),
-                       source=endpoint(edge['from']),target=endpoint(edge['to']),file=origin.get('file',''),
-                       line=origin.get('range',{}).get('start',{}).get('line',-1)+1)
-            if 'trace' in edge:entry['net']=edge['trace']['net'][:240]
-            used+=len(json.dumps(entry,ensure_ascii=False).encode())
-            if used<=9000 and len(connections)<24:connections.append(entry)
+        hit=topology_query.declaration(index['objects'],key,section,offset)
+        doc=self.open(actor,pid,rid,{'file':hit['file'],'view':'#interconnection'})
+        result=topology_query.neighborhood(doc,index['objects'],key,section,offset)
         self.d.require(actor,'export',pid)
-        return dict(key=key,file=doc['file'],view=doc['view'],connections=connections,total=total,
-                    partial=total!=len(connections),members=sum(n.get('parent')==target for n in by.values()))
+        return result
 def file_for_uri(service,uri):
     if not isinstance(uri,str):return None
     parsed=urlsplit(uri)

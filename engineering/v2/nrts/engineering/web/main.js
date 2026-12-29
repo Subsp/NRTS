@@ -8,6 +8,7 @@ import {overview,params,paramInfo,paramTable,objects,objectList,files} from './p
 import {branches,timeline,reviews,storage} from './journal.js'
 import {events,board,traceTable,pairChoice,members,evidence} from './modules.js'
 import * as Chat from './assistant.js'
+import {toolSettings} from './tool-desk.js'
 import * as Preflight from './preflight.js'
 import * as Terminals from './terminals.js'
 import * as Previews from './previews.js'
@@ -62,6 +63,7 @@ function loginView(){
 }
 async function session(interactive=false){
  S.session=await api('session')
+ Chat.setToolTitles(S.session.toolTitles)
  S.me=S.session.actor
  if(!S.me){loginView();return}
  Previews.reset(S.session.preview)
@@ -251,7 +253,7 @@ function branchPicker(el){
 }
 function profile(el){
  menu(el,`<div class="cap">${E(S.me.user)}　·　${E(roleName[S.me.role])}</div><p class="caption break">${S.me.areas.includes('*')?'全部区域':E(S.me.areas.join('、')||'只读')}</p><hr>
- ${button('projects','工程库','files')}${admin()?tab('members','成员与权限','users',''):''}${button('about','本机检查与权限','info')}${button('logout','退出登录','signout')}${admin()?'<hr>'+button('stop','关闭本机服务','stop'):''}`)
+ ${button('projects','工程库','files')}${admin()?tab('members','成员与权限','users',''):''}${button('tool-settings','设置 · 智能体工具','filter')}${button('about','本机检查与权限','info')}${button('logout','退出登录','signout')}${admin()?'<hr>'+button('stop','关闭本机服务','stop'):''}`)
 }
 function chooseNode(key,edge=false){
  const idx=S.doc.index,o=idx.objects.find(k=>k.key===key),l=idx.links.find(k=>k.key===key)
@@ -451,6 +453,7 @@ function direct(op,t,x){
  switch(op){
  case 'close':closeDialog();S.incoming=null;break
  case 'profile':profile(t);break
+ case 'tool-settings':toolSettings();break
  case 'branch-picker':branchPicker(t);break
  case 'nav':$('#rail').classList.toggle('open');break
  case 'pick-proof':S.chosenProof=x.key;draw();break

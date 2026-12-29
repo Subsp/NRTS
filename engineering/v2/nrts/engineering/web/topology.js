@@ -1,6 +1,6 @@
 import {S,E,$,$$,api,button,square,I,fmt,ver,br,badge,last,data,opt,row,hint,alertBar,openDialog,closeDialog,can,head,isMain,writable,current,work,showError,kindName} from './ui.js'
 import {display,unit} from './graph.js'
-import {overviewMap} from './overview-map.js'
+import {overviewMap,boardBook,boardDetail,readable,schematicMap} from './overview-map.js'
 import {structureMap} from './structure-map.js'
 import {editForm,editRequest,relatedForm} from './model-form.js'
 
@@ -13,15 +13,17 @@ const kind=t=>kindName[t?.replaceAll(' ','_')]||t||'对象'
 const literal=n=>n?.fqn||n?.name||n?.id||''
 const terminal=n=>last(n?.name||n?.fqn||n?.id||'').replace(/^'|'$/g,'')
 const simple=n=>terminal(n).replace(/_[NTcPg][0-9a-f]{12,16}$/i,'').replace(/^(Ref|Net|Scope)_/,'')
-const caption=n=>{let key=simple(n);return display(key)===key?key:display(key)+' · '+key}
+const device=n=>desk?.book?.entry.get(n?.id)
+const shownName=n=>readable(device(n))||simple(n)
+const caption=n=>{if(device(n)?.title)return readable(device(n));let key=simple(n);return display(key)===key?key:display(key)+' · '+key}
 const node=id=>desk.by.get(id)
 const frame=()=>$('#model-frame')
 const send=msg=>frame()?.contentWindow?.postMessage(msg,location.origin)
-const large=()=>desk.doc.graph.form==='mermaid'&&(desk.by.size>320||desk.doc.graph.edges.length>420)
+const large=()=>!!desk.book||desk.doc.graph.form==='mermaid'&&(desk.by.size>320||desk.doc.graph.edges.length>420)
 const structured=()=>desk.hierarchy
 const editable=()=>writable()&&!desk.doc.bound
 const selected=()=>node(desk.selected)
-const rootName=n=>{let cur=n,limit=0;while(cur&&cur.parent&&node(cur.parent)&&limit++<60)cur=node(cur.parent);return cur?simple(cur):''}
+const rootName=n=>{let cur=n,limit=0;while(cur&&cur.parent&&node(cur.parent)&&limit++<60)cur=node(cur.parent);return cur?shownName(cur):''}
 function path(n){
  let cur=n,a=[],seen=new Set()
  while(cur&&!seen.has(cur.id)){seen.add(cur.id);a.push(cur.id);cur=node(cur.parent)}
@@ -37,6 +39,7 @@ function structure(doc,old,keep){
    if(n.fqn)names.set(n.fqn,n)
  }
  desk={doc,by,kids,adj,names,selected:'',mode:'whole',page:0,find:'',filter:'',searchPage:0,inspect:true,viewstate:null,mapstate:{},wide:old?.wide||false}
+ desk.book=doc.bound&&doc.view==='#interconnection'&&g.form==='mermaid'?boardBook(g,S.doc.revision.summary.board,S.doc.index):null
  for(const [i,e] of g.edges.entries()){
    for(const id of new Set([...path(node(e.from)),...path(node(e.to))])){
      if(!adj.has(id))adj.set(id,[])
@@ -68,7 +71,7 @@ export function focusQualified(key){
    paths.pop()
  }
  if(!n)throw new Error('当前图面没有唯一匹配的图元。请按所属实例、文件或行号进一步定位。')
- Object.assign(desk,{selected:n.id,anchor:n.id,mode:'near',inspect:true,page:0,linksPage:0,find:'',filter:'',viewstate:null})
+ Object.assign(desk,{selected:n.id,anchor:n.id,mode:desk.book?'whole':'near',inspect:true,page:0,linksPage:0,find:'',filter:'',viewstate:null})
  return n.fqn.replace(/'/g,'')
 }
 export function followLine(line){
@@ -79,7 +82,7 @@ export function followLine(line){
  const a=node(ea?.parent)||ea,b=node(eb?.parent)||eb
  const n=e.trace.kind==='branch'?b:linksOf(a.id).length<=linksOf(b.id).length?a:b
  const page=Math.floor(linksOf(n.id).indexOf(i)/14)
- Object.assign(desk,{selected:n.id,inspect:true,find:'',filter:'',linksPage:Math.floor(linksOf(n.id).indexOf(i)/8),mode:'near',anchor:n.id,page:Math.max(0,page),viewstate:null})
+ Object.assign(desk,{selected:n.id,inspect:true,find:'',filter:'',linksPage:Math.floor(linksOf(n.id).indexOf(i)/8),mode:desk.book?'whole':'near',anchor:n.id,lineIndex:i,page:Math.max(0,page),viewstate:null})
 }
 export async function prepare(opts={},keep=true){
  const target=current(),before=desk,retain=before?.doc.project===target.p,seq=++revision
@@ -168,8 +171,13 @@ function gdisplay(){
      out.width=Math.max(115,Math.min(440,36+String(out.name||'').length*8))
    }
    if(desk.doc.bound&&!own){
-     out.name=simple(n)||n.name
-     if(n.kind==='port'&&shown.edges.some(e=>e.trace?.kind==='direct'))out.name=out.name.replace(/^Pin_/,'')
+     out.name=shownName(n)||n.name
+     if(desk.book&&n.kind==='part'&&!containers.has(n.id)){
+       out.width=Math.max(out.width||0,Math.min(330,52+out.name.length*14))
+       out.height=out.height||Math.max(60,34+ports*22)
+     }
+     if(device(n)?.role==='pin')out.name='引脚 '+device(n).code
+     if(!desk.book&&n.kind==='port'&&shown.edges.some(e=>e.trace?.kind==='direct'))out.name=out.name.replace(/^Pin_/,'')
    }
    return out
  })
@@ -190,14 +198,14 @@ function issue(fresh=false){
 }
 function toolrow(){
  const d=desk.doc,near=desk.mode==='near',tree=desk.mode==='structure',big=large()&&!near
- $('#top-scope').innerHTML=`<div class="top-modes">${structured()?B('structure','层级图','branches','',tree?'small picked':'small'):''}${B('whole',large()?'全图索引':'全图','graph','',near||tree?'small':'small picked')}
+ $('#top-scope').innerHTML=`<div class="top-modes">${structured()?B('structure','层级图','branches','',tree?'small picked':'small'):''}${B('whole',desk.book?'接线原理图':large()?'全图索引':'全图','graph','',near||tree?'small':'small picked')}
  ${d.graph.form==='mermaid'?B('near','局部图','pin',selected()?'':'disabled',near?'small picked':'small'):''}</div>
  ${near?`<strong class="ellipsis" title="${E(literal(node(desk.anchor)))}">${E(caption(node(desk.anchor)))}</strong>
  <span>${fmt(shown.nodes.length)} 个图元 · ${fmt(shown.edges.length)} 条关系</span>
  ${shown.pages>1?`${X('prev','上一组','left',desk.page?'':'disabled')}${desk.page+1} / ${shown.pages}${X('next','下一组','right',desk.page+1<shown.pages?'':'disabled')}`:''}`:
  (big||tree)?`<select id="large-view" aria-label="视图">${currentViews().map(x=>opt(x.value,x.label,d.view)).join('')}</select>${d.bound&&d.view==='#interconnection'?`<span class="map-key direct">直连 ${d.graph.edges.filter(e=>e.trace?.kind==='direct').length}</span><span class="map-key branch">分支 ${d.graph.edges.filter(e=>e.trace?.kind==='branch').length}</span>`:tree?'':'<span>全部图元</span>'}`:
  `<span>${d.bound?'与电路原件配对':d.graph.form==='mermaid'?'OpenSysML · 拖动整理图面，右击查看操作':'OpenSysML · 选择行查看声明'}</span>`}
- <div class="grow"></div>${large()&&desk.doc.bound?`<select aria-label="定位板组" id="locate-board">${opt('','定位板组','')}${desk.doc.graph.nodes.filter(n=>!n.parent&&n.kind==='part').map(n=>opt(n.id,simple(n),'')).join('')}</select>`:''}
+ <div class="grow"></div>${large()&&desk.doc.bound?`<select aria-label="定位板组" id="locate-board">${opt('','定位板组','')}${desk.doc.graph.nodes.filter(n=>!n.parent&&n.kind==='part').map(n=>opt(n.id,shownName(n),'')).join('')}</select>`:''}
  ${big&&!tree?`${X('out','缩小','minus')}<small id="map-percent"></small>${X('in','放大','plus')}${X('fit','全图适应','fit')}`:''}`
  $('#large-view')?.addEventListener('change',e=>switchView({view:e.target.value}))
  $('#locate-board')?.addEventListener('change',e=>{if(e.target.value){select(e.target.value);if(map)map.focus(e.target.value,true);else switchMode('near');e.target.value=''}})
@@ -205,7 +213,7 @@ function toolrow(){
 function foot(){
  const paired=desk.doc.bound,state=desk.doc.placement
  $('#top-foot').innerHTML=`<span>${I(!editable()?'lock':'edit',14)}${paired?'电路配对 · 通过板级接线修改':writable()?'方案可编辑 · 先预演再保存':isMain()?'主线保护 · 建立独立方案后编辑':'当前版本只读'}</span><div class="grow"></div>
- <span>${desk.mode==='near'?'局部布局仅供查看':desk.mode==='structure'?'节点表示图中实例，数值取自源声明':large()?'按模型连接绘制':desk.doc.graph.form!=='mermaid'?'表格视图':arranging?'正在保存个人布局…':Object.keys(state.nodes).length||Object.keys(state.edges).length?'个人布局已保存':'布局与模型分开保存'}</span>`
+ <span>${desk.mode==='near'?'局部布局仅供查看':desk.mode==='structure'?'节点表示图中实例，数值取自源声明':desk.book?'按模型接线分网显示 · 不表示实际走线路径':large()?'按模型连接绘制':desk.doc.graph.form!=='mermaid'?'表格视图':arranging?'正在保存个人布局…':Object.keys(state.nodes).length||Object.keys(state.edges).length?'个人布局已保存':'布局与模型分开保存'}</span>`
 }
 function renderField(){
  if(!$('#top-field'))return
@@ -216,7 +224,8 @@ function renderField(){
  if(desk.mode==='structure'&&structured()){
    map=structureMap(mount,desk,simple,kind,select,id=>switchMode('near',id))
  }else if(large()&&desk.mode==='whole'){
-   map=overviewMap(mount,desk.doc.graph,desk.mapstate,simple,desk.selected,(id,dive)=>{select(id,false);if(dive)switchMode('near',id)})
+   map=desk.book?schematicMap(mount,desk.book,desk.mapstate,desk.selected,select):overviewMap(mount,desk.doc.graph,desk.mapstate,simple,desk.selected,(id,dive)=>{select(id,false);if(dive)switchMode('near',id)})
+   if(desk.book&&desk.lineIndex!=null)map.mark(desk.selected,desk.lineIndex)
    const totals=map.counts()
    $('#top-map').dataset.figures=JSON.stringify(totals)
    if(totals.nodes!==desk.by.size||totals.edges!==desk.doc.graph.edges.length)alertBar('部分关系端点未出现在此视图，请核对模型原文。',true)
@@ -248,7 +257,7 @@ function switchView(opts){
 function breadcrumb(n){
  const chain=[],seen=new Set()
  let at=n.parent?node(n.parent):null
- while(at&&!seen.has(at.id)&&chain.length<8){seen.add(at.id);chain.unshift(simple(at));at=at.parent?node(at.parent):null}
+ while(at&&!seen.has(at.id)&&chain.length<8){seen.add(at.id);chain.unshift(shownName(at));at=at.parent?node(at.parent):null}
  return chain.slice(-3).join(' / ')||rootName(n)
 }
 function search(){
@@ -260,17 +269,18 @@ function search(){
  let found=[]
  if(filter!=='@edges')for(const n of g.nodes){
    if(filter&&n.kind!==filter)continue
-   if(test(literal(n),caption(n),rootName(n),n.type,n.detail))found.push({item:n,id:n.id,desc:breadcrumb(n)+' · '+kind(n.kind)+(n.origin?.line?' · 行 '+n.origin.line:''),priority:term&&simple(n).toLowerCase()===term?0:terminal(n).toLowerCase().includes(term)?1:2})
+   if(test(literal(n),caption(n),rootName(n),n.type,n.detail,device(n)?.model,device(n)?.code,device(n)?.nets[0]?.code))found.push({item:n,id:n.id,desc:breadcrumb(n)+' · '+kind(n.kind)+(n.origin?.line?' · 行 '+n.origin.line:''),priority:term&&simple(n).toLowerCase()===term?0:terminal(n).toLowerCase().includes(term)?1:2})
  }
  if(!filter||filter==='@edges')g.edges.forEach((e,i)=>{
-  if(test(literal(e),e.label,e.trace?.net,e.trace?.endpoints,e.trace?.net_record,caption(node(e.from)),caption(node(e.to))))found.push({item:e.trace?{name:e.trace.net}:e,edge:i,id:e.from,desc:e.trace?rootName(node(e.from))+' · '+e.trace.endpoints:kind(e.kind)+' · '+caption(node(e.from))+' ↔ '+caption(node(e.to)),priority:3})
+  const net=desk.book?.byLine.get(i)?.net
+  if(test(literal(e),net?.title,e.label,e.trace?.net,e.trace?.endpoints,e.trace?.net_record,caption(node(e.from)),caption(node(e.to))))found.push({heading:net?net.title+' · '+net.code:null,item:e.trace?{name:e.trace.net}:e,edge:i,id:e.from,desc:e.trace?rootName(node(e.from))+' · '+e.trace.endpoints:kind(e.kind)+' · '+caption(node(e.from))+' ↔ '+caption(node(e.to)),priority:3})
  })
  if(!filter)(g.rows||[]).forEach((r,i)=>{if(test(...r.cells))found.push({item:{name:r.cells[0]},row:i,desc:r.cells[1],priority:1})})
  found.sort((a,b)=>a.priority-b.priority)
  const page=desk.searchPage,pages=Math.ceil(found.length/24)
  results.innerHTML=`<div class="top-cap"><span>${fmt(found.length)} 个匹配</span><div class="grow"></div>
  ${pages>1?`${X('results-prev','上页','left',page?'':'disabled')}${page+1}/${pages}${X('results-next','下页','right',page+1<pages?'':'disabled')}`:''}</div>`+
- found.slice(page*24,page*24+24).map(v=>`<button class="hit" data-do="top-here" ${data('id',v.id)} ${v.row!=null?data('row',v.row):v.edge!=null?data('edge',v.edge):''} title="${E(literal(v.item)+' · '+v.desc)}"><b class="ellipsis">${E(caption(v.item)||v.desc)}</b><small class="ellipsis">${E(v.desc)}</small></button>`).join('')
+ found.slice(page*24,page*24+24).map(v=>`<button class="hit" data-do="top-here" ${data('id',v.id)} ${v.row!=null?data('row',v.row):v.edge!=null?data('edge',v.edge):''} title="${E(literal(v.item)+' · '+v.desc)}"><b class="ellipsis">${E(v.heading||caption(v.item)||v.desc)}</b><small class="ellipsis">${E(v.desc)}</small></button>`).join('')
  results.hidden=false
 }
 function clearSearch(){
@@ -283,10 +293,10 @@ function originButton(n){
  return o?.file?button('source',o.file.split('/').pop()+' · 第 '+ln+' 行','source','top-origin link',data('file',o.file)+' '+data('line',ln)):'<span class="muted">模型库或派生对象</span>'
 }
 function relation(i){
- const e=desk.doc.graph.edges[i],a=node(e.from),b=node(e.to)
+ const e=desk.doc.graph.edges[i],a=node(e.from),b=node(e.to),net=desk.book?.byLine.get(i)?.net
  const line=(left,n)=>n?`<button data-do="top-here" ${data('id',n.id)} title="${E(literal(n))}">
- <i>${left?'A':'B'}</i><span class="ellipsis">${E(n.kind==='port'&&node(n.parent)?simple(node(n.parent))+' / ':'')}${E(simple(n))}</span></button>`:''
- return `<div class="top-relation"><div class="line"><small class="ellipsis" title="${E(e.fqn)}">${E(e.trace?.net||simple(e)||e.label||kind(e.kind))}</small>${e.origin?.file?button('source','原文','','link',data('file',e.origin.file)+' '+data('line',(e.origin.range.start.line+1))):''}</div>${line(true,a)}${line(false,b)}
+ <i>${left?'A':'B'}</i><span class="ellipsis">${E(n.kind==='port'&&node(n.parent)?shownName(node(n.parent))+' / ':'')}${E(shownName(n))}</span></button>`:''
+ return `<div class="top-relation"><div class="line"><small class="ellipsis" title="${E(e.fqn)}">${E(net?net.title+' · '+net.code:e.trace?.net||simple(e)||e.label||kind(e.kind))}</small>${e.origin?.file?button('source','原文','','link',data('file',e.origin.file)+' '+data('line',(e.origin.range.start.line+1))):''}</div>${line(true,a)}${line(false,b)}
  ${e.trace?button('board-line','归网记录 '+e.trace.net_record+' · 板级接线','board','link trace-route',data('line',e.trace.line)):''}</div>`
 }
 function renderSelection(){
@@ -296,16 +306,16 @@ function renderSelection(){
    host.innerHTML=`<div class="top-cap">${E(labels[d.view]||d.view)}</div><p>${g.rows?.length?'选择表格行，查看声明所在的模型原文。':'此视图没有显示对象。请从视图菜单中选择其他表示方式。'}</p>`
    return
  }
- const key=literal(n).replace(/'/g,''),idx=S.doc.index,t=idx.objects.find(x=>x.key===key),type=kind(n.kind)
+ const key=literal(n).replace(/'/g,''),idx=S.doc.index,t=idx.objects.find(x=>x.key===key),type=({board:'版图',net:'网络',part:'器件',pin:'引脚',tap:'接点'})[device(n)?.role]||kind(n.kind)
  const props=idx.parameters.filter(p=>p.key===key||p.owner===key)
  const edges=linksOf(n.id),children=desk.kids.get(n.id)||[],ePage=desk.linksPage||0
  const edit=(k,title,ic,props='')=>B(k,title,ic,data('id',n.id)+' '+props)
  const canChange=editable()&&n.declaredHere&&n.origin?.file===d.file
  const origin=node(n.parent)
  host.innerHTML=`<div class="top-cap">对象详情<div class="grow"></div>${badge(type)}</div>
- <section class="top-obj"><h2>${E(caption(n))}</h2><div class="top-path">${E(literal(n))}</div>
+ <section class="top-obj"><h2>${E(device(n)?.title||caption(n))}</h2>${desk.book?boardDetail(device(n))+`<details><summary>原始标识</summary><div class="top-path">${E(literal(n))}</div></details>`:`<div class="top-path">${E(literal(n))}</div>`}
  ${originButton(n)}
- ${origin?`<div class="top-parent">所属　${B('here',simple(origin),'up',data('id',origin.id),'link')}</div>`:''}
+ ${origin?`<div class="top-parent">所属　${B('here',shownName(origin),'up',data('id',origin.id),'link')}</div>`:''}
  ${n.type?row('类型',E(n.type)):''}
  <div class="top-links">${edit('near','局部图','pin')}${n.fqn?edit('related','关联对象','graph'):''}${t?button('trace','影响','branches','small',data('key',t.key))+button('question-at','询问','assistant','small',data('key',t.key)):''}</div>
  ${canChange?`<div class="top-links changes">${g.palette?.members?.length?edit('add','新增成员','plus'):''}${g.palette?.connections?.length?edit('link','连接','arrow'):''}
@@ -315,14 +325,14 @@ function renderSelection(){
  ${edges.length>8?`${X('links-prev','上组','left',ePage?'':'disabled')}${ePage+1}/${Math.ceil(edges.length/8)}${X('links-next','下组','right',(ePage+1)*8<edges.length?'':'disabled')}`:''}</div>
  ${edges.slice(ePage*8,(ePage+1)*8).map(relation).join('')}</section>`:''}
  ${children.length?`<section class="top-detail"><h3>直接成员 <small>${fmt(children.length)}</small></h3>
- ${children.slice(0,10).map(id=>`<button class="top-prop" data-do="top-here" ${data('id',id)} title="${E(literal(node(id)))}"><span class="ellipsis">${E(simple(node(id)))}</span><small>${E(kind(node(id)?.kind))}</small>${I('right',14)}</button>`).join('')}
+ ${children.slice(0,10).map(id=>`<button class="top-prop" data-do="top-here" ${data('id',id)} title="${E(literal(node(id)))}"><span class="ellipsis">${E(shownName(node(id)))}</span><small>${E(kind(node(id)?.kind))}</small>${I('right',14)}</button>`).join('')}
  ${children.length>10?B('all-kids','查找全部成员','search',data('id',n.id),'link'):''}</section>`:''}`
  host.scrollTop=0
 }
 function select(id,center=true,edge){
  const n=node(id)
  if(!n)return
- desk.selected=id;desk.linksPage=edge==null?0:Math.max(0,Math.floor(linksOf(id).indexOf(Number(edge))/8))
+ desk.selected=id;desk.lineIndex=edge;desk.linksPage=edge==null?0:Math.max(0,Math.floor(linksOf(id).indexOf(Number(edge))/8))
  if(!desk.inspect){desk.inspect=true;setWide()}
  if(map){map.mark(id,edge);if(center)map.focus(id)}
  if(frame()){

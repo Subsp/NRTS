@@ -3,7 +3,11 @@ import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic} from 
 import {heading,revbar,tab,when,lineFile,checks,ruleList,editing,zipbar} from './panels.js'
 
 import {wiring,mergeBtn,briefCheck} from './journal.js'
-const nameBoard=k=>S.board.boards.find(x=>x.key===k)?.name||'—'
+import {boardBook} from './overview-map.js'
+const nameBoard=k=>{
+ const b=S.board.boards.find(x=>x.key===k)
+ return b?(b.assigned?'已归属板组':'独立版图')+' · '+b.name:'—'
+}
 const d00=()=>Object.keys(S.doc.revision.files).find(f=>f.toLowerCase().split('/').pop()==='d00.sysml')
 export function traceTable(){
  const a=S.board,k=S.boardPart||'*',q=S.filter.toLowerCase()
@@ -13,10 +17,22 @@ export function traceTable(){
    <div class="table-wrap scroll-y"><table><thead><tr><th>版图</th><th>网络名</th><th>原件网络记录</th><th>归属焊盘</th><th>覆盖状况</th></tr></thead><tbody>
    ${uncovered.map(t=>`<tr data-do="gap" data-board="${E(t.board)}" data-record="${t.net_record}"><td>${E(nameBoard(t.board))}</td><td class="mono"><b>${E(t.net)}</b><small>${E(t.terminals?.slice(0,3).join('　')||'')}${t.pads>3?'…':''}</small></td><td class="mono">${t.net_record}</td><td>${t.pads}</td><td>${badge(t.reason,'gold')} ${I('right',12)}</td></tr>`).join('')}</tbody></table></div>`
  }
- const rows=a.traces.filter(t=>(k==='*'||t.board===k)&&[t.net,t.endpoints,t.line,t.net_record,...t.records].join(' ').toLowerCase().includes(q))
- return `<div class="trace-note">显示 ${fmt(rows.length)} / ${fmt(a.traces.length)} 条连接。点行号查看原文，点“拓扑”打开所在局部图。${head()&&S.session.localExamples?'点焊盘记录号复核端子。':''}</div>
+ const book=boardBook(S.doc.index,S.doc.revision.summary.board),byLocation=new Map(),file=d00()
+ if(book)for(const wire of book.byLine.values()){
+   if(wire.e.file!==file||!wire.scope.info)continue
+   const key=wire.scope.info.key+':'+wire.e.line
+   byLocation.set(key,byLocation.has(key)?null:wire)
+ }
+ const desc=t=>{
+   const row=byLocation.get(t.board+':'+t.line)
+   if(!row)return ''
+   const endpoint=o=>o.part.title+' · 引脚 '+o.code
+   return endpoint(row.a)+' ↔ '+(row.net.branch?'多端网络':endpoint(row.b))
+ }
+ const rows=a.traces.filter(t=>(k==='*'||t.board===k)&&[t.net,t.endpoints,desc(t),t.line,t.net_record,...t.records].join(' ').toLowerCase().includes(q))
+ return `<div class="trace-note">显示 ${fmt(rows.length)} / ${fmt(a.traces.length)} 条连接。点行号查看原文，点“拓扑”查看对应的接线原理图。${head()&&S.session.localExamples?'点焊盘记录号复核端子。':''}</div>
  <div class="table-wrap scroll-y"><table><thead><tr><th>区域</th><th>信号</th><th>连接端点</th><th>归网记录</th><th>模型定位</th></tr></thead><tbody>
- ${rows.slice(0,1000).map(t=>`<tr><td>${E(nameBoard(t.board))}${t.same_name_boards>1?`<small>${t.same_name_boards} 个版图同名</small>`:''}</td><td class="mono"><b>${E(t.net)}</b><small>${t.kind==='branch'?'分支':'直连'} · 记录 ${t.net_record}</small></td><td class="mono">${E(t.endpoints)}${t.ambiguous_records?.length?badge('同名焊盘','gold'):''}</td><td class="mono">${head()&&S.session.localExamples?t.records.map(n=>button('terminal-pad',String(n),'','term-record',data('record',n)+' '+data('board',t.board))).join(' / '):E(t.records.join(' / '))}<small>${t.routing?.total?'布线记录 '+fmt(t.routing.total)+' 条':'未检出布线记录'}</small></td><td><div class="trace-cell">${lineFile(d00(),t.line,'行 '+t.line)}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',t.line))}${S.board.options.some(v=>v.lines.includes(t.line))?button('pair-here','配对','swap','link',data('line',t.line)):''}</div></td></tr>`).join('')}
+ ${rows.slice(0,1000).map(t=>`<tr><td>${E(nameBoard(t.board))}${t.same_name_boards>1?`<small>${t.same_name_boards} 个版图同名</small>`:''}</td><td class="mono"><b>${E(t.net)}</b><small>${t.kind==='branch'?'分支':'直连'} · 记录 ${t.net_record}</small></td><td>${desc(t)?`<b>${E(desc(t))}</b><small class="mono">${E(t.endpoints)}</small>`:E(t.endpoints)}${t.ambiguous_records?.length?badge('同名焊盘','gold'):''}</td><td class="mono">${head()&&S.session.localExamples?t.records.map(n=>button('terminal-pad',String(n),'','term-record',data('record',n)+' '+data('board',t.board))).join(' / '):E(t.records.join(' / '))}<small>${t.routing?.total?'布线记录 '+fmt(t.routing.total)+' 条':'未检出布线记录'}</small></td><td><div class="trace-cell">${lineFile(d00(),t.line,'行 '+t.line)}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',t.line))}${S.board.options.some(v=>v.lines.includes(t.line))?button('pair-here','配对','swap','link',data('line',t.line)):''}</div></td></tr>`).join('')}
  </tbody></table></div>`
 }
 export function pairChoice(){

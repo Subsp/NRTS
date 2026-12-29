@@ -4,7 +4,8 @@ import {val,cancel,ok} from './forms.js'
 import * as Diagram from './topology.js'
 import * as Receipts from './receipts.js'
 export {reset as resetReceipts} from './receipts.js'
-const names={schedules:'登记表来源',machines:'状态机目录',trial:'行为回放',overview:'工程概况',locate:'对象定位',parameters:'参数读取',topology:'拓扑端点',board:'板级归网',terminal:'端子复核',checks:'本版判据',impact:'影响范围',difference:'版本比较',preview:'参数预演',preview_many:'联合预演'}
+const names={}
+export function setToolTitles(titles){Object.assign(names,titles)}
 const inline=s=>E(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')
 function prose(s){
  const lines=String(s||'').split(/\r?\n/),parts=[]

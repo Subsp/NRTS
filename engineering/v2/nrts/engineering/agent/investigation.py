@@ -4,13 +4,14 @@ Only a user-selected comparison revision can extend the read scope. No tool acce
 a project id, path, session, revision id, native archive bytes, or write capability.
 """
 from collections import Counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from ...kernel import Problem, packed, require
 from ..electronics import SCOPE as ELECTRONICS
 from ..model import board_pair, delta, impact, param_map
+from ..topology_query import TopologyError
 from ..vault import branch, demand, project, revision
 from .contract import Offset, STRICT, result, tool
 from .exercises import Exercises
@@ -155,7 +156,7 @@ class Project(Exercises):
         selected = {}
         for payload in data:
             rows = [payload]
-            for collection in ('changes', 'rows', 'connections', 'checks'):
+            for collection in ('changes', 'rows', 'connections', 'ports', 'checks'):
                 items = payload.get(collection)
                 # The same label can denote a count in an overview and a
                 # collection in the graph. Only concrete rows identify objects.
@@ -198,10 +199,16 @@ class Project(Exercises):
         return result(bounded(rows, 30, offset))
 
     @tool
-    def topology(self, key: Name):
-        """按完整限定名查询互连图端点和端口。partial 说明部分显示，端点排列不证明信号方向。"""
+    def topology(self, key: Name, offset: Offset = 0, section: Literal['connections','ports'] = 'connections'):
+        """按 locate 的唯一限定名查互连图。connections 查边，ports 查显式端口及直接关联边数。
+        total 是匹配边数，members 是直接子节点数，coverage 按端口统计，noEdge 仅表示图内无边，
+        unmapped 表示无法映射，incomplete 表示有边缺端点依据。端点顺序不代表信号方向。
+        partial 仅指当前分区本页不完整，保持 key 和 section，用 next 作为 offset 继续，omitted 为遗漏数。"""
         try:
-            links = self.d.panel.neighborhood(self.actor, self.p, self.r, self.index, key)
+            links = self.d.panel.neighborhood(self.actor, self.p, self.r, self.index, key,
+                                              offset=offset, section=section)
+        except TopologyError as exc:
+            raise Problem(exc.code, str(exc)) from exc
         except ValueError as exc:
             raise Problem('model.unresolved', 'locate a unique object in the interconnection view') from exc
         return result(links)

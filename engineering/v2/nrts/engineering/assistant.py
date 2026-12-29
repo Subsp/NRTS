@@ -1,7 +1,7 @@
 """Standard-input/output adapter for an explicit, short-lived project capability. No project writes."""
 from __future__ import annotations
 import http.client,json,os,re,sys
-from typing import Any
+from typing import Any,Literal
 from mcp.server.fastmcp import FastMCP
 
 def build(port,grant):
@@ -27,9 +27,14 @@ def build(port,grant):
         """Search qualified object names and their source lines, up to 40 matches."""
         return run('locate',query=query)
     @server.tool()
-    def topology(key:str)->dict[str,Any]:
-        """Look up actual interconnection endpoints at a unique qualified model name. At most 24 relations, including member ports."""
-        return run('topology',key=key)
+    def topology(key:str,offset:int=0,section:Literal['connections','ports']='connections')->dict[str,Any]:
+        """Use a unique qualified name from locate. Read matching edges or explicit port coverage.
+        total counts edges. noEdge is view-local. unmapped and incomplete lack evidence.
+        Keep key and section fixed, pass next as offset for more. Endpoint order does not prove direction."""
+        data=run('topology',key=key,offset=offset,section=section)
+        if (offset or section!='connections') and (data.get('offset')!=offset or data.get('section')!=section):
+            raise ValueError('当前工作台不支持这项分页或端口查询。')
+        return data
     @server.tool()
     def parameters(query:str='')->list[dict[str,Any]]:
         """Find up to 60 numeric parameters. Read actual units and qualified names before suggesting edits."""

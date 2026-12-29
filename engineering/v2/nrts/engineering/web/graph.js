@@ -1,6 +1,15 @@
 import {S,E,$,I,button,square,badge,panel,empty,fmt,opt,data,last,kindName,writable,head,isMain} from './ui.js'
 const dictionary={ReportedSimulation:'仿真工况',ReportedLogic:'图像处理逻辑',ReportedIntegration:'集成状态',AXU5EVB_P_Test:'仿真平台',simulatedSensor:'模拟传感器',networkInput:'网络输入',processing:'图像处理',classifier:'分类器',frameMemory:'帧存储',classifyImage:'分类图像',storeImage:'存储图像',toClassifier:'分类输出',toMemory:'存储输出',imageInput:'图像输入',widthPixels:'图像宽度',heightPixels:'图像高度',paddedWidthPixels:'补齐宽度',bitsPerSample:'每样本位数',pixelsPerBeat:'每拍像素',classifierBits:'分类位宽',memoryBits:'存储位宽',clockRate:'时钟频率',encodingChain:'编码链路',sensorHead_IMX455:'传感器头板',D00_Review:'平台板级互连',powerLoad:'功率负载',System:'系统',Workshop:'工作区'}
-export const display=o=>dictionary[typeof o==='string'?last(o):o?.name]||((typeof o==='string')?last(o):o?.name)||'未命名'
+export function display(o){
+  const key=typeof o==='string'?o:o?.key
+  if(key&&S.doc?.revision?.summary?.board){
+    const book=boardBook(S.doc.index,S.doc.revision.summary.board)
+    const item=book?.entry.get(key),net=book?.byLine.get(key)?.net
+    if(item?.title)return readable(item)
+    if(net)return net.title+' · '+net.code
+  }
+  return dictionary[typeof o==='string'?last(o):o?.name]||((typeof o==='string')?last(o):o?.name)||'未命名'
+}
 export const unit=x=>x.unit?x.unit.split('::').pop():/Pixels$/.test(x.name)?'像素':/Bits$/.test(x.name)||x.name==='bitsPerSample'?'位':x.name==='pixelsPerBeat'?'像素':''
 export const kind=t=>kindName[t]||t
 export function choosePackage(){
@@ -112,6 +121,9 @@ export function objectGraph(){
     <div class="graph-foot"><span class="flex gap6"><i class="sampleline ${isLive?'':'dashed'}"></i>${isLive?'模型声明的连接':'包含关系'}</span><span>${info}</span></div>`}
 }
 export function graphPanel(){
+  choosePackage()
+  const paired=homeBoard()
+  if(paired)return boardGraphic(paired)
   const plot=objectGraph()
   return `<section class="panel diagram">
    <div class="panel-head"><h3>模型结构</h3>${button("page","打开拓扑","graph","small","data-page=topology")}${packSelect()}<div class="flex gap4">${square('minus','缩小','minus')}${square('fit','还原比例','fit')}${square('plus','放大','plus')}</div></div>
@@ -132,3 +144,53 @@ export function wireGraphic(report,side){
  return `<div class="wire-figure"><div>${side==='after'?'改动后':'改动前'}</div><svg viewBox="0 0 346 135" role="img" aria-label="端点连接示意">${wire}${boxes}</svg></div>`
 }
 
+
+
+import {boardBook,boardDetail,circuitSheet,readable,sheets} from './overview-map.js'
+export function homeBoard(){
+  const book=boardBook(S.doc.index,S.doc.revision.summary.board)
+  if(!book||S.pkg&&!book.groups.some(x=>x.n.owner===S.pkg))return null
+  const hit=book.byLine.get(S.focus),x=book.entry.get(S.focus)
+  const scope=hit?.scope||x?.board||book.groups.find(b=>b.info?.assigned)||book.groups[0]
+  const n=hit?.net||x?.role!=='board'&&x?.nets[0]||null
+  const pages=sheets(scope.nets,4,2)
+  const at=p=>p.some(({net,pins})=>net===n&&(pins.some(t=>hit?t.wire===hit:t.pin.id===S.focus||t.pin.part.id===S.focus||t.wire.b.id===S.focus)||n.owner?.id===S.focus))
+  const index=Math.max(0,pages.findIndex(at))
+  return {book,scope,pages,index,x:hit?null:x?.role?x:scope,hit}
+}
+function boardGraphic({book,scope,pages,index,x,hit}){
+  const shown=pages[index]||[],drawing=circuitSheet(shown,true,S.focus,null,narrowGraph.matches)
+  const goto=(at,caption,ico)=>{
+    const first=pages[at]?.[0],net=first?.net,key=first?.k?first.pins[0].pin.id:net?.owner?.id||net?.lines[0]?.e.key
+    return square(net?.owner?'graph-node':'graph-edge',caption,ico,key?data('key',key):'disabled')
+  }
+  const boardList=book.groups.map(b=>'<button class="wire-tab" data-do="graph-node" '+data('key',b.id)+' aria-pressed="'+(b===scope)+'"><strong>'+E(b.title)+' <small>'+E(b.code)+'</small></strong><span>'+fmt(b.parts.length)+' 个器件　'+fmt(b.nets.length)+' 个网络</span><b>'+fmt(b.count)+' 条连接</b></button>').join('')
+  const start=shown.length?scope.nets.indexOf(shown[0].net)+1:0
+  const key=hit?.a?.id||x?.id||scope.id
+  const first=hit?.e||shown[0]?.net.lines[0]?.e
+  const jump=first?button('pin-locate','打开所选拓扑','graph','small major',data('key',key)+' '+data('file',first.file)):''
+  const msg=book.total!==book.linked?'部分端点未定位，已列出 '+fmt(book.linked)+' / '+fmt(book.total)+' 条连接':'已绘网络 '+(shown.length>1?start+'–'+(start+shown.length-1):start)+' / '+scope.nets.length
+  return '<section class="panel diagram board-graphic"><div class="panel-head"><h3>板级互连</h3>'+jump+packSelect()+'<div class="flex gap4">'+square('minus','缩小','minus')+square('fit','还原比例','fit')+square('plus','放大','plus')+'</div></div>'+
+    '<div class="wire-tabs">'+boardList+'</div><div class="canvas"><div class="drawing" id="drawing">'+
+    (shown.length?'<svg id="model-graphic" style="width:'+S.zoom*100+'%" viewBox="0 0 '+drawing.width+' '+drawing.height+'" aria-label="所选版图的实际网络与器件引脚">'+drawing.body+'</svg>':empty('此范围未记录连接'))+
+    '</div><div class="graph-foot"><span>'+E(msg)+'</span><div class="flex gap6">'+goto(index-1,'上一页网络','left')+'<b>'+(shown.length?index+1:0)+' / '+pages.length+'</b>'+goto(index+1,'下一页网络','right')+'</div></div></div></section>'
+}
+export function boardInspector(){
+ const state=homeBoard()
+ if(!state)return ''
+ const {scope,hit,x}=state,info=scope.info
+ const n=hit?.e||x.n
+ const name=hit?hit.net.title:x.title,sub=hit?hit.net.code:readable(x.board||scope)
+ const io=(title,code,role)=>'<div class="line"><b>'+E(title)+'</b><span class="muted">'+E(role+'　'+code)+'</span></div>'
+ const parts=hit?.net.pins||x?.role==='net'&&x.nets[0]?.pins||[]
+ const lines=(x?.role==='board'?scope.nets:x?.nets||[]).slice(0,5)
+ const targets=parts.length?parts.map(({pin})=>button('graph-node',readable(pin.part)+' · 引脚 '+pin.code,'pin','link',data('key',pin.id))).join(''):
+ lines.map(t=>button(t.owner?'graph-node':'graph-edge',t.title+' · '+t.code,'graph','link',data('key',t.owner?.id||t.lines[0].e.key))).join('')
+ const jump=hit?.a.id||x.id
+ return '<div class="inspector wire-inspector"><div class="line"><h2>'+E(name)+'</h2>'+badge(hit?'接线':x.role==='board'?'版图':x.role==='part'?'器件':x.role==='net'?'多端网络':'端子')+'</div>'+
+   '<div class="sub break">'+E(sub)+'</div>'+(x?boardDetail(x):'')+
+   (x?.role==='board'&&info?io('网络覆盖',fmt(info.networks)+' / '+fmt(info.total_nets),'原件')+io('焊盘覆盖',fmt(info.pads)+' / '+fmt(info.total_assigned),'已归网')+'<div class="caption">未映射网络仍需核对，不能据此判定断路。</div>':'')+
+   (targets?'<hr><b>'+(parts.length?'同网端点':'相关网络')+'</b><div class="link-list">'+targets+'</div>':'')+
+   '<details><summary>原始标识与声明位置</summary><div class="top-path">'+E(n.key)+'</div>'+button('source',n.file+' · 第 '+n.line+' 行','source','link',data('file',n.file)+' '+data('line',n.line))+'</details>'+
+   '<div class="actions">'+button('pin-locate','查看接线','graph','small',data('key',jump)+' '+data('file',n.file))+button('trace','检查影响','branches','small',data('key',n.key))+'</div></div>'
+}

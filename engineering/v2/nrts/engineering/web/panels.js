@@ -1,5 +1,5 @@
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
-import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic} from './graph.js'
+import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic,boardInspector} from './graph.js'
 
 const changeLink=k=>data('k',k)
 export const lineFile=(file,line=0,text=null)=>button('source',text||file+(line?' · '+line+' 行':''),'source','link',data('file',file)+' '+data('line',line))
@@ -19,6 +19,8 @@ export function revbar(){
  return `<span class="flex gap6">${I('branches',15)}${E(br(S.b))}</span> <i class="sep"></i> ${vs(r.id)} <i class="sep"></i> ${E(r.actor)} · ${daytime(r.stamp,true)} ${j?status(j.state):badge('仅本地')}`
 }
 export function pickInspector(){
+ const paired=boardInspector()
+ if(paired)return paired
  const d=S.doc,i=d.index
  const obj=i.objects.find(x=>x.key===S.focus)||i.objects[0]
  if(!obj)return empty('没有可访问的对象')
@@ -42,8 +44,14 @@ export function pickInspector(){
  </div>`
 }
 function overviewLines(){
- const r=S.doc.revision,s=r.summary
+ const r=S.doc.revision,s=r.summary,bd=s.board,c=bd?.coverage
+ if(c)return `<div class="overview-stripe">${[['board','版图',bd.boards.length],['graph','模型接线',bd.connections],['pin','两端直连',c.direct],['branches','多端分支',c.branches],['files','模型网络',c.nets]].map(([ic,l,n])=>`<div><span>${I(ic)}${l}</span><b>${fmt(n)}</b></div>`).join('')}</div>
+ <div class="scope-note"><strong>与电路原件核对</strong><span>网络 ${fmt(c.nets)} / ${fmt(c.total_nets)}</span><span>已归网焊盘 ${fmt(c.pads)} / ${fmt(c.total_assigned)}</span><span>${fmt(c.total_nets-c.nets)} 个网络未映射</span>${tab('board','核对板级接线','board')}</div>`
  return `<div class="overview-stripe">${[['model','工程对象',fmt(s.objects)],['graph','模型连接',fmt(s.connections)],['edit','数值参数',fmt(s.parameters)],['branches','独立方案',S.doc.branches.length-1],['files','文件快照',s.files]].map(([ic,l,n])=>`<div><span>${I(ic)}${l}</span><b>${n}</b></div>`).join('')}</div>`
+}
+function projectFacts(s){
+ if(!s.board?.coverage)return ''
+ return panel('工程快照','<div class="box-list">'+row('工程对象',fmt(s.objects))+row('数值参数',fmt(s.parameters))+row('独立方案',fmt(S.doc.branches.length-1))+row('文件快照',fmt(s.files))+'</div>',tab('files','查看原件','files'))
 }
 export function overview(){
  const d=S.doc,r=d.revision,s=r.summary,graph=graphPanel(),edits=d.history.slice(0,4)
@@ -54,7 +62,7 @@ export function overview(){
     ${panel('最近修改',`<div class="recent">${edits.map(k=>`<button data-do="checkout" data-r="${k.id}">${vs(k.id,k.id===S.r?'focus':'')}<b class="ellipsis">${E(k.comment)}</b><span class="muted ellipsis">${E(br(k.branch))}</span><time>${daytime(k.stamp)}</time>${I('right',14)}</button>`).join('')}</div>`,tab('history','全部版本','history'))}</div>
     <div class="stack">${panel('对象详情',pickInspector(),square('page','模型与参数','xlink',data('page','params')))}
     ${panel('本版复核',`<div class="box-list">${row('模型解析',badge(s.valid?'通过':'需检查',s.valid?'ok':'bad'))}${row('工程审查',r.meta.verification==='stale'?badge('原依据待复验','gold'):status(r.meta.verification))}${row('项目判据',s.rules.length?E(s.rules.filter(q=>q.status==='holds').length+' / '+s.rules.length+' 通过'):badge('未另设判据'))}</div>`,button('checks','查看依据','','link'))}
-   </div></div>`
+   ${projectFacts(s)}</div></div>`
 }
 function sumDetail(r){
  if(!r.terms?.length)return ''

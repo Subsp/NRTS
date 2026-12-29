@@ -81,6 +81,7 @@ export const tasklabel=r=>actionName[r.action]||r.action
 Object.assign(actionName,{combine:'合入独立方案',identity:'补充稳定标识',ask:'授权本轮对话',answer:'模型应答记录'})
 Object.assign(actionName,{rehearse:'本版复算',worklog:'变更任务',workexport:'导出工作记录',sample:'样本副本',bench:'电路试验',lab:'采纳电路候选'})
 Object.assign(actionName,{revoke:'撤销外接授权',toolCheck:'自检工具连接',localEvidence:'助手本机取证'})
+Object.assign(actionName,{toolDebug:'人工调试助手工具'})
 Object.assign(actionName,{registerCreate:'工程表建模',register:'工程表与模型联动',motion:'状态回放',designImport:'器件设计交接',circuitBinding:'逐脚绑定核对',restartRepo:'重启共享服务'})
 export function alertBar(msg,bad=false){
  const node=$('#toast');node.hidden=false;node.className=bad?'error':'';node.textContent=msg;clearTimeout(S.toast)

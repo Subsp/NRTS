@@ -159,3 +159,64 @@ button.atlas-option.current{background:#fff1be;box-shadow:inset 4px 0 var(--gold
 @media(max-width:940px){.rules-caption,.rules-label{display:none}.top-title{flex-wrap:wrap;gap:6px}.top-grid{grid-template-columns:minmax(0,1fr) 265px}.top-brand .badge{display:none}}
 @media(max-width:790px){.topology-active .page{min-height:920px}#model-file{max-width:60vw}.top-grid,.top-grid.closed{display:flex;flex-direction:column}.top-board{min-height:485px;flex:1.4}#top-inspector{flex:1;min-height:285px}.top-title{gap:7px}.top-tools{gap:3px}.top-tools>button{padding:5px 7px}.rules-strip{gap:6px;padding:6px}.rules-strip i,.rules-strip strong{display:none}.rules-strip b{font-size:11px}.rules-strip .small{gap:4px;padding:4px 6px}}
 
+
+
+/* Checked interconnections. A board is a scope, not a signal. */
+.wire-map{position:absolute;inset:0;display:flex;flex-direction:column;min-width:0;line-height:1.4}
+.wire-nav,.wire-caption,.wire-picker,.wire-bottom,.wire-bottom>div{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.wire-nav,.wire-bottom{justify-content:space-between;padding:10px 14px;flex:none;background:white;border-bottom:1px solid var(--line)}
+.wire-caption{gap:4px 14px}
+.wire-caption strong{font-size:15px;border-left:4px solid #efc238;padding-left:9px}
+.wire-caption span,.wire-bottom{font-size:12px;color:#536666}
+.wire-picker{flex:1 1 auto;min-width:0;justify-content:end}
+.wire-picker select{width:auto;max-width:min(280px,100%);min-width:80px;min-height:30px;padding:4px 24px 4px 8px;font-size:13px;text-overflow:ellipsis}
+.wire-view{position:relative;overflow:hidden;background:radial-gradient(#d1dfdc .8px,transparent .85px) 0 0/16px 16px,#f8fbfa;flex:1;min-height:170px}
+.wire-bottom{border-top:1px solid var(--line);border-bottom:0;padding:6px 14px}
+.wire-bottom b{font-weight:550;min-width:55px;text-align:center;font-variant-numeric:tabular-nums}
+.wire-map [role=button],.board-graphic [role=button]{cursor:pointer;outline-offset:2px}
+:is(.wire-map,.board-graphic) .wire-device:is(:hover,:focus) rect:first-of-type{stroke:#976000;fill:#fff2bd;stroke-width:2.2}
+:is(.wire-map,.board-graphic) .wire-edge:is(:hover,:focus) path:last-of-type{stroke:#b67300;stroke-width:3.5}
+.wire-props{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 10px;margin:9px 0 11px;align-items:baseline;font-size:13px}
+.wire-props span{color:var(--soft)}
+.wire-props b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.wire-inspector .link-list button{text-align:left;white-space:normal;height:auto}
+.wire-inspector details,.top-obj details{color:#586767;font-size:12px;margin:6px 0 10px}
+.wire-inspector summary,.top-obj summary{cursor:pointer}
+.wire-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(164px,100%),1fr));gap:7px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.wire-tabs button.wire-tab{display:flex;flex-direction:column;align-items:start;gap:4px;padding:10px 12px;white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.45;min-width:0;height:auto;border:1px solid #c8d4d3;border-radius:3px;background:#f9fbfa;color:#29393d}
+.wire-tabs .wire-tab:hover{border-color:#667674}
+.wire-tabs button.wire-tab[aria-pressed=true]{background:#22292c;border-color:#22292c;color:#fff;box-shadow:inset 4px 0 #f3c642}
+.wire-tab strong{font-weight:650;font-size:14px}.wire-tab small{font:12px var(--mono);color:inherit}
+.wire-tab span{font-size:12px;opacity:.86}.wire-tab b{font-size:13px}
+.wire-tab[aria-pressed=true] b{color:#ffda61}
+.board-graphic .canvas{display:block;background:#f8fbfa;min-height:0}
+.board-graphic .drawing{padding:0;max-height:68vh}
+.board-graphic .drawing>svg{min-width:540px}
+.board-graphic .graph-foot{font-variant-numeric:tabular-nums}
+.scope-note{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;padding:9px 15px;background:#f9fbfa;border:1px solid var(--line);font-size:13px;color:#445959}
+.scope-note strong{font-weight:600;color:#24383d}
+.scope-note button{margin-left:auto}
+@media(max-width:760px){
+ .wire-nav,.wire-bottom{padding:6px 8px;gap:5px}
+ .wire-caption strong{font-size:13px}
+ .wire-picker{justify-content:start;flex-wrap:wrap}
+ .wire-picker select:nth-child(2){flex:1;min-width:100px;max-width:210px}
+ .wire-tabs{display:flex;overflow-x:auto;padding:8px;gap:6px}
+ .wire-tabs button.wire-tab{flex:1 0 150px;padding:7px 10px}
+ .board-graphic .drawing>svg{min-width:0}
+ .wire-view{overflow:auto}
+ .wire-view #top-map{touch-action:pan-y}
+ .wire-bottom>div{margin-left:auto}
+ .wire-bottom>span{font-size:11px}
+}
+.wire-view{overflow:auto;scrollbar-gutter:stable}
+.wire-view #top-map[style*="px"]{touch-action:pan-y}
+.wire-view [role=button]:hover text{fill:#875800}
+.wire-view [role=button]:hover text[fill=white]{fill:#ffda6c}
+@media(min-width:1181px) and (max-width:1480px){
+ #top-scope:has(#locate-board){gap:5px;padding:6px 9px}
+ #top-scope #locate-board{max-width:134px}
+ .wire-nav{padding:7px 10px}
+ .wire-picker select:nth-child(2){max-width:210px}
+ .wire-caption span{font-size:11px}
+}

@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from ...kernel import Problem, digest, packed, require
 from .naming import HINTS
+from .catalog import RECOVERY, annotate
 
 Key = Annotated[str, Field(pattern=r"^[a-f0-9]{24}$")]
 Word = Annotated[str, Field(min_length=1,max_length=100,pattern=r"^[^\x00-\x1f\x7f]+$")]
@@ -76,7 +77,8 @@ def describe(actions):
         text=inspect.getdoc(fn)
         if name in HINTS:
             text=(text or "")+"\n"+HINTS[name]
-        specs.append(dict(name=name,description=text,inputSchema=fn.tool_args.model_json_schema()))
+        schema=annotate(name,fn.tool_args.model_json_schema())
+        specs.append(dict(name=name,description=text,inputSchema=schema))
     return specs
 
 
@@ -123,7 +125,7 @@ class Ledger:
             self.drawing=None
             drawing=None
             reply=dict(receipt=n,revision=self.project.rev,remaining=self.limit-n,ok=False)
-            if self.limit-n<=2:
+            if self.limit>1 and self.limit-n<=2:
                 reply["budgetNotice"]="请汇总已核对范围、遗漏与阻塞原因。避免重复查询，未完成的任务保留在后续调查。"
             try:
                 self.check()
@@ -175,6 +177,8 @@ class Ledger:
             except Exception:
                 reply["error"]="agent.internal"
             finally:
+                if reply.get('error') in RECOVERY:
+                    reply.setdefault('hint',RECOVERY[reply['error']])
                 # Limit diagnostics to schema names. An extra key may itself contain
                 # text copied from a private document. Do not persist it or its value.
                 extra={}

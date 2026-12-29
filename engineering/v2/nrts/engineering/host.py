@@ -9,6 +9,7 @@ from .vault import demand,safe_set,safe_name,manifest,stamp,revision,branch,proj
 from .runtime import RepoError
 from . import __version__
 from .conversation import Turns
+from .agent.catalog import TITLES
 from . import workflows
 from .bench import Bench,visuals
 from .design import DesignLibrary,SCOPE as DESIGN_SCOPE
@@ -174,6 +175,9 @@ class Gateway:
             with d.write:
                 d.access.set_user(a,x['user'],x['role'],x['projects'],x['areas'],x.get('password'),x.get('enabled',True),create_only=x.get('createOnly') is True)
             return dict(saved=True)
+        if op in ('toolCatalog','toolDebug','toolEvaluate'):
+            from .tool_desk import handle
+            return handle(d,a,op,x)
         if op=='grant':
             d.require(a,'export',p)
             return self.grant(a,session,p,b,r)
@@ -243,7 +247,8 @@ class Gateway:
             found=[z for z in index['objects'] if q in z['key'].casefold()]
             result=dict(total=len(found),matches=found[:40],revision=r)
         elif op=='topology':
-            result=d.panel.neighborhood(a,p,r,index,x['key'])
+            result=d.panel.neighborhood(a,p,r,index,x['key'],offset=x.get('offset',0),
+                                        section=x.get('section','connections'))
         elif op=='impact':
             result=d.trace(a,p,r,x['key'])[:80]
         elif op=='parameters':
@@ -334,15 +339,36 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/panel.html':
             extra={'X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'; object-src 'none'"}
         return self.reply(200,f.read_bytes(),kind,extra)
+    def reject_post(self,message):
+        # Decide and send the denial before touching the body. On Windows a close
+        # with unread request data can interrupt delivery of an ordinary 403.
+        self.reply(403,dict(error=message))
+        lengths=self.headers.get_all('Content-Length') or []
+        if (len(lengths)!=1 or not re.fullmatch(r'[0-9]{1,4}',lengths[0])
+                or self.headers.get_all('Transfer-Encoding') or self.headers.get_all('Expect')):
+            return
+        left=int(lengths[0])
+        if not 0<left<=8192:return
+        deadline=time.monotonic()+0.15
+        try:
+            while left:
+                seconds=deadline-time.monotonic()
+                if seconds<=0:break
+                self.connection.settimeout(seconds)
+                n=len(self.rfile.read1(left))
+                if not n:break
+                left-=n
+        except OSError:
+            pass  # The response is complete. There is nothing else to send.
     def do_POST(self):
         s=self.server;d=s.desk
         if self.headers.get_all('Host')!=[s.addr] or self.headers.get_content_type()!='application/json' or self.headers.get('Transfer-Encoding'):
-            return self.reply(403,dict(error='无效来源或请求格式。'))
+            return self.reject_post('无效来源或请求格式。')
         tools=self.path=='/tools'
         if tools:
-            if self.headers.get('Origin') or not self.headers.get('Authorization','').startswith('Bearer '):return self.reply(403,dict(error='需要专用工具授权。'))
+            if self.headers.get('Origin') or not self.headers.get('Authorization','').startswith('Bearer '):return self.reject_post('需要专用工具授权。')
         elif self.path!='/api' or self.headers.get_all('Origin')!=[s.origin] or self.headers.get('X-NRTS')!='engineering':
-            return self.reply(403,dict(error='工程操作仅接受本机工作台请求。'))
+            return self.reject_post('工程操作仅接受本机工作台请求。')
         try:
             lengths=self.headers.get_all('Content-Length') or []
             demand(len(lengths)==1 and lengths[0].isdigit(),'无效请求长度。')
@@ -359,6 +385,7 @@ class Handler(BaseHTTPRequestHandler):
             def cookie(v):
                 return {'Set-Cookie':s.cookie+'='+v+'; Path=/; HttpOnly; SameSite=Strict'+('' if v else '; Max-Age=0')}
             if op=='session':return self.reply(200,dict(actor=a,setup=d.access.setup_required(),version=__version__,external=d.oidc,
+                toolTitles=TITLES if a else {},
                 preview=s.gate.previews.read(a) if a else {},
                 repo=d.sync.status() if a else None,electronics=bool(a and d.access.allowed(a,'read',SCOPE)),assistantModel=s.gate.turns.model if a else '',
                 archiveInstalled=bool(a and d.access.allowed(a,'read',SCOPE) and (s.gate.electronics.root/'SHA256SUMS.json').is_file()),
