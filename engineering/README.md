@@ -2,6 +2,8 @@
 
 NRTS（NeRd's Terminal System，工程工作台）把系统模型、原始材料、版本、复核记录和本机共享仓库放在同一界面。模型语言采用 SysML v2（Systems Modeling Language Version 2，系统建模语言第二版）。可以用 [七个公开示例](examples/README.md) 从建库走到独立方案、影响分析和审查。
 
+如需试验多层电路设计，见[独立扩展 0.6.0](extensions/multilayer/README.md)。可使用合成试片对比层叠、定位过孔和复核接线。该入口与正式工程的签收流程分开。
+
 ## 首次运行
 
 使用 64 位 Windows、Python 3.12、Git for Windows 和 Java 21。建议克隆到较短的可写路径。程序监听本机回环地址。首次安装需要联网获取 Python 依赖和上游建模工具。

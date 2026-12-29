@@ -8,6 +8,8 @@
 
 [七个公开示例](engineering/examples/README.md) 覆盖拓扑、参数联动、条件回放、登记表建模和并行合稿。首次试用可打开 [供电分配](engineering/examples/budget)，也可加载 Airbus 的 [Apollo 11 登月舱模型](engineering/examples/apollo)。两个示例都可以在独立方案里修改负载并检查系统余量。
 
+独立的[多层电路设计扩展 0.6.0](engineering/extensions/multilayer/README.md) 提供六个公开算例，可从模型生成原理图和网表、比较 2 至 12 层的布线，并在新进程中复核几何。基础试验无需商业编辑器。
+
 ## 既有工作台与知识内核
 
 NRTS 用工程目录、独立对象、端口和拓扑关系组织工程。它不仅管理文件，还记录工程判断的来源、依据、适用范围、不确定性与修订历史，使人和 Agent 能在同一个工程环境中调查问题、提出修正并审查变更。
