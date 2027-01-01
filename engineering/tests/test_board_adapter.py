@@ -102,6 +102,21 @@ class SampleBoardTest(unittest.TestCase):
         cls.x, cls.y = cls.result["options"]
         cls.first = preview_board(*cls.original, cls.x["operation"])
 
+    def test_trace_terminals_preserve_record_order_and_layout(self):
+        rows = self.result["traces"]
+        direct = [r for r in rows if r["net"] == "TEST_TX"]
+        self.assertEqual(len(direct), 2)
+        self.assertNotEqual(direct[0]["board"], direct[1]["board"])
+        self.assertTrue(set(direct[0]["records"]).isdisjoint(direct[1]["records"]))
+        for row in direct:
+            self.assertEqual(row["terminals"], ["J1.1", "U1.1"])
+            self.assertEqual(row["endpoints"], "J1.1 ↔ U1.1")
+        for row in rows:
+            self.assertEqual(len(row["terminals"]), len(row["records"]))
+            if row["kind"] == "branch":
+                self.assertEqual(len(row["terminals"]), 1)
+                self.assertEqual(row["endpoints"], row["terminals"][0] + " ↔ " + row["net"])
+
     def test_structure_and_coverage(self):
         p = self.result
         self.assertEqual((p["connections"], len(p["traces"])), (10, 10))

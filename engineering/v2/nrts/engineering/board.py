@@ -327,6 +327,9 @@ def inspect_board(archive: bytes, model: bytes) -> dict:
         "ambiguous_records": [r for r in v.records if r in repeated],
         "routing": _routing(p.source, v.board, v.net),
         "records": list(v.records), "endpoints": _display(p.source, v),
+        # Preserve the position of every original PAD_NET, even for duplicate
+        # display names. A branch's net label is not a second physical pad.
+        "terminals": [_terminal(p.source, record) for record in v.records],
         "kind": "direct" if len(v.records) == 2 else "branch",
     } for v in p.links.values()]
     projected={row["net_record"] for row in traces}
