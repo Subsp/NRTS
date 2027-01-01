@@ -23,7 +23,7 @@ import * as F from './forms.js'
 import * as Workspace from './workspace.js'
 import {navigation} from './workspace.js'
 import {state} from './station.js'
-import {prepareLayout,mappedTrace,keyOf} from './board-probe.js'
+import {hasLayout,prepareLayout,mappedTrace,keyOf} from './board-probe.js'
 import * as BenchUI from './workbench.js'
 import * as Diagram from './topology.js'
 import * as Flow from './workflow.js'
@@ -195,7 +195,8 @@ async function loadDoc(p,b=null,r=null,page='editor',options={}){
  if(d.revision.id!==S.r||d.branch.id!==S.b){Chat.resetReceipts();S.terminal=null;S.talks=[];S.showGaps=false;S.record=null;S.flow=null;S.pair='';S.talkDraft='';S.talkFocus='';S.talkBase='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null;S.binding=null}
  if(p!==S.p)Object.assign(S,{comparedRun:null,selected:'',pkg:'',focus:'',zoom:1,hotlink:'',paramScope:'*',boardPart:'*',objectKind:'*',pair:'',ancestors:false})
  Object.assign(S,{p,b:d.branch.id,r:d.revision.id,doc:d,source:null,board:null,review:null,branchA:'',branchB:'',incoming:null,members:null,events:null})
- if(options.edaRestore)state().edaRestore=options.edaRestore
+ if(options.edaRestore?.drawings&&options.edaRestore.p===p)state().drawingRestore=options.edaRestore.drawings
+ else if(options.edaRestore)state().edaRestore=options.edaRestore
  if(options.boardTarget&&page==='board')Object.assign(state(),{net:options.boardTarget,editingNet:options.boardTarget})
  if(options.restore){
    const saved=options.restore,memory=state()
@@ -219,6 +220,7 @@ async function loadDoc(p,b=null,r=null,page='editor',options={}){
  if(options.inline)state().inlineCheck=options.inline
  if(options.actionTarget)state().activities={key:options.actionTarget,mode:'model',jump:true}
  if(options.designTarget)state().requirements={key:options.designTarget,mode:'model',jump:true}
+ if((page==='layout'||page==='schematic')&&!hasLayout(page==='layout'?'board':'schematic'))page='editor'
  await go(page,options)
 }
 async function opened(y,page='editor',opts={}){
@@ -249,10 +251,10 @@ async function go(page,{key='',keep=false,restore=null,openFinding=false}={}){
  if(['activities','requirements'].includes(page))await prepareDesignLabels()
  if(page==='workflow')await Flow.prepare()
  if(page==='bench')await Lab.prepare()
- if(page==='layout')await prepareLayout(Eda.drawing())
+ if(page==='layout'||page==='schematic')await prepareLayout(page==='layout'?'board':'schematic')
  if(page==='motion')await Motion.prepare()
  if(page==='tables')await Tables.prepare()
- if(['board','layout'].includes(page)&&!S.board&&S.doc.revision.summary.board)S.board=await api('board',current())
+ if(page==='board'&&!S.board&&S.doc.revision.summary.board)S.board=await api('board',current())
  if(page==='events')S.events=await api('events',{p:S.p})
  if(page==='evidence'){S.record=await api('evidence',current());S.chosenProof=key}
  if(page==='members')S.members=await api('members')
@@ -436,10 +438,10 @@ const tasks={
    alertBar(blank?'新建方案后即可编辑源码，也可从编辑菜单定义需求和功能。':'已创建初始版本，源文件保持不变。')
  },
  'open':({id})=>loadDoc(id),
- 'switch':({b})=>loadDoc(S.p,b,null,BenchUI.inside(S.page)||['editor','workflow','bench','assistant','topology','params','board','files','objects','history'].includes(S.page)?S.page:'home'),
+ 'switch':({b})=>loadDoc(S.p,b,null,BenchUI.inside(S.page)||['editor','workflow','bench','assistant','topology','params','board','files','objects','history','schematic','layout'].includes(S.page)?S.page:'home'),
  'bench-version':({b,r})=>loadDoc(S.p,b,r,'bench'),
  'pin-locate':async({key,file})=>{await Diagram.prepare({file,view:'#interconnection',depth:0},false);Diagram.focusQualified(key);closeDialog();S.page='topology';draw(false)},
- 'checkout':({r})=>loadDoc(S.p,S.doc.history.find(v=>v.id===r).branch,r,['editor','topology','history','storage','files'].includes(S.page)?S.page:'home'),
+ 'checkout':({r})=>loadDoc(S.p,S.doc.history.find(v=>v.id===r).branch,r,['editor','topology','history','storage','files','schematic','layout'].includes(S.page)?S.page:'home'),
  'fork':({resume,key})=>{
    F.nameForm()
    if(resume==='design'||resume==='assign')Object.assign($('#modal [data-do=do-fork]').dataset,{resume,key:key||''})
@@ -449,7 +451,7 @@ const tasks={
    const boardTarget=S.page==='board'&&$('#pair-editor')?.open?state().net:''
    const edaRestore=Eda.bookmark(true)
    const y=await api('fork',{...current(),name:F.val('entry')})
-   const page=BenchUI.inside(S.page)||['editor','workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
+   const page=BenchUI.inside(S.page)||['editor','workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout','schematic'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
    const designTarget=resume==='assign'?state().requirements.key:'',actionTarget=resume==='assign'?state().activities.key:''
    await opened(y,page,{boardTarget,designTarget,actionTarget,edaRestore})
    if(resume==='assign')resumeAssignment(key)
@@ -710,7 +712,3 @@ setInterval(async()=>{
  }catch{}finally{checking=false}
 },4000)
 session().catch(e=>{$('#app').innerHTML='<div class="startup">'+E(e.message)+'</div>'})
-
-
-
-

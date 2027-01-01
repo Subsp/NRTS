@@ -1,5 +1,5 @@
 import {diagnosis,diagnosisActions,bindDiagnosis} from './diagnosis.js'
-import {boardActions,bindSheet} from './board-probe.js'
+import {boardActions} from './board-probe.js'
 import {bindCockpit,cockpitActions,clearCockpit} from './cockpit.js'
 import {S,$,alertBar,closeDialog,button} from './ui.js'
 import {pairContent,pairActions,selectPair} from './pairs.js'
@@ -82,7 +82,7 @@ function actions({go,draw,loadDoc,preview,opened}){
  return tasks
 }
 function bind(draw){
- bindCockpit(draw);bindSheet();bindDiagnosis(draw);bindPath()
+ bindCockpit(draw);bindDiagnosis(draw);bindPath()
  if(S.doc)remember(S.page)
  const query=$('[data-nx-search]')
  if(query)query.addEventListener('input',e=>{

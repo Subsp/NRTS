@@ -74,65 +74,22 @@ function boardProbe(rows,file){
  ${location({file,line:t.line})}</div></div></section>`
 }
 const traceButton=t=>button('nx-net','追线','pin','link',data('net',keyOf(t)))
-function hasLayout(){
- const f=S.doc?.revision.files
- return !!(S.session?.electronics&&f?.['Board.svg']&&f?.['Circuit.sysml'])
+function hasLayout(view='board'){
+ const files=S.doc?.revision.files
+ const name=view==='schematic'?'Schematic.svg':'Board.svg'
+ return !!(S.session?.electronics&&files?.['Circuit.sysml']&&files[name])
 }
-async function prepareLayout(view='board'){
- if(!hasLayout())throw new Error('当前版本没有可读取的 PCB 配图。')
+async function prepareLayout(view){
+ if(!['board','schematic'].includes(view)||!hasLayout(view))throw new Error('本版没有可读取的对应图纸。')
  const ctx=state(),scope=ctx.key,r=S.r,p=S.p
- async function load(which){
-  const file=which==='board'?'Board.svg':'Schematic.svg'
-  const entry=S.doc.revision.files[file]
-  if(!entry)throw new Error('本版本未附带此图。')
-  const figure=await api('designFigure',{p,r,view:which})
-  if(S.r!==r||S.p!==p||state().key!==scope)throw new Error('版本已切换，请重新打开板图。')
-  if(figure.sha!==entry.sha||figure.name!==file)throw new Error('配图摘要与版本清单不一致。请核对原件。')
-  return {...figure,view:which}
- }
- const sheets=await Promise.all((view==='both'?['schematic','board']:[view]).map(load))
- ctx.figure={view,sheets,scale:1}
-}
-function scaleSheet(step,point){
- const fig=state().figure
- if(!fig)return
- const scale=step===0?1:Math.min(8,Math.max(1,fig.scale*Math.pow(1.25,step)))
- for(const host of document.querySelectorAll('.ep-sheet')){
-  const world=host.querySelector('.ep-sheet-world')
-  const rect=host.getBoundingClientRect(),at=point?.currentTarget===host
-  const x=at?point.clientX-rect.left:host.clientWidth/2,y=at?point.clientY-rect.top:host.clientHeight/2
-  const ratio=scale/fig.scale
-  const left=(host.scrollLeft+x)*ratio-x,top=(host.scrollTop+y)*ratio-y
-  world.style.width=world.style.height=scale*100+'%'
-  host.scrollTo(left,top)
- }
- fig.scale=scale
- if($('#nx-zoom-label'))$('#nx-zoom-label').textContent=Math.round(scale*100)+'%'
-}
-function bindSheet(){
- const hosts=[...document.querySelectorAll('.ep-sheet')]
- if(!hosts.length)return
- const fig=state().figure
- hosts.forEach((host,i)=>{
-  const world=host.querySelector('.ep-sheet-world'),doc=fig.sheets[i]
-  world.style.width=world.style.height=fig.scale*100+'%'
-  host.scrollTo(doc.left||0,doc.top||0)
-  host.onscroll=()=>{doc.left=host.scrollLeft;doc.top=host.scrollTop}
-  host.addEventListener('wheel',e=>{
-   if(!e.ctrlKey&&!e.metaKey)return
-   e.preventDefault();scaleSheet(Math.sign(-e.deltaY),e)
-  },{passive:false})
-  host.onpointerdown=e=>{
-   if(e.button!==0||fig.scale<=1)return
-   const x=e.clientX+host.scrollLeft,y=e.clientY+host.scrollTop
-   host.onpointermove=p=>{
-    if(p.pointerId!==e.pointerId||!(p.buttons&1)||Math.hypot(p.clientX-e.clientX,p.clientY-e.clientY)<4)return
-    host.setPointerCapture(e.pointerId)
-    host.scrollTo(x-p.clientX,y-p.clientY)
-   }
-   host.onpointerup=host.onlostpointercapture=()=>{host.onpointermove=null}
-  }
- })
+ const file=view==='board'?'Board.svg':'Schematic.svg',entry=S.doc.revision.files[file]
+ // The two documents never share their selection, search results or viewport.
+ ctx.drawings??=new Map()
+ if(ctx.drawings.get(view)?.sha===entry.sha)return
+ const figure=await api('designFigure',{p,r,view})
+ if(S.r!==r||S.p!==p||state().key!==scope)throw new Error('版本已切换，请重新打开图纸。')
+ if(figure.sha!==entry.sha||figure.name!==file)throw new Error('配图摘要与版本清单不一致。请核对原件。')
+ ctx.drawings.set(view,{...figure,view})
 }
 function boardActions(draw){
  function choose({net},switchLayout){
@@ -157,9 +114,8 @@ function boardActions(draw){
  }
  return {
   'nx-net':x=>choose(x,false),
-  'nx-other':x=>choose(x,true),
-  'nx-zoom':({scale})=>scaleSheet(Number(scale))
+  'nx-other':x=>choose(x,true)
  }
 }
 
-export {boardFile,boardDetails,mappedTrace,boardProbe,traceButton,boardActions,hasLayout,prepareLayout,bindSheet,keyOf}
+export {boardFile,boardDetails,mappedTrace,boardProbe,traceButton,boardActions,hasLayout,prepareLayout,keyOf}

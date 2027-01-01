@@ -2,9 +2,9 @@
 // the assistant becomes a drawer; never resize the diagram to zero.
 import {SplitView} from './monaco/split.js'
 
-export function mountSplit(root,canvas,dock,user){
- const key='nrts:eda:split:1:'+user,min=316
- let preferred=368,requested=null,forced=null,width=0,mode='',size=0
+export function mountSplit(root,canvas,dock,user,{drawing=false}={}){
+ const key=(drawing?'nrts:eda:properties:1:':'nrts:eda:split:1:')+user,min=drawing?270:316,initial=drawing?310:368
+ let preferred=initial,requested=null,forced=null,width=0,mode='',size=0
  try{
   const saved=JSON.parse(localStorage.getItem(key))
   if(Number.isFinite(saved?.width))preferred=Math.max(min,Math.min(600,saved.width))
@@ -25,9 +25,11 @@ export function mountSplit(root,canvas,dock,user){
  const show=()=>width>=824?requested!==false:drawer
  function status(){
   for(const btn of root.querySelectorAll('[data-eda="dock"]'))btn.setAttribute('aria-pressed',String(show()))
+  const right=root.querySelector('#ld-right-toggle')
+  if(right)right.setAttribute('aria-pressed',String(show()))
   sash.hidden=mode!=='split';sash.tabIndex=sash.hidden?-1:0
   sash.setAttribute('role','separator')
-  sash.setAttribute('aria-label','板图与助手的分隔条')
+  sash.setAttribute('aria-label',drawing?'画布与右侧面板的分隔条':'板图与助手的分隔条')
   sash.setAttribute('aria-orientation','vertical')
   sash.setAttribute('aria-valuenow',String(Math.round(width-size)))
   sash.setAttribute('aria-valuemin',String(width-clamp(width)))
@@ -52,10 +54,10 @@ export function mountSplit(root,canvas,dock,user){
   if(width<824)drawer=open
   else{requested=open;save()}
   arrange()
-  if(!open)root.querySelector('[data-eda="dock"]')?.focus({preventScroll:true})
+  if(!open)root.querySelector('[data-eda="dock"],#ld-right-toggle')?.focus({preventScroll:true})
   else if(mode==='drawer')dock.querySelector('[data-eda="close"]')?.focus({preventScroll:true})
  }
- const reset=()=>{preferred=368;save();arrange()}
+ const reset=()=>{preferred=initial;save();arrange()}
  split.onDidSashChange(()=>{preferred=Math.round(split.getViewSize(1));save();status()})
  split.onDidSashReset(reset)
  sash.addEventListener('keydown',e=>{

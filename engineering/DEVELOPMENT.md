@@ -17,11 +17,17 @@
 
 [editor.py](v2/nrts/engineering/editor.py) 为每个登录会话、标签、工程版本和文件隔离本机 OpenSysML 语言服务，限量保留空闲实例。编辑请求只能同步草稿和执行列出的语言查询。图面复用现有 OpenSysML 面板，保存仍走原有的变更预览、确认和版本校验。右栏复用工程助手请求与授权。浏览器回归覆盖默认分栏和拖动，后端验证见 [test_editor.py](tests/test_editor.py)，布局规则见 [test_editor.mjs](tests/test_editor.mjs)。
 
-### 板图追线与换脚审查
+### 原理图、PCB 布局与板图追线
 
-在含有配对板图的工程中打开「视图 → 板图追线」。有 `Circuit.sysml` 和 `Board.svg` 的工程可用「视图 → PCB 布局」，附带 `Schematic.svg` 时可切到双图。也可按 Ctrl / ⌘ + K 搜索「AI EDA」。两处共用[板级工作区](v2/nrts/engineering/web/eda-workbench.js)、可拖动的助手栏和当前选择。状态机通过原有独立视图使用。
+拥有工程和电子设计资料读取权限的用户，在「视图」中可按当前版本的文件分别打开「原理图」与「PCB 布局」，也可按 Ctrl / ⌘ + K 搜索「AI EDA」。两个入口分别需要 `Circuit.sysml` 配合 `Schematic.svg` 或 `Board.svg`。每次只载入当前图纸并检查文件摘要。当前版本内切换标签会分别记住选择、缩放、平移、搜索和助手输入草稿。同名位号和网络不会触发跨图定位。状态机继续使用独立视图。
 
-[换脚对照](v2/nrts/engineering/web/eda-canvas.js)的信号配色和前后对照借鉴 [KiCad Pilot 的 ui.html](https://github.com/Ssbullock/kicad-pilot/blob/main/ui.html)，保留 [MIT 许可](v2/nrts/engineering/web/KiCad-Pilot.LICENSE.txt)。归网由 D00 适配器从配对原件读取。图纸使用只读图像，命中层只复制几何数据。唯一版图中完整匹配的端点组可联动，标记不明确时请核对原件。
+[图纸工作区](v2/nrts/engineering/web/eda-drawing.js)采用嘉立创 EDA 专业版的[基本操作](https://prodocs.lceda.cn/cn/private/designer/basic-operations.html)与[图页导航](https://prodocs.lceda.cn/cn/schematic/side-panel-left-page/)习惯。左侧工程树双击打开，顶部标签单击切换。左侧[元件列表](https://prodocs.lceda.cn/cn/pcb/side-panel-left-component/)单击选中，双击放大定位。[网络列表](https://prodocs.lceda.cn/cn/pcb/side-panel-left-net/)单击居中，双击放大。滚轮围绕指针缩放，右键拖动平移。右键点击对象打开菜单，K 适应全部。PCB 中选焊盘后按 H 高亮所在网络，Shift + H 清除。原理图选引脚后按 Shift + H 高亮，Esc 取消。列表选中是临时的，菜单与快捷键的[持续高亮](https://prodocs.lceda.cn/cn/schematic/view-highlight-net/)允许在同一张图上继续查看其他对象。按引脚名或焊盘编号搜索可直接显示命中行。
+
+[对象索引](v2/nrts/engineering/web/eda-artwork.js)只使用存档 SVG 中带 `data-ref`、`data-pin`、`data-net` 的几何分组。底图经图像元素显示，可点击区域仅复用数值几何。无标记时仍可查阅原图，标题和相似名称不构成对象绑定依据。右侧的[属性](v2/nrts/engineering/web/eda-inspector.js)和工程助手共享一个可调宽面板。助手可引用当前文档和所选对象名称，发问须逐轮授权。
+
+原理图中元件本体和 `Circuit.sysml` 所属对象均唯一时可查看模型属性。编辑沿用现有权限、独立方案、预演和保存确认。带 `data-ref` 和完整 `data-parameter` 键的数值文本可按已保存模型更新显示，原件标注留在属性栏。未绑定的标注仍按存档显示。模型编辑不会重新布线，也不会重写存档图片。原生图上只有文本标称值时，按原件只读展示。底部的未提交计数可定位到其他改过的元件。属性栏一次只预演当前元件，其他草稿在同一方案保存后按原参数、底值和权限重新核对。草稿保存在浏览器内存中。
+
+有配对板图时，可在「视图 → 板图追线」核对 D00 归网。[换脚对照](v2/nrts/engineering/web/eda-canvas.js)的信号配色和前后对照借鉴 [KiCad Pilot 的 ui.html](https://github.com/Ssbullock/kicad-pilot/blob/main/ui.html)，保留 [MIT 许可](v2/nrts/engineering/web/KiCad-Pilot.LICENSE.txt)。
 
 右栏中的工具回执按当前工程、方案、版本、文件、版图、网络和焊盘记录定位。助手文本无法创建操作。互换的两个端点按组决定，独立参数可逐项保留。只有保留项进入原有预演流程，保存须再确认。换脚会更新方案里的配对归网与模型，铜线、电气性能和存档配图需要另行核对。可单独运行 `node --test tests/test_eda.mjs` 检查[审查逻辑](tests/test_eda.mjs)。
 

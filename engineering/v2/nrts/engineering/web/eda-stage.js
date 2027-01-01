@@ -1,7 +1,6 @@
-import {artwork,partsOf,marks} from './eda-artwork.js'
-import {S,E,I,fmt,opt,data,button,square,can,head,ver,badge} from './ui.js'
-import {state,location,pageBtn} from './station.js'
-import {hasLayout,boardFile} from './board-probe.js'
+import {S,E,I,fmt,opt,data,button,can,head,ver} from './ui.js'
+import {location} from './station.js'
+import {boardFile} from './board-probe.js'
 import {board as sourceRecords} from './modules.js'
 import {ruleList} from './panels.js'
 import {traceKey,signalKey,findMatches,previewing} from './eda-review.js'
@@ -34,38 +33,21 @@ function explorer(c){
  ${c.index.pairs.size?action('options','换脚候选　'+c.index.pairs.size,'swap','','ep-library'):''}</aside>`
 }
 function tools(c){
- const inLayout=S.page==='layout'
  const tab=(key,label,icon,on)=>action('view',label,icon,key,'ep-view',`aria-pressed="${on}"`)
  return `<div class="ep-bar">
  ${button('nav','工程','files','ep-tree','title="显示工程资源管理器"')}
  ${S.board?compact('nets','显示或隐藏网络列表','sideLeft','','aria-pressed="'+(!c.hiddenNets)+'"'):''}
  <div class="ep-tabs">
- ${S.board?tab('graph','归网图','graph',!inLayout&&!c.records):''}
- ${hasLayout()?tab('board','PCB','pcb',inLayout&&state().figure?.view==='board')+
-  (S.doc.revision.files['Schematic.svg']?(tab('schematic','原理图','circuit',inLayout&&state().figure?.view==='schematic')+tab('both','双图','sideLeft',inLayout&&state().figure?.view==='both')):''):''}
- ${S.board?tab('records','原件记录','source',!inLayout&&c.records):''}
+ ${S.board?tab('graph','归网图','graph',!c.records):''}
+ ${S.board?tab('records','原件记录','source',c.records):''}
  </div><span class="grow"></span>
  ${c.review.items.size? action('open-review','审查 '+c.review.items.size,'diff','','ep-count'):''}
  ${action('dock','助手','assistant','','ep-dock-btn','title="显示或隐藏工程助手"')}
  </div>`
 }
-function zoomBar(c,drawing=false){
- const v=drawing?state().figure.scale:c.zoom
- const zoom=(val,label,icon)=>drawing?square('nx-zoom',label,icon,data('scale',val)):compact('zoom',label,icon,String(val))
- return `<div class="ep-zoom">${zoom(-1,'缩小','minus')}<output id="${drawing?'nx-zoom-label':'ep-scale'}">${Math.round(v*100)}%</output>${zoom(1,'放大','plus')}${zoom(0,'适应窗口','fit')}</div>`
-}
-function drawingPanel(c){
- const f=state().figure,sheets=partsOf(f),pick=c.artChoice
- const hot=sheets.some(s=>marks(s,c.index).items.length)
- const label=pick?pick.label:c.selected&&hot&&sheets.some(s=>marks(s,c.index).items.some(i=>i.trace&&i.net===c.selected.net))?c.selected.net:''
- return `<div class="ep-drawing">
- <div class="ep-caption">${I('files',15)}<b>${sheets.length===2?'原理图与 PCB':E(sheets[0].name)}</b>${badge('存档只读','blue')}
- <span class="grow"></span>${zoomBar(c,true)}</div>
- ${artwork(c,f)}
- <div class="ep-caption"><span title="${E(sheets.map(v=>v.name+' · '+v.sha).join(' / '))}">${I('check',15)} 摘要相符</span>
- ${label?`<strong class="ep-art-label">${E(label)}</strong>`:hot?'<span>选取图中标记</span>':''}
- <span class="grow"></span>${c.selected&&(!pick||pick.trace)?action('view','归网图','route','graph'):''}${pageBtn('files','工程原件','files')}</div>
- </div>`
+function zoomBar(c){
+ const zoom=(val,label,icon)=>compact('zoom',label,icon,String(val))
+ return `<div class="ep-zoom">${zoom(-1,'缩小','minus')}<output id="ep-scale">${Math.round(c.zoom*100)}%</output>${zoom(1,'放大','plus')}${zoom(0,'适应窗口','fit')}</div>`
 }
 function graphPanel(c){
  const {index,selected:t,review:r}=c
@@ -91,7 +73,7 @@ function graphPanel(c){
  </div>`
 }
 function detailBar(c){
- const t=c.selected,isDrawing=S.page==='layout'
+ const t=c.selected
  const tab=(key,label,icon)=>action('detail',label,icon,key,'',`aria-pressed="${c.detail===key}"`)
  const n=S.board?.failed_rules||0
  const mark=S.doc.revision.meta.board?.changes
@@ -99,19 +81,12 @@ function detailBar(c){
  return `<section class="ep-info ${c.collapsed?'ep-shut':''}">
  <header>${t?tab('pads','端点 '+c.index.signals.get(signalKey(t)).pads.length,'pin'):''}
  ${S.board?tab('checks','检查'+(n?' '+n:''),'shield'):''}
- ${isDrawing?tab('source','图纸','files'):''}${status}<span class="grow"></span>
+ ${status}<span class="grow"></span>
  ${compact('collapse',c.collapsed?'展开详情':'收起详情',c.collapsed?'up':'down')}</header>
  ${c.collapsed?'':`<div class="ep-detail">${details(c)}</div>`}</section>`
 }
 function details(c){
- const t=c.selected,files=S.doc.revision.files
- if(c.detail==='source'||!S.board){
-  const binding=['Board.epro2','Circuit.sysml','handoff.json'].every(k=>files[k])&&head()&&S.doc.branch.state==='open'
-  return `<p>存档图面不随换脚预览变化。请在归网图核对模型连接，几何修改需另行复核。</p>
-  <div class="ep-cross">${binding?button('open-binding','核对逐脚绑定','pin','small major'):''}
-  ${pageBtn('bench','电路试验','circuit')}${pageBtn('topology','拓扑','graph')}
-  ${S.session.archiveInstalled?pageBtn('electronics','规则检查','shield'):''}</div>`
- }
+ const t=c.selected
  if(!t||c.detail==='checks'){
   return `<div class="ep-rules">${ruleList(S.board.checks)}${ruleList(S.board.rules)}
    <p>${E(S.board.rules_note)}</p>${button('checks','本版判据','shield','small')}</div>`
@@ -130,6 +105,6 @@ export function stageView(c){
  const main=records?`<div class="ep-original">${sourceRecords()}</div>`:
   `<div class="ep-area${c.hiddenNets?' ep-no-tree':''}${c.networkDrawer?' ep-with-drawer':''}">
    ${S.board?explorer(c):''}
-   <div class="ep-work">${S.page==='layout'?drawingPanel(c):graphPanel(c)}${detailBar(c)}</div></div>`
+   <div class="ep-work">${graphPanel(c)}${detailBar(c)}</div></div>`
  return tools(c)+main
 }

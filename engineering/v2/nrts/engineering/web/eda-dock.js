@@ -15,10 +15,6 @@ export function welcome(c){
  const pair=index.pairFor(t)
  const able=can('export')&&head()
  const prompt=(key,label,icon)=>action('prompt',label,icon,key,'ep-suggestion')
- if(c.artChoice&&!c.artChoice.trace)return `<div class="ep-intro">
- <small>${I('pin',15)} 当前图纸标记</small><h3>${E(c.artChoice.label)}</h3>
- <p>标记来自存档图面，尚未与唯一的模型端点配对。请核对原件。</p>
- ${button('checks','查看本版判据','shield','ep-suggestion')}</div>`
  if(!t)return `<div class="ep-intro"><strong>${I('board')} 核对本版图纸</strong><p>当前只有存档配图。可查看工程原件和模型，缺少配对归网时无法从图像判断引脚连接。</p>
  ${able?prompt('model','检查模型约束','shield'):''}${button('checks','查看本版判据','shield','ep-suggestion')}</div>`
  const {pads}=index.signals.get(signalKey(t))
@@ -95,7 +91,6 @@ export function submitBar({review:r}){
 
 export function references(c){
  if(!can('export')||!head())return ''
- if(c.artRef&&S.session.electronicsExport)return `<div class="ep-tokens"><span>${E(c.artRef.name+' · '+c.artRef.label)} ${compact('remove-art','移除图纸引用','close')}</span></div>`
  if(!c.index.signals.size)return ''
  const pins=c.refs.map(key=>c.index.traces.get(key)).filter(Boolean)
  return `<div class="ep-tokens">
@@ -106,7 +101,6 @@ export function references(c){
 }
 export function compose(c,text){
  if(!text.trim())return ''
- if(S.page==='layout'&&c.artRef&&S.session.electronicsExport)return `[${ver(S.r)} 图纸标记 ${c.artRef.name} · ${c.artRef.label}，归网未核对]\n\n${text}`
  const chosen=c.refs.map(key=>c.index.traces.get(key))
  if(!chosen.length)return text
  if(chosen.some(x=>!x))throw new Error('引用已过期，请重新选择信号。')

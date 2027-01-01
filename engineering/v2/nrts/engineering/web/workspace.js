@@ -13,7 +13,7 @@ import {available as tablesReady} from './tables.js'
 const titles={
  editor:['源码与拓扑','code'],
  topology:['系统拓扑','graph'],pairs:['双对象关系','cable'],issues:['链路诊断','scan'],params:['关联参数','model'],
- requirements:['需求追溯','shield'],activities:['功能与动作流','route'],board:['板图追线','route'],layout:['PCB 布局','pcb'],
+ requirements:['需求追溯','shield'],activities:['功能与动作流','route'],schematic:['原理图','circuit'],layout:['PCB 布局','pcb'],board:['板图追线','route'],
  motion:['状态与波形','pulse'],history:['版本与审查','branches'],members:['成员与权限','users'],
  home:['工程摘要','home'],workflow:['工作记录','review'],assistant:['工程助手','assistant'],objects:['对象目录','box'],files:['工程原件','files'],
  branches:['独立方案','branches'],reviews:['合稿审查','review'],evidence:['复核依据','shield'],events:['操作记录','log'],storage:['共享仓库','storage'],
@@ -28,6 +28,7 @@ const visible=k=>{
  switch(k){
   case 'board':return !!S.doc.revision.summary.board
   case 'layout':return hasLayout()
+  case 'schematic':return hasLayout('schematic')
   case 'bench':return !!S.session.electronics
   case 'tables':return tablesReady()
   case 'motion':return motionReady()
@@ -41,7 +42,7 @@ const visible=k=>{
 }
 const sections=[
  ['系统模型','MODEL',['editor','topology','requirements','activities']],
- ['板图与试验','DESIGN',['board','layout','motion','tables']],
+ ['板图与试验','DESIGN',['schematic','layout','board','motion','tables']],
  ['工程协作','TEAM',['history','members']]
 ]
 const project=()=>S.doc?.project
@@ -57,10 +58,10 @@ function rail(){
   const action=(id,txt,ic)=>`<button data-pane="${id}" title="${txt}" aria-label="${txt}">${I(ic,21)}</button>`
   const link=k=>visible(k)?icon('page',...titles[k],data('page',k)):''
   return `<div id="ws-icons">${action('explorer','工程资源管理器','files')}${icon('ws-search','搜索命令或对象','search')}
-   ${link('history')}${link('topology')}${link('issues')}${link('board')}${link('motion')}
+   ${link('history')}${link('topology')}${link('issues')}${link('schematic')}${link('layout')}${link('board')}${link('motion')}
    <div class="grow"></div>${action('ai','显示或隐藏工程助手','assistant')}${icon('tool-settings','智能体工具设置','settings')}</div>`
  }
- const rows=project()?['editor','topology',...['board','layout','motion'].filter(visible),'history']:[]
+ const rows=project()?['editor','topology',...['schematic','layout','board','motion'].filter(visible),'history']:[]
  return `<div id="ws-icons">${icon('projects','工程中心','files','',!project()?'active':'')}
  ${rows.map(k=>icon('page',...titles[k],data('page',k),navTitle(S.page)===k?'active':'')).join('')}
  ${project()?`<hr>${icon('page','工程助手','assistant',data('page','assistant'),S.page==='assistant'?'active':'')}`:''}
@@ -100,10 +101,11 @@ function diagnosticsLink(){
 function tabs(){
  if(!project())return ''
  const k=S.page
- const primary=k==='topology'
+ const primary=k==='topology',drawing=k==='schematic'||k==='layout'
  const tab=(id,active)=>`<button data-do="page" data-page="${id}" class="ws-tab ${active?'active':''}" ${active?'aria-current="page"':''}>${I(titles[id][1],16)}${titles[id][0]}</button>`
  return `<div id="ws-tabs">${tab('editor',false)}${tab('topology',primary)}
- ${!primary?tab(k,true)+icon('page','关闭当前视图，回到拓扑','close',data('page','topology'),'ws-close'):''}
+ ${drawing?['schematic','layout'].filter(visible).map(id=>tab(id,k===id)).join(''):''}
+ ${!primary&&!drawing?tab(k,true)+icon('page','关闭当前视图，回到拓扑','close',data('page','topology'),'ws-close'):''}
  <div id="ws-return"></div><div class="grow"></div>${!['issues','params'].includes(k)?diagnosticsLink():''}
  ${icon('ws-menu','可用视图','more',data('key','view'))}</div>`
 }
@@ -132,7 +134,7 @@ function menuItems(key){
  const items={
  file:()=>button('projects','工程中心','files')+(admin()?button('import','新建或导入工程','upload')+button('catalog','从样本建立副本','plus'):'')+view('files')+(can('export')?button('download','导出工程','download'):''),
  edit:()=> (can('branch')?button('fork','新建独立方案','branches'):'')+view('pairs','对照两端并改接')+view('issues','检查与修改参数')+view('objects')+view('editor','编辑模型原文')+button('ws-design','需求与功能建模','route'),
- view:()=>view('editor')+view('topology')+view('pairs')+view('issues')+view('requirements')+view('activities')+view('board')+view('layout')+view('motion')+view('tables')+view('home')+view('workflow'),
+ view:()=>view('editor')+view('topology')+view('pairs')+view('issues')+view('requirements')+view('activities')+view('schematic')+view('layout')+view('board')+view('motion')+view('tables')+view('home')+view('workflow'),
  tools:()=>view('assistant')+view('bench')+view('device')+view('electronics')+(project()?button('checks','本版复核','review'):'')+button('tool-settings','智能体工具设置','settings'),
  team:()=>view('history')+view('branches')+view('reviews')+view('evidence')+view('members')+view('events')+view('storage'),
  help:()=>button('wayfinder','查看操作路径','go')+button('about','本机检查与权限','shield')+button('ws-search','搜索命令或对象','search')
@@ -146,7 +148,8 @@ function quickFind(){
  const index=project()&&context()
  const aliases={
   board:'AI EDA AIEDA 归网 查线 换脚 信号 板级设计',
-  layout:'AI EDA AIEDA 板级设计'+(S.doc?.revision.files['Schematic.svg']?' 原理图 双图':'')
+  schematic:'AI EDA AIEDA 电路图 Schematic',
+  layout:'AI EDA AIEDA 板级设计 焊盘'
  }
  let active=0
  function mark(i){

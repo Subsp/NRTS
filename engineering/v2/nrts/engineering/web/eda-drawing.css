@@ -1,0 +1,147 @@
+/* Document area, tool strip, object lists and property grid. */
+#eda-shell.ld-drawing{
+ --ld-ink:#293640;--ld-line:#d3dade;--ld-head:#eff2f4;--ld-muted:#63747e;--ld-active:#ffedaf;
+ color:var(--ld-ink);font-size:13px
+}
+#eda-shell.ld-drawing :where(#ld-explorer,.ld-tabs,.ld-tools,#ld-properties,#ld-bottom) button{
+ min-height:26px;min-width:0;height:auto;border:1px solid transparent;box-shadow:none;
+ padding:4px 8px;border-radius:3px;background:none;color:inherit;gap:6px;
+ letter-spacing:0;font:500 13px/1.35 var(--nr-font);white-space:nowrap
+}
+#eda-shell.ld-drawing button:disabled{cursor:default}
+#eda-shell.ld-drawing button.major{background:var(--ep-accent);border-color:#efbf30;color:#202729;font-weight:600}
+#eda-shell.ld-drawing button:not(:disabled):hover{background:#e6ecee;color:#1e2b36}
+#eda-shell.ld-drawing button.major:not(:disabled):hover{background:#ffe379}
+#eda-shell.ld-drawing :is(button,summary)>svg{flex:none}
+#eda-shell.ld-drawing .ld-tabs,#eda-shell.ld-drawing .ld-tools,.ld-actions,.ld-edit,.ld-pin-row,.ld-root,.ld-line,.ld-count,.ld-log,.ld-search{
+ display:flex;align-items:center;min-width:0
+}
+.ld-tools{background:#fff;border-bottom:1px solid var(--ld-line);min-height:39px;padding:4px 9px;gap:3px;flex:none}
+#eda-shell.ld-drawing .ld-tools button{width:30px;height:28px;justify-content:center;padding:2px;flex:none}
+#eda-shell.ld-drawing .ld-tools button[aria-pressed=true]{background:#e8edf0}
+.ld-tools i{border-right:1px solid var(--ld-line);height:20px;margin:0 6px}
+.ld-tools output{width:47px;text-align:center;flex:none;font:500 12px var(--nr-code)}
+.ld-tools small{display:flex;align-items:center;gap:6px;color:var(--ld-muted);padding:0 10px;font-size:12px;white-space:nowrap}
+.ld-desk,.ld-center,#ld-explorer,#ld-left-content,#ld-chat{display:flex;min-height:0;min-width:0;position:relative;flex:1}
+.ld-center,#ld-explorer,#ld-left-content,#ld-chat{flex-direction:column}
+#ld-explorer{flex:none;width:clamp(221px,21cqw,282px);border-right:1px solid var(--ld-line);background:#fff}
+#eda-shell.ld-drawing .ld-tabs{border-bottom:1px solid var(--ld-line);min-height:36px;padding:0 6px;background:#f6f8fa;gap:0;flex:none}
+#eda-shell.ld-drawing .ld-tabs button{padding:0 11px;height:35px;border-radius:0;justify-content:center;color:#53626d;font-size:13px}
+#eda-shell.ld-drawing .ld-tabs button[aria-pressed=true]{box-shadow:inset 0 -3px #eab716;color:#18242d;background:#fff;font-weight:650}
+#eda-shell.ld-drawing .ld-tabs button[aria-label]{width:24px;padding:0}
+.ld-project,.ld-list,#ld-properties{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin}
+.ld-group{margin:0;border:0;padding:0;background:white}
+.ld-group>summary{border-block:1px solid var(--ld-line);display:flex;align-items:center;min-height:31px;padding:5px 10px;gap:6px;cursor:pointer;list-style:none;background:var(--ld-head);font:600 12.5px/1.45 var(--nr-font);color:#354551}
+.ld-group:not([open])>summary svg{transform:rotate(-90deg)}
+.ld-group>summary::-webkit-details-marker{display:none}
+.ld-group:first-child>summary{border-top:none}
+.ld-project .ld-group{padding-bottom:5px}
+.ld-project .ld-group:not([open]){padding-bottom:0}
+.ld-root{gap:7px;padding:10px 8px 5px 13px}
+.ld-root b,.ld-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ld-root b{font-weight:590}
+.ld-root svg{color:#967510;flex:none}
+.ld-files{position:relative}
+.ld-files:before{content:'';position:absolute;left:20px;top:0;bottom:16px;border-left:1px solid #cbd5d8}
+#eda-shell.ld-drawing .ld-project button{
+ display:flex;align-items:center;padding:6px 10px 6px 14px;gap:8px;text-align:left;justify-content:flex-start;
+ min-height:30px;width:100%;font-size:12.5px;border:0;border-radius:0
+}
+#eda-shell.ld-drawing .ld-files button{padding-left:33px;position:relative}
+.ld-files button:before{content:'';position:absolute;left:20px;width:9px;border-top:1px solid #cbd5d8}
+.ld-files [data-doc=schematic] svg{color:#286297}
+.ld-files [data-doc=board] svg{color:#25715b}
+.ld-files small,.ld-count{color:var(--ld-muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.ld-files small{margin-left:auto}
+#eda-shell.ld-drawing button.ld-pointed{outline:1px dotted #718591;outline-offset:-2px}
+#eda-shell.ld-drawing :is(.ld-files button[aria-current=page],button.ld-item[aria-pressed=true]){
+ color:#202a32;background:var(--ld-active);box-shadow:inset 3px 0 #e9b408
+}
+.ld-search{margin:9px 9px 7px;padding:0 8px;gap:6px;border:1px solid #c3cdd3;border-radius:3px;color:var(--ld-muted)}
+#eda-shell .ld-search input{flex:1;border:0;box-shadow:none;outline:0;padding:0;font-size:12px;height:27px;min-height:27px;min-width:0}
+.ld-search:focus-within{border-color:#ae881d;box-shadow:0 0 0 1px #ffdc69}
+.ld-count{padding:3px 12px 5px}
+.ld-line{gap:2px;padding:0 5px}
+#eda-shell.ld-drawing .ld-line button[data-draw=unfold],.ld-line>i{width:22px;flex:none;padding:0;justify-content:center}
+#eda-shell.ld-drawing button.ld-item{justify-content:flex-start;gap:6px;flex:1;text-align:left;padding:4px 7px;font:500 12.5px/1.5 var(--nr-code);border-radius:2px}
+.ld-item svg{color:#667a87}
+.ld-item[data-entry^="net|"] svg{color:#177966}
+.ld-item small{margin-left:auto;color:#677982;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
+.ld-children{padding:1px 5px 4px 43px}
+#eda-shell.ld-drawing .ld-children .ld-item{width:100%;font-size:12px}
+#eda-shell.ld-drawing .ld-more{margin:8px}
+.ld-empty{margin:15px;color:var(--ld-muted);font-size:12.5px;line-height:1.65}
+#app.ws.ep-active #nx-sheet.ld-surface{
+ flex:1;position:relative;min-width:0;min-height:0;max-height:none;overflow:hidden;cursor:crosshair;
+ overscroll-behavior:contain;user-select:none;touch-action:none;background-color:#fafcfc;
+ background-image:radial-gradient(#d8e0e4 1px,transparent 1px);background-size:16px 16px
+}
+#app.ws.ep-active #eda-shell[data-sheet=board] #nx-sheet{background-color:#172129;background-image:radial-gradient(#33404c .9px,transparent 1px)}
+#app.ws.ep-active #nx-sheet.ld-moving,#nx-sheet.ld-moving *{cursor:grabbing!important}
+#nx-sheet .ld-world{position:absolute;top:0;left:0;transform-origin:0 0;background:transparent}
+#app.ws.ep-active #nx-sheet .ld-world :is(img,.ld-overlay){
+ position:absolute;inset:0;display:block;object-fit:contain;max-width:none;max-height:none;width:100%;height:100%;pointer-events:none;user-select:none
+}
+.ld-overlay .ld-mark>*:not(title){fill:transparent;stroke:transparent;stroke-width:5;vector-effect:non-scaling-stroke;pointer-events:all;cursor:pointer}
+.ld-overlay .ld-mark :is(path,line,polyline){fill:none;pointer-events:stroke;stroke-width:9}
+.ld-overlay .ld-mark:hover>*:not(title){stroke:#1b92c7;stroke-width:2}
+.ld-overlay .ld-mark.ld-hot>*:not(title){stroke:#f4a300;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.ld-overlay .ld-mark.ld-hot :is(rect,circle,polygon){fill:#ffda393f}
+#eda-shell[data-sheet=board] .ld-highlight-net img{filter:saturate(.38) brightness(.78)}
+#eda-shell[data-sheet=board] .ld-mark.ld-hot>*:not(title){stroke:#ffdf46}
+#eda-shell[data-sheet=board] .ld-highlight-net .ld-mark.ld-hot{filter:drop-shadow(0 0 1px #9c6800)}
+#eda-shell[data-sheet=board] .ld-mark.ld-hot :is(rect,circle,polygon){fill:#ffdf463f}
+.ld-overlay .ld-mark .ld-grip>*{
+ fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;vector-effect:non-scaling-stroke;cursor:pointer
+}
+#eda-shell.ld-drawing .ld-overlay .ld-mark.ld-current>*:not(title){stroke:#119ed1;fill:#1699d535}
+#eda-shell.ld-drawing .ld-overlay .ld-mark.ld-current :is(path,line,polyline){fill:none}
+#eda-shell.ld-drawing #ld-highlight[aria-pressed=true]{background:var(--ld-active)}
+#eda-shell.ld-drawing #ld-pending{
+ width:auto;padding-inline:7px;flex:0 1 auto;overflow:hidden;white-space:nowrap;font-size:12px;background:var(--ld-active)
+}
+#ld-bottom{border-top:1px solid var(--ld-line);background:white;max-height:32%;overflow:auto;flex:none}
+#eda-shell.ld-drawing #ld-bottom .ld-tabs{border-bottom:0;background:white}
+.ld-hint{color:#63727c;font-size:12px;white-space:nowrap;padding-right:9px}
+.ld-log{gap:8px;padding:9px 14px;border-top:1px solid var(--ld-line);font-size:12px;overflow-wrap:anywhere}
+.ld-log code{font:11px var(--nr-code);color:#647880}
+.ld-log svg{color:#26785d}
+#ld-properties{background:#f9fafb}
+.ld-prop{display:grid;grid-template-columns:minmax(82px,34%) 1fr;font-size:12.5px;border-bottom:1px solid #e4e8eb;min-height:32px;line-height:1.5}
+.ld-prop>span,.ld-prop>div{display:flex;align-items:center;overflow-wrap:anywhere;min-width:0;padding:5px 11px}
+.ld-prop>span{border-right:1px solid #e4e8eb;color:#5b6c76}
+.ld-prop>div{padding-block:3px}
+.ld-edit,.ld-pin-row{gap:7px;flex:1;flex-wrap:nowrap;overflow-wrap:anywhere;max-width:100%}
+.ld-edit b{font-weight:500}
+.ld-edit small{color:var(--ld-muted);font-size:12px;flex:none}
+#eda-shell .ld-edit input{height:26px;min-height:26px;min-width:0;flex:1;width:100%;padding:1px 6px;font:12.5px var(--nr-code);border:1px solid #bfccd4;box-shadow:none;border-radius:3px}
+#eda-shell .ld-edit input:focus{outline:1px solid #daaf1d;border-color:#eac135}
+.ld-pin-row{justify-content:space-between}
+.ld-pin-row span{min-width:0}
+#eda-shell.ld-drawing .ld-pin-row button{width:23px;flex:none;padding:0;justify-content:center}
+.ld-actions{flex-wrap:wrap;gap:6px;padding:9px 10px}
+.ld-actions:has([data-draw=preview]) .nx-origin{flex-basis:100%;justify-content:flex-start;text-align:left}
+#eda-shell.ld-drawing .ld-actions button{font-size:12px;gap:4px;padding:4px 6px}
+#eda-shell.ld-drawing .ld-actions .nx-origin{font-size:11.5px;padding:2px 0;white-space:normal}
+#eda-shell.ld-drawing .ld-link,#eda-shell.ld-drawing .nx-origin{color:#236596}
+#eda-shell.ld-drawing .ld-link{padding:1px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#eda-shell.ld-drawing #ld-chat .ide-head{flex-basis:34px}
+#ld-chat .ide-head>strong,#ld-chat .ide-head>[data-eda=close]{display:none}
+#ld-chat .ep-tokens b{display:flex;gap:5px;align-items:center;font-weight:500;padding:3px 6px;font-size:12px;overflow-wrap:anywhere}
+#ld-chat .ep-intro{margin:10px 0}
+@container stage (max-width:679px){
+ #ld-explorer{position:absolute;left:0;top:0;bottom:0;z-index:5;width:min(265px,90%);box-shadow:7px 0 18px #1c262d29}
+}
+@container stage (max-width:520px){
+ .ld-tools small,.ld-hint{display:none}
+ .ld-tools{gap:1px;padding:4px}
+ .ld-tools i{margin:0 2px}
+ .ld-log{flex-wrap:wrap}
+}
+#ld-popup{position:absolute;z-index:9;min-width:147px;border:1px solid #cdd5db;border-radius:4px;padding:4px 0;box-shadow:0 5px 17px #101d2633;background:#fff}
+#eda-shell #ld-popup button{display:flex;width:100%;border:0;background:transparent;font-size:13px;color:#263743;box-shadow:none;gap:11px;padding:7px 14px;border-radius:0;justify-content:flex-start}
+#eda-shell #ld-popup button:hover{background:#ffefb8}
+@container stage (max-width:354px){
+ #eda-shell.ld-drawing .ld-tools button{width:26px}
+ .ld-tools output{width:40px}
+}

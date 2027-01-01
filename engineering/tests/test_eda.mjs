@@ -6,7 +6,7 @@ import {
  operation,previewing,swapSignals,findMatches,fromReceipts,describe,
 } from '../v2/nrts/engineering/web/eda-review.js'
 import {netGraph,comparePins} from '../v2/nrts/engineering/web/eda-canvas.js'
-import {marksFor} from '../v2/nrts/engineering/web/eda-artwork.js'
+import {marksFor,catalogue,artwork,objectId,parametersFor,bindLabels,newView,zoomAt} from '../v2/nrts/engineering/web/eda-artwork.js'
 
 const hashes={archive_sha256:'a',model_sha256:'m'}
 function fixture(){
@@ -165,36 +165,105 @@ test('A repeated or missing pad or missing digest cannot enter a swap even if th
 function element(localName,attrs={},children=[]){
  return {localName,children,closest:()=>null,getAttribute:k=>attrs[k]??null,hasAttribute:k=>Object.hasOwn(attrs,k)}
 }
-function drawing(groups,b=fixture(),boards=['A']){
- const root=element('svg',{viewBox:'0 0 100 100'})
+function drawing(groups,attrs={}){
+ const root=element('svg',{viewBox:'0 0 100 100',...attrs})
  root.querySelectorAll=()=>groups
- const traces=b.traces.filter(t=>boards.includes(t.board))
- return marksFor({documentElement:root},indexBoard({...b,traces,boards})).items
+ return marksFor({documentElement:root})
 }
 const rect=()=>element('rect',{x:'1',y:'0',width:'12',height:'8',onclick:'ignored'})
+const ref=(name='R3')=>element('g',{'data-ref':name},[rect()])
+const pad=(name,net)=>element('g',{'data-ref':name.split('.')[0],'data-pin':name,'data-net':net},[rect()])
 const titled=title=>element('g',{},[{localName:'title',textContent:title},rect()])
-test('Only complete pin lists for a unique board can link an archived drawing to the model',()=>{
- const title='TEST_TX J1.1 → U1.1',b=fixture()
- assert.equal(drawing([titled(title)],b)[0].trace,traceKey(b.traces[0]))
- for(const invalid of ['TEST_TX','TEST_TX U1.1','TEST_TX J1.1 U1.1 U1.1','TEST_TX U1.2 J1.1']){
-  assert.equal(drawing([titled(invalid)]).length,0)
- }
- assert.equal(drawing([titled(title)],b,['A','B']).length,0)
- b.traces[0].ambiguous_records=[8]
- assert.equal(drawing([titled(title)],b).length,0)
+const entry=(index,kind,name)=>index.objects.get(objectId(kind,name))
+test('Drawing titles and board trace lists cannot create identities or infer links',()=>{
+ const result=drawing([titled('TEST_TX J1.1 → U1.1'),titled('R3'),titled('U1.2')])
+ assert.deepEqual(result.items,[])
+ assert.equal(catalogue(result).objects.size,0)
+ assert.equal(drawing([ref()],{transform:'scale(2)'}).items.length,0)
+ assert.equal(drawing([ref()],{viewBox:'0 0 0 24'}).items.length,0)
+ assert.equal(drawing([ref()],{preserveAspectRatio:'none'}).items.length,0)
 })
-test('An incomplete or ambiguous markup group stays selectable only as artwork',()=>{
- const group=pin=>element('g',{'data-net':'TEST_TX','data-pin':pin},[rect()])
- const both=[group('U1.1'),group('J1.1')]
- assert(!drawing(both.slice(0,1))[0].trace)
- assert(drawing(both).every(m=>m.trace))
- const b=fixture();b.traces[0].terminals=['J1.1','J1.1']
- assert(drawing(both,b).every(m=>!m.trace))
+test('Two documents with the same names have separate part, pin and net indices',()=>{
+ const contacts=[ref(),pad('R3.1','SDA'),pad('U1.1','SDA')]
+ const schematic=catalogue(drawing(contacts)),board=catalogue(drawing([...contacts,pad('J3.2','SDA')]))
+ assert.notEqual(entry(schematic,'ref','R3'),entry(board,'ref','R3'))
+ assert.equal(entry(schematic,'net','SDA').pins.size,2)
+ assert.equal(entry(board,'net','SDA').pins.size,3)
+ assert.equal(entry(schematic,'pin','J3.2'),undefined)
+ assert.deepEqual(entry(schematic,'ref','R3').indices,[0,1])
+ assert.deepEqual(entry(board,'net','SDA').indices,[1,2,3])
+ assert.equal(board.shapes[2].id,objectId('pin','U1.1'))
+ assert.ok(board.shapes.every(m=>!m.trace))
+})
+test('A reused terminal with inconsistent names cannot choose a network',()=>{
+ const index=catalogue(drawing([pad('J3.2','PWR'),pad('J3.2','GND')]))
+ assert.equal(entry(index,'pin','J3.2').ambiguous,true)
 })
 test('The interactive layer copies only recognised numeric geometry',()=>{
  const group=element('g',{'data-ref':'R4'},[
   rect(),element('script'),element('use',{href:'other.svg'}),
   element('path',{d:'M1 1" onmouseover="bad'}),element('circle',{r:'1',cx:'0',cy:'0',transform:'scale(3)'})
  ])
- assert.equal(drawing([group])[0].body,'<rect x="1" y="0" width="12" height="8"/>')
+ assert.equal(drawing([group]).items[0].body,'<rect x="1" y="0" width="12" height="8"/>')
+ const name='"><img src=x onerror="bad">'
+ const svg=artwork({name:'Sheet.svg',content:'abc'},catalogue(drawing([ref(name)])))
+ assert.equal(svg.includes('<img src=x'),false)
+ assert.equal((svg.match(/<img /g)||[]).length,1)
+})
+const param={owner:'Sensor::R3',key:'Sensor::R3::pullOhms',file:'Circuit.sysml',name:'pullOhms',value:1500}
+const partR3={name:'R3',kind:'part',key:'Sensor::R3',file:'Circuit.sysml'}
+const model=(parameters=[param],objects=[partR3])=>({objects,parameters})
+test('Model properties belong only to an unambiguous schematic body in Circuit.sysml',()=>{
+ const part=entry(catalogue(drawing([ref()])), 'ref','R3')
+ const foreign={...param,file:'Other.sysml'}
+ const duplicate={...param,owner:'Other::R3',key:'Other::R3::pullOhms'}
+ assert.deepEqual(parametersFor('schematic',part,model([param,foreign])),[param])
+ const other={...partR3,key:'Other::R3'}
+ assert.deepEqual(parametersFor('schematic',part,model([param,duplicate],[partR3,other])),[])
+ assert.deepEqual(parametersFor('schematic',part,model([param],[partR3,other])),[])
+ assert.deepEqual(parametersFor('schematic',part,model([param],[{...partR3,ambiguous:true}])),[])
+ assert.deepEqual(parametersFor('schematic',part,model([param],[{...partR3,kind:'package'}])),[])
+ assert.deepEqual(parametersFor('schematic',part,model([param],[])),[])
+ assert.deepEqual(parametersFor('board',part,model()),[])
+ const many=catalogue(drawing([ref(),ref(),pad('R3.1','SDA')]))
+ for(const obj of many.objects.values())assert.deepEqual(parametersFor('schematic',obj,model()),[])
+})
+test('A label requires an exact numeric binding on the current schematic and keeps its archived text',()=>{
+ const apply=(view='schematic',rows=[param],id=param.key)=>{
+  const label=element('text',{'data-parameter':id,'data-ref':'R3'})
+  label.textContent='4.7 kΩ'
+  const index=catalogue(drawing([ref()]))
+  const changed=bindLabels(view,{querySelectorAll:()=>[label]},index,model(rows))
+  return {changed,text:label.textContent,labels:entry(index,'ref','R3').labels}
+ }
+ const value=apply()
+ assert.equal(value.changed,true)
+ assert.equal(value.text,'1.5 kΩ')
+ assert.deepEqual(value.labels.get(param.key),{label:'1.5 kΩ',original:'4.7 kΩ'})
+ for(const bad of [apply('board'),apply('schematic',[]),apply('schematic',[param,param]),
+   apply('schematic',[param],'Other::R3::pullOhms'),apply('schematic',[{...param,value:'<script>'}])]){
+  assert.equal(bad.changed,false)
+  assert.equal(bad.text,'4.7 kΩ')
+ }
+})
+test('Native schematic labels supply read-only values without inventing editable parameters',()=>{
+ const text=(s,silk=false)=>({...element('text'),textContent:s,classList:{contains:k=>silk&&k==='silk'}})
+ const root=element('svg',{viewBox:'0 0 80 50'})
+ root.classList={contains:k=>['drawing','schematic'].includes(k)}
+ const part=ref()
+ part.children.push(text('R3',true),text('4.7 kΩ'),text('Resistor'))
+ root.querySelectorAll=()=>[part]
+ const obj=entry(catalogue(marksFor({documentElement:root})),'ref','R3')
+ assert.equal(obj.nominal,'4.7 kΩ')
+ assert.deepEqual(parametersFor('schematic',obj,model([])),[])
+ obj.bindings=['Other::R3::pullOhms']
+ assert.deepEqual(parametersFor('schematic',obj,model()),[])
+})
+test('Zoom preserves the model point under the cursor and respects the camera limits',()=>{
+ const view=newView(),next=zoomAt(view,2,.25,-.1)
+ assert.equal(view.x+.25/view.k,next.x+.25/next.k)
+ assert.equal(view.y-.1/view.k,next.y-.1/next.k)
+ assert.equal(zoomAt(view,1e5,0,0).k,24)
+ assert.equal(zoomAt(view,.0001,0,0).k,.25)
+ assert.deepEqual(view,newView())
 })

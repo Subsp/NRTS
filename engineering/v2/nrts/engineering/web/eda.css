@@ -18,7 +18,7 @@
 #eda-shell[data-mode=drawer] #ide-ai{position:absolute;top:0;right:0;width:min(400px,95%);z-index:52;box-shadow:-12px 0 36px #0b161f30}
 #eda-shell[data-mode=drawer] .ep-shade{display:block!important;position:absolute;inset:0;z-index:48;background:#15222d45;border:0;width:100%;height:100%}
 #eda-shell :is(input,select,button){font-family:var(--nr-font)}
-#eda-shell :where(.ep-bar,.ep-selection,.ep-info,.ep-caption,.ep-mode,.ep-zoom,#ep-nets,#ep-review,#ep-start,#ep-context,.ep-receipt) button,
+#eda-shell :where(.ep-bar,.ep-selection,.ep-info,.ep-mode,.ep-zoom,#ep-nets,#ep-review,#ep-start,#ep-context,.ep-receipt) button,
 #eda-shell .ide-head button{font-size:12.5px;line-height:1.35;min-height:28px;padding:5px 9px;gap:6px;border:1px solid transparent;box-shadow:none;background:transparent;border-radius:4px;color:#31414d;font-weight:500}
 #eda-shell button:not(:disabled):hover{background:#e6ebed;color:#1d303b}
 #eda-shell button:focus-visible,#eda-shell [tabindex]:focus-visible,.ep-picks input:focus-visible{outline:2px solid #c1920c;outline-offset:-2px}
@@ -27,7 +27,7 @@
 #eda-shell button:disabled{opacity:.48}
 #eda-shell :where(.ep-bar,#ep-review,#ep-context,.ep-info) .ep-icon,#eda-shell .ide-head button{width:28px;height:28px;min-height:28px;min-width:28px;padding:0;justify-content:center}
 #eda-shell button svg,.ep-selection strong{flex:none}
-.ep-area,.ep-bar,.ep-tabs,.ep-search label,.ep-scene-head,.ep-scene-foot,.ep-zoom,.ep-mode,.ep-selection,.ep-selected-text,.ep-info>header,.ep-source-row,.ep-caption,.ep-caption>span,.ep-cross,.ep-pager{display:flex;align-items:center;min-width:0}
+.ep-area,.ep-bar,.ep-tabs,.ep-search label,.ep-scene-head,.ep-scene-foot,.ep-zoom,.ep-mode,.ep-selection,.ep-selected-text,.ep-info>header,.ep-source-row,.ep-pager{display:flex;align-items:center;min-width:0}
 .ep-bar{flex:none;min-height:43px;gap:5px;border-bottom:1px solid var(--ep-line);background:#fff;padding:5px 10px;overflow:auto}
 .ep-tabs{gap:2px;padding:0 9px;border-left:1px solid var(--ep-line);margin-left:4px;flex:none}
 #eda-shell .ep-tabs .ep-view[aria-pressed=true]{color:#fff;background:var(--ep-dark)}
@@ -127,12 +127,6 @@
 .ep-pads small{color:#61767e;font-size:11.5px}
 .ep-pads svg{color:#638784}
 .ep-fine{font-size:12px;color:#667985}
-.ep-drawing{display:flex;min-height:220px;flex-direction:column;flex:1;border-bottom:1px solid var(--ep-line)}
-.ep-caption{gap:8px;padding:6px 14px;min-height:40px;font-size:12px;color:#50616e}
-.ep-caption>span{gap:6px}
-#app.ws.ep-active #nx-sheet{height:auto;min-height:0;min-width:0;flex:1;overflow:auto;cursor:grab}
-#app.ws.ep-active #nx-sheet img{display:block;object-fit:contain;max-width:none;max-height:none}
-.ep-cross{gap:6px;margin-top:6px;flex-wrap:wrap}
 .ep-no-net{padding:22px;flex:1}
 
 
@@ -307,31 +301,6 @@
 }
 @media(max-height:550px){
  #eda-shell .ide-compose{overflow:auto;max-height:48%}
-}
-
-
-.ep-prints,.ep-print{flex:1;min-width:0;min-height:0;display:flex;align-items:stretch}
-.ep-print{flex-direction:column;overflow:hidden}
-.ep-print>header{display:flex;align-items:center;gap:13px;font-size:12px;padding:6px 12px;background:#f1f5f6;border-block:1px solid var(--ep-line)}
-.ep-print>header span{font:11px var(--nr-code);color:#53646e}
-.ep-print+.ep-print{border-left:1px solid var(--ep-line)}
-#app.ws.ep-active .ep-print .ep-sheet{display:block;position:relative;flex:1;overflow:auto;min-height:0;min-width:0;cursor:grab;touch-action:none;user-select:none;overscroll-behavior:contain}
-.ep-sheet-world{position:relative;width:100%;height:100%}
-#app.ws.ep-active .ep-sheet-world :is(img,.ep-overlay){position:absolute;inset:0;display:block;object-fit:contain;max-height:none;max-width:none;pointer-events:none;width:100%;height:100%}
-.ep-overlay .ep-mark>*:not(title){fill:transparent;stroke:transparent;stroke-width:9;vector-effect:non-scaling-stroke;pointer-events:all;cursor:pointer}
-.ep-overlay .ep-mark :is(path,line,polyline){fill:none;pointer-events:stroke}
-.ep-overlay .ep-mark-active>*:not(title){stroke:#f3a51a;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;stroke-opacity:.85}
-.ep-overlay .ep-mark-active :is(rect,circle,polygon){fill:#ffdd4844}
-.ep-overlay .ep-mark:is(:hover,:focus-visible)>*:not(title){stroke:#ffb41d;stroke-width:4;stroke-opacity:.96}
-.ep-art-label{font:600 12px var(--nr-code);min-width:0;overflow:hidden;text-overflow:ellipsis;background:#ffebaa;border-radius:3px;color:#554000;padding:2px 5px;white-space:nowrap}
-@container stage (max-width:1050px){
- .ep-double{flex-direction:column}
- .ep-double .ep-print+.ep-print{border-left:0;border-top:1px solid var(--ep-line)}
-}
-@container stage (max-width:570px){
- .ep-caption{padding:6px;gap:5px;flex-wrap:wrap}
- .ep-caption span svg{display:none}
- .ep-drawing:has(.ep-double){min-height:350px}
 }
 
 

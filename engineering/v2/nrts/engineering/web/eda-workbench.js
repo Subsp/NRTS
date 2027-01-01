@@ -1,8 +1,6 @@
-import {marks} from './eda-artwork.js'
-// One selection and one review across the two native EDA views.
+import * as Drawing from './eda-drawing.js'
 import {S,$,$$,E,button,writable,alertBar,showError,openDialog,closeDialog,work} from './ui.js'
 import {state} from './station.js'
-import {hasLayout,bindSheet} from './board-probe.js'
 import * as Chat from './assistant.js'
 import {indexBoard,signalKey,traceKey,newReview,resume,stage,decide,operation,stamp,findMatches} from './eda-review.js'
 import {action,references,welcome,reviewList,submitBar,compose,afterTurn,parameters,chooseNumber} from './eda-dock.js'
@@ -11,16 +9,13 @@ import {mountSplit} from './eda-split.js'
 
 let live=null
 export function active(){
- return !!S.doc&&((S.page==='board'&&!!S.board)||(S.page==='layout'&&hasLayout()&&!!state().figure))
-}
-export function drawing(){
- const requested=state().eda?.drawing||state().edaRestore?.drawing
- return ['schematic','both'].includes(requested)&&S.doc.revision.files['Schematic.svg']?requested:'board'
+ return !!S.doc&&((S.page==='board'&&!!S.board)||Drawing.active())
 }
 export function bookmark(fork){
+ if(Drawing.active())return Drawing.bookmark()
  if(!active()||!live)return null
  const c=live.c,t=c.selected
- return {p:S.p,r:S.r,active:t&&traceKey(t),signal:t&&signalKey(t),drawing:c.drawing,review:fork?c.review:null,
+ return {p:S.p,r:S.r,active:t&&traceKey(t),signal:t&&signalKey(t),review:fork?c.review:null,
     zoom:c.zoom,hiddenNets:c.hiddenNets,filter:c.filter,query:c.query}
 }
 function model(){
@@ -30,7 +25,7 @@ function model(){
   const keep=st.edaRestore?.p===S.p?st.edaRestore:null
   const review=keep?.r===S.r?resume(keep.review,index):prior?resume(prior.review,index):newReview(S.board)
   st.eda={index,review,refs:[],auto:true,query:'',filter:'*',zoom:1,hiddenNets:false,
-   records:false,collapsed:false,detail:S.page==='layout'?'source':'pads',drawing:drawing()}
+   records:false,collapsed:false,detail:'pads'}
   if(keep){
    const target=index.traces.get(keep.active)||index.signals.get(keep.signal)?.first
    if(target)st.net=traceKey(target)
@@ -50,7 +45,7 @@ function select(c,t){
  if(!t)throw new Error('未能在本版找到该归网记录。')
  const key=traceKey(t),pair=c.index.pairFor(t)
  state().net=key
- c.selected=t;c.selectedKey=key;c.start=null;c.artChoice=null;c.artRef=null
+ c.selected=t;c.selectedKey=key;c.start=null
  if(c.auto){
   if(c.refs[0]!==key&&$('#talk-consent'))$('#talk-consent').checked=false
   c.refs=[key]
@@ -61,18 +56,21 @@ function select(c,t){
  }
 }
 export function question(text){
+ if(Drawing.active())return Drawing.question(text)
  return active()&&live?compose(live.c,text):text
 }
 function chatMarkup(c){
  return Chat.sidebar({parameters,afterTurn:(turn,i)=>afterTurn(c,turn,i)})
 }
 export function content(){
+ if(Drawing.active())return Drawing.content()
  const c=model()
  return `<div id="eda-shell"><section id="ep-stage" aria-label="板级设计">${stageView(c)}</section>
  <aside id="ide-ai" aria-label="EDA 工程助手">${chatMarkup(c)}</aside>
  <button type="button" class="ep-shade" aria-label="收起工程助手" data-eda="close" tabindex="-1"></button></div>`
 }
 export function dispose(){
+ Drawing.dispose()
  if(!live)return
  live.split.dispose()
  live=null
@@ -111,13 +109,14 @@ function mountChat(c){
  })
 }
 export function refreshChat(){
+ if(Drawing.active())return Drawing.refreshChat()
  if(!live||!active())return
  const c=live.c
  // A question suggested by the UI is bound to that signal until sent.
  // Explicitly pinned references remain in the user's control across turns.
  if(c.promptRef&&!S.talkDraft){
   c.promptRef=false;c.auto=true
-  c.refs=c.selected&&!c.artRef?[c.selectedKey]:[]
+  c.refs=c.selected?[c.selectedKey]:[]
  }
  $('#ide-ai').innerHTML=chatMarkup(c)
  mountChat(c)
@@ -133,7 +132,7 @@ function mention(c,q='',pos=null){
 }
 function setPins(c,keys){
  if(keys.length>5)throw new Error('一次最多引用五根信号。')
- c.auto=false;c.promptRef=false;c.refs=keys;c.artRef=null
+ c.auto=false;c.promptRef=false;c.refs=keys
  $('#talk-consent').checked=false
  $('#ep-context').innerHTML=references(c)
 }
@@ -203,7 +202,6 @@ function repaint(c,focus=false){
  if($('#ep-results'))$('#ep-results').scrollTop=top
  if($('#ep-pan'))$('#ep-pan').scrollTo(x,y)
  if($('.ep-detail'))$('.ep-detail').scrollTop=detailTop
- if($('#nx-sheet'))bindSheet()
  bindStage(c)
  live.split.status()
  renderDock(c,focus)
@@ -212,10 +210,6 @@ function reveal(c,review=false){
  c.records=false;c.networkDrawer=false
  if(!findMatches(c.index,c.query,c.filter).some(s=>s.id===signalKey(c.selected))){c.query='';c.filter='*'}
  if(review)live.split.set(true)
- if(S.page==='layout'){
-  c.detail='pads'
-  return work('正在定位归网',()=>live.go('board'))
- }
  repaint(c,review)
  $('#ep-results [aria-pressed=true]')?.scrollIntoView({block:'nearest'})
 }
@@ -261,22 +255,12 @@ function bindStage(c){
  }
 }
 function view(c,key){
- if(c.artChoice&&!c.artChoice.trace){
-  c.artChoice=null;c.artRef=null
-  if(c.auto&&c.selected)c.refs=[traceKey(c.selected)]
+ c.records=key==='records'
+ if(c.records){
+  S.filter='';S.showGaps=false;S.boardPart=c.selected?.board||'*'
  }
- if(key==='graph'||key==='records'){
-  c.records=key==='records'
-  if(c.records){
-   S.filter='';S.showGaps=false;S.boardPart=c.selected?.board||'*'
-  }
-  c.detail='pads'
-  if(S.page==='board')repaint(c)
-  else return work('正在打开归网记录',()=>live.go('board'))
- }else{
-  c.drawing=key;c.detail='source'
-  return work('正在读取存档图纸',()=>live.go('layout'))
- }
+ c.detail='pads'
+ repaint(c)
 }
 function handle(c,el){
  const {eda:op,key}=el.dataset,r=c.review,index=c.index,split=live.split
@@ -293,23 +277,6 @@ function handle(c,el){
  case 'zoom':return magnify(c,Number(key))
  case 'collapse':c.collapsed=!c.collapsed;break
  case 'detail':c.detail=key;c.collapsed=false;break
- case 'art':{
-  const [sheet,n]=key.split('-').map(Number),f=state().figure.sheets[sheet]
-  const item=marks(f,index).items[n]
-  if(!item)return
-  if(item.trace){
-   select(c,index.traces.get(item.trace))
-   c.detail='pads'
-  }else{
-   c.detail='source'
-   if(c.auto)c.refs=[]
-   c.artRef=c.auto&&S.session.electronicsExport?{name:f.name,label:item.label}:null
-   $('#talk-consent').checked=false
-  }
-  c.artChoice={label:item.label,net:item.net,ref:item.ref,trace:item.trace}
-  break
- }
- case 'remove-art':c.artRef=null;$('#talk-consent').checked=false;return renderDock(c)
  case 'options':return options(c)
  case 'page':c.start=Number(key);$('#ep-results').innerHTML=signalList(c);$('#ep-results').scrollTop=0;return
  case 'select':case 'signal':case 'locate':{
@@ -318,9 +285,7 @@ function handle(c,el){
   select(c,t)
   if(op==='signal')r.candidate=true
   if(op==='locate'&&$('#eda-shell').dataset.mode==='drawer')split.set(false)
-  if(op==='locate'&&S.page==='layout'&&el.closest('#ep-nets'))c.detail='pads'
-  else return reveal(c)
-  break
+  return reveal(c)
  }
  case 'mention':
   if($('#ep-mentions')?.hidden)mention(c)
@@ -373,6 +338,7 @@ function handle(c,el){
  repaint(c)
 }
 export function intercept(event,tasks,op){
+ if(Drawing.active())return Drawing.intercept(event,tasks,op)
  if(!live)return false
  if(op==='turn-stop')return true
  const item=event.target.closest('#eda-shell [data-eda],.ep-original [data-eda]')
@@ -390,6 +356,7 @@ export function intercept(event,tasks,op){
  return false
 }
 export function mount({go,preview}){
+ if(Drawing.active())return Drawing.mount({go,preview})
  const c=model(),root=$('#eda-shell')
  const split=mountSplit(root,$('#ep-stage'),$('#ide-ai'),S.me.user)
  live={c,go,preview,split}
