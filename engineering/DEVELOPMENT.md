@@ -62,3 +62,25 @@
 
 [工程助手](v2/nrts/engineering/agent/) 通过受限 MCP（Model Context Protocol，模型上下文协议）工具访问当前账号可读的工程。可先选“查看助手能取到的依据”，核对对象、版本和原始行。在线模型由用户另行配置和逐轮授权。拒绝访问、模型身份不符、缺少复验或无法确认回执时，应查看工作台显示的实际状态。发布仓库不提供任何个人登录信息或模型服务凭据。
 
+
+### 人机交互与离线图形库
+
+主工作台继续由 [main.js](v2/nrts/engineering/web/main.js) 注册入口。[workbench.js](v2/nrts/engineering/web/workbench.js) 处理跨页选择、返回和本次会话的临时状态。[relation-index.js](v2/nrts/engineering/web/relation-index.js) 只读取当前版本的对象、连接端点路径、声明引用和工程判据。切换版本会丢弃待改端口和返回路径。模型动作只使用显式的先后关系，工程判据与模型需求分栏显示。
+
+[OpenSysML](https://github.com/Open-MBEE/OpenSysML/releases/tag/v0.14.1) 的图形面板仍经原宿主加载。图元为空时，从对象详情发起的定位会留在当前视图。改接只支持唯一、单行、具名、两端路径与模型索引完全一致的连接，通过已有原文预览接口提交候选。使用原有文件摘要、分支头、权限检查和保存确认。登记表或已配对板级模型继续走各自入口。
+
+[diagram-vendor.js](v2/nrts/engineering/web/diagram-vendor.js) 在本机运行 [d3-hierarchy 3.1.2](https://github.com/d3/d3-hierarchy/tree/v3.1.2)、[d3-shape 3.2.0](https://github.com/d3/d3-shape/tree/v3.2.0) 和 [d3-path 3.1.1](https://github.com/d3/d3-path/tree/v3.1.1)。保留各自的 ISC 许可及原始发行代码。D3 提供树布局、连接曲线和阶梯轨迹。界面无需 CDN 或 Node 环境。
+
+[workspace.js](v2/nrts/engineering/web/workspace.js) 按工程内容和权限组织资源、菜单与搜索。[interconnect.js](v2/nrts/engineering/web/interconnect.js) 提供二维部件互连图。无法确保图元身份、端点与拓扑布局时保留原工具的视图。[inline-check.js](v2/nrts/engineering/web/inline-check.js) 把参数和当前版本的检查放在图旁。选择候选后先由服务端复算，确认保存才产生新修订。主线只读，首次预览会按界面提示创建独立方案，取消预览会保留该方案。
+
+[design-chain.js](v2/nrts/engineering/web/design-chain.js) 通过原有模型原文接口预演需求、动作、条件与分配。直接分配记录缺失和判据不通过分别提示。[diagnosis.js](v2/nrts/engineering/web/diagnosis.js) 支持联动核对多个参数。暂存值仅在当前版本的客户端内存中有效。状态对照比较同一状态机的迁移次序，不能说明物理时间或采样信号。
+
+板级 `traces[].terminals` 与导入检查 `ruleDraft` 均为可选响应字段。旧服务未返回这些字段时，界面保留原始端点文本，并允许手工设置数值判据。导入工程包时重新校验判据的引用和格式，候选默认未选中，导出包的检查结论和审批不会作为新工程的结论。测试见 [板级适配](tests/test_board_adapter.py) 与 [导入检查](tests/test_import_rule_drafts.py)。
+
+前端逻辑测试可在 engineering 目录运行 `node --test tests/test_interaction.mjs tests/test_workbench.mjs`。本次用于验证的版本为 Node.js 24。仅在更新已打包的库时，按以下步骤从锁定的发行包重新生成。运行前保留当前版本以便比较。
+
+```sh
+npm ci --prefix tools/diagram-deps --ignore-scripts --no-audit --no-fund
+node tools/diagram-vendor.cjs
+git diff -- v2/nrts/engineering/web/diagram-vendor.js
+```

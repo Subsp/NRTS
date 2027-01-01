@@ -10,18 +10,19 @@ export const noteField=(label='修改说明',text='')=>`<label class="note-field
 const editable=key=>S.me.role==='admin'||S.me.areas.some(k=>k==='*'||key===k||key.startsWith(k+'::'))
 export function importForm(){
  S.incoming=null
- openDialog('打开本机工程',`<div class="stack">
+ openDialog('新建或导入工程',`<div class="stack">
  <div class="line"><span class="caption">从设备、接线和参数登记表开始</span>${button('table-new','从工程表格建模','files','small')}</div>
  <label>工程名称<input type="text" id="project-title" maxlength="80" placeholder="填写易于识别的名称" autofocus></label>
- <div><div class="tabbar"><button class="active" data-do="read-mode" data-type="files">选择文件</button><button data-do="read-mode" data-type="dir">选择模型目录</button></div>
+ <div><div class="tabbar"><button class="active" data-do="read-mode" data-type="files">选择文件</button><button data-do="read-mode" data-type="dir">选择模型目录</button><button data-do="read-mode" data-type="blank">从需求开始</button></div>
  <label class="drop" id="pick-files"><span>${I('files',23)} 选择一个或多个模型，也支持本工作台导出的工程包</span>
  <input type="file" accept=".sysml,.kerml,.zip" id="source-files" multiple></label>
  <label class="drop" id="pick-dir" hidden><span>${I('files',23)} 保留目录层级，只读入 .sysml 与 .kerml 文件</span>
- <input type="file" id="source-dir" webkitdirectory multiple></label></div>
+ <input type="file" id="source-dir" webkitdirectory multiple></label>
+ <div id="pick-blank" hidden>将建立仅含空白模型包的 Project.sysml。确认初始版本后，可以在独立方案中添加需求、动作与设备。</div></div>
  <label>配套原件或附件（可选）<input type="file" id="source-extra" multiple>
  <small>电路联动请同时选择 D00.sysml 及其配套的 .epro2 工程。</small></label>
  <label class="check"><input id="shared" type="checkbox" ${S.session.repo?.message==='仅本地模式'?'':'checked'}><span><b>同时写入本机共享仓库</b> <small>每次保存后排队同步，离线时保留待办。</small></span></label>
- ${hint('将复制所选内容并建立版本。原始文件保持不变，导入前会进行模型解析和校验。')}</div>`,cancel()+button('inspect','解析并检查','go','major'),'large')
+ <div id="import-hint">${hint('原始文件保持不变，导入前会进行模型解析和校验。')}</div></div>`,cancel()+button('inspect','解析并检查','go','major'),'large')
 }
 
 export function grantForm(x){
@@ -60,18 +61,48 @@ export function eventInfo(x){
  <pre class="codebox">${E(JSON.stringify(x.detail,null,2))}</pre></div>`,ok(),'large')
 }
 
+function importRules(s,files){
+ if(s.ruleNotice)return hint(s.ruleNotice,'warn')
+ if(!s.ruleDraft?.length){
+  return !('ruleDraft' in s)&&files.length===1&&/\.zip$/i.test(files[0].name)?
+   hint('当前服务仅读取包内原件。如需数值判据，请在下方重新设置。','warn'):''
+ }
+ const params=new Map(s.parameters.map(p=>[p.key,p]))
+ const describe=k=>{
+  const p=params.get(k)
+  return p?[last(p.owner).replaceAll("'",""),display(p),p.value,unit(p)].filter(Boolean).join(' '):k
+ }
+ const human=t=>[describe(t.key),...(t.terms||[]).map(row=>row.sign+' '+describe(row.key)),t.op==='='?'应等于':t.op,t.other?describe(t.other):t.value,t.shift?'（右侧偏移 '+t.shift+'）':''].filter(Boolean).join(' ')
+ const line=t=>[t.key,...(t.terms||[]).map(row=>row.sign+' '+row.key),t.op,t.other||t.value,t.shift?'（右侧偏移 '+t.shift+'）':''].filter(Boolean).join(' ')
+ return `<section class="ws-import-rules"><div class="line"><h3>包内判据 · ${s.ruleDraft.length} 项</h3>${badge('待选择','gold')}</div>
+ <p>选中要带入的条件。系统会以本次导入的模型重新计算，原有结论和审查意见不会带入。</p>
+ <div>${s.ruleDraft.map((t,i)=>`<label><input type="checkbox" class="ws-import-rule" value="${i}"><span><b>${E(t.label)}</b><code title="${E(line(t))}">${E(human(t))}</code></span></label>`).join('')}</div></section>`
+}
 export async function inspect(){
- const name=val('project-title'),dir=!$('#pick-dir').hidden
- const files=await encodeFiles($(dir?'#source-dir':'#source-files').files,dir)
- if($('#source-extra').files.length)files.push(...await encodeFiles($('#source-extra').files))
- const s=await api('inspect',{files}),shared=$('#shared').checked
- S.incoming={s,name,files,shared}
+ const name=val('project-title'),dir=!$('#pick-dir').hidden,blank=!$('#pick-blank').hidden
+ const files=blank?[{name:'Project.sysml',data:btoa('package ProjectModel { }\n')}]:await encodeFiles($(dir?'#source-dir':'#source-files').files,dir)
+ if(!blank&&$('#source-extra').files.length)files.push(...await encodeFiles($('#source-extra').files))
+ return reviewInput(name,files,$('#shared').checked,blank)
+}
+export async function inspectDrop(inputs){
+ const zip=inputs.length===1&&/\.zip$/i.test(inputs[0].name)
+ if(!zip&&(!inputs.length||!inputs.every(f=>/\.(sysml|kerml)$/i.test(f.name))))throw new Error('请拖入一个 NRTS 工程包，或一个或多个模型文件。有配套原件时请使用“新建或导入工程”。')
+ const files=await encodeFiles(inputs,false)
+ const base=Array.from(inputs[0].name.replace(/\.[^.]+$/,'')).slice(0,70).join('')||'新工程'
+ let name=base,i=2
+ while(S.projects.some(v=>v.name===name))name=base+' '+i++
+ return reviewInput(name,files,false,false,true)
+}
+async function reviewInput(name,files,shared,blank,dropped=false){
+ const s=await api('inspect',{files})
+ S.incoming={s,name,files,shared,blank}
  const rows=Object.entries(s.files)
- openDialog('确认导入工程',`<div class="stack">
- <div class="line"><h2 class="break">${E(name)}</h2><div class="actions">${badge('OpenSysML 校验通过','ok')}${badge(shared?'本机 + 共享仓库':'仅本机','gold')}</div></div>
- <div class="overview-stripe inside">${[['对象',s.objects],['连接',s.links],['参数',s.parameters.length],['文件',rows.length]].map(([k,v])=>`<div><span>${k}</span><b>${fmt(v)}</b></div>`).join('')}</div>
- <details class="fold" ${rows.length<6?'open':''}><summary>原件及内容摘要</summary><div class="file-ids">${rows.map(([name,x])=>`<div><b class="grow break">${E(name)}</b><span>${size(x.bytes)}</span>${code(x.sha,13)}</div>`).join('')}</div></details>
+ openDialog(blank?'确认建立空白工程':'确认导入工程',`<div class="stack">
+ <div class="line">${dropped?`<label>工程名称<input id="drop-title" value="${E(name)}" maxlength="80"></label>`:`<h2 class="break">${E(name)}</h2>`}<div class="actions">${badge('OpenSysML 校验通过' ,'ok')}${badge(shared?'本机 + 共享仓库':'仅本机','gold')}</div></div>
+ <div class="overview-stripe inside">${[['对象',s.objects],['关系',s.links],['参数',s.parameters.length],['文件',rows.length]].map(([k,v])=>`<div><span>${k}</span><b>${fmt(v)}</b></div>`).join('')}</div>
+ <details class="fold"><summary>原件及内容摘要 · ${E(rows.length===1?rows[0][0]:rows.length+' 份文件')}</summary><div class="file-ids">${rows.map(([name,x])=>`<div><b class="grow break">${E(name)}</b><span>${size(x.bytes)}</span>${code(x.sha,13)}</div>`).join('')}</div></details>
  ${s.board?hint('已配对 '+s.board.connections+' 条模型连接，覆盖 '+s.board.boards.length+' 个版图。'+s.board.rules_note):''}
+ ${importRules(s,files)}
  ${s.parameters.some(v=>v.editable)?`<div><div class="line"><h3>数值审查条件（可选）</h3>${button('add-rule','添加判据','plus','small')}</div>
  <p class="caption spacer">导入时设定。后续每个方案与合稿都会检查。相同单位的不同属性可以互相比较。</p><div id="new-rules" class="stack"></div></div>`:''}
  ${hint('确认后保存初始版本，受保护的主线只通过独立审查接收新版本。')}</div>`,
@@ -102,10 +133,12 @@ export function addTerm(t){
  ${square('remove-term','移除此项','close')}</div>`)
 }
 export async function createProject(){
- const {name,files,shared}=S.incoming
+ const {files,shared}=S.incoming
+ const name=$('#drop-title')?val('drop-title'):S.incoming.name
  const rules=$$('.new-rule').map(el=>({key:$('.lhs',el).value,op:$('.cmp',el).value,other:$('.rhs',el).value,value:$('.rhs-value',el).value.trim(),label:$('.rule-name',el).value.trim(),shift:$('.rhs',el).value?$('.rhs-shift',el).value.trim():'',
    terms:$$('.sum-term',el).map(z=>({sign:$('.term-sign',z).value,key:$('.term-key',z).value}))}))
- return api('create',{name,files,shared,rules})
+ const carried=$$('.ws-import-rule:checked').map(t=>S.incoming.s.ruleDraft[Number(t.value)])
+ return api('create',{name,files,shared,rules:[...carried,...rules]})
 }
 export function memberForm(user){
  const m=S.members,account=m.users.find(x=>x.user===user),a=account||{user:'',role:'engineer',projects:S.p?[S.p]:[],areas:[],enabled:true}
@@ -186,13 +219,47 @@ export function undoForm(id,report){
  ${isMain()?hint('下一步会先建立独立方案。即使取消预览，新建的空方案也会保留。','warn'):''}</div>`,
  cancel()+button('preview-undo',isMain()?'建方案并预览':'预览撤销','restore','major'),'large')
 }
-export function previewDialog(report){
+function compactReview(report,context){
+ const s=report.summary,u=report.upstream
+ const rules=s.rules||[],failed=rules.filter(x=>x.status!=='holds')
+ const changed=rules.filter(x=>{
+  const old=S.doc.revision.summary.rules?.find(q=>q.key===x.key&&q.other===x.other&&q.label===x.label)
+  return !old||old.left!==x.left||old.right!==x.right||old.status!==x.status
+ })
+ const impacts=[...new Set([...failed,...changed])]
+ const title=context.reverting?'确认撤销本次修改':{endpoint:'确认改接',parameter:'确认参数修改',allocation:'确认设备分配'}[context.kind]
+ const old=context.from+' '+(context.unit||''),proposed=context.to+' '+(context.unit||'')
+ // The note states the proposed change only. The reason is the author's.
+ const description=(context.reverting?'撤销修改 · ':'')+context.title+'　'+old.trim()+' → '+proposed.trim()
+ const checks=rules.length?(rules.length-failed.length)+' / '+rules.length+' 项通过':'未配置数值判据'
+ const blocks=s.blocks||[]
+ const risk=!!(failed.length||blocks.length||!s.checkable)
+ S.pending=report
+ openDialog(title,`<div class="ws-review"><div class="line"><span>${E(br(S.b))} · ${ver(S.r)}</span>${badge('候选 · 未写入','gold')}</div>
+ <section><h3>${E(context.title)}</h3>${context.wire?`<small>${E(context.wire)}</small>`:''}
+ <div class="ws-change"><del>${E(old)}</del>${I('go',18)}<ins>${E(proposed)}</ins></div></section>
+ <section><div class="line"><h3>检查结果</h3>${badge(checks,failed.length?'bad':rules.length?'ok':'')}</div>
+ ${impacts.map(q=>`<div class="ws-result"><span>${E(q.label)}</span>${badge(q.status==='holds'?'通过':q.status==='fails'?'未通过':'未决',q.status==='holds'?'ok':q.status==='fails'?'bad':'gold')}</div>`).join('')}
+ ${blocks.length?`<ul>${blocks.map(t=>'<li>'+E(t)+'</li>').join('')}</ul>`:''}
+ ${context.kind==='endpoint'?hint('只修改系统模型中的连接声明。板级归网和实际布线不会跟随修改。'):''}</section>
+ <details class="ws-full-review"><summary>完整差异与检查依据</summary>${changeView(report,{compact:false})}</details>
+ ${u?.confirmConflicts?'<label class="check"><input id="resolve-native" type="checkbox">我已核对原生冲突，同意采用当前候选。</label>':''}
+ ${u?.confirmDeletes?`<label class="check"><input id="delete-native" type="checkbox">已核对并确认删除 ${E(u.final.delete)} 个模型图元素。</label>`:''}
+ ${hint(risk?'当前检查有待处理项。可保存在独立方案中，合稿仍受限制。':'确认后只更新当前独立方案。主线不变。',risk?'warn':'ok')}</div>`,
+ noteField('修改说明（可编辑）',description.length<=180?description:'')+button('close',context.reverting?'保留修改':'返回调整')+button('save',context.reverting?'确认撤销':'保存到方案','check','major'),'ws-review-dialog')
+ $('#modal details.ws-full-review').ontoggle=e=>{if(e.target.isConnected)$('#modal').classList.toggle('wide-review',e.target.open)}
+}
+
+export function previewDialog(report,context=null){
+ if(report.mode==='edit'&&['endpoint','parameter','allocation'].includes(context?.kind)&&!report.register&&!report.board&&!report.composition&&!report.task&&!report.taskChoices?.length)return compactReview(report,context)
  const edit=report.mode==='edit',approved=report.mode==='approve',pass=report.summary.checkable
  S.pending=report
- const summary=edit?(actionName[report.operation]||'变更')+' · '+br(S.b):approved?'独立复验已通过':'合稿预览'
+ const summary=context?.kind==='design'?'需求与功能建模 · 保存前核对':edit?(actionName[report.operation]||'变更')+' · '+br(S.b):approved?'独立复验已通过':'合稿预览'
  const btn=edit?button('save','保存到方案','check','major'):approved?button('approve','确认合入主线','merge','major'):pass?button('submit','提交独立审查','review','major'):button('close','返回修改','restore','major')
  openDialog(summary,`<div class="stack">
  ${edit?`<div class="line"><span>${vs(S.r)}　${E(br(S.b))}　→　待保存</span>${pass?badge('仅保存方案','gold'):badge('仅允许保存方案 · 合稿受阻','bad')}</div>`:routeView(report)}
+ ${context?.kind==='design'?`<div class="dc-confirm"><strong>${E(context.draft.title||context.draft.requirement)}</strong><span>功能　${E(context.draft.flow)}</span>
+ ${context.draft.rows.map((r,i)=>`<div>${i+1}. ${E(r.action)}　→　${E(r.actor==='@new'?r.newActor:r.actor||'未分配设备')}</div>`).join('')}</div>`:''}
  ${report.composition?routeView(report.composition):''}
  ${report.register?.supplement?hint('本次补录已复算该端口的全部关联配接。合计 '+report.summary.register.checks+' 项直接判据，其中 '+report.summary.register.failed+' 项未通过。','warn'):''}
  ${report.register?`<div class="stack tight">${hint((report.register.replacingUnmatched?'将替换脱离表格的模型改动。':'')+'由 '+(report.register.changed.length?report.register.changed.join('、'):'现有工程表')+' 重新计算模型及逐行索引。外部原始资料保持不变。',report.register.replacingUnmatched?'warn':'')}
@@ -204,7 +271,7 @@ export function previewDialog(report){
  ${!approved&&report.upstream?.confirmConflicts?'<label class="check"><input id="resolve-native" type="checkbox">我已逐项核对原生冲突，同意以当前目标为基准采用以上候选内容。</label>':''}
  ${!approved&&report.upstream?.confirmDeletes?`<label class="check"><input id="delete-native" type="checkbox">确认本次删除 ${report.upstream.final.delete} 个模型图元素，允许同步相应删除。</label>`:''}
  ${!edit&&!pass?hint('存在未通过的检查，不能提交合稿。主线保持不变。','error'):''}
- </div>`, (edit||pass?noteField(edit?'修改说明':approved?'复核结论':'合稿说明',!edit&&!approved?S.doc.revision.comment:'')+cancel():'')+btn,'xlarge')
+ </div>`, (edit||pass?noteField(edit?'修改说明':approved?'复核结论':'合稿说明',!edit&&!approved?S.doc.revision.comment:'')+(context?.kind==='design'?button('dc-return','返回调整','restore'):cancel()):'')+btn,'xlarge')
  const choose=$('#task-choice')
  if(choose)choose.onchange=()=>{
    const t=report.taskChoices.find(o=>o.id===choose.value)

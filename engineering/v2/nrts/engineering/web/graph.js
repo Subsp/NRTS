@@ -1,5 +1,5 @@
 import {S,E,$,I,button,square,badge,panel,empty,fmt,opt,data,last,kindName,writable,head,isMain} from './ui.js'
-const dictionary={ReportedSimulation:'仿真工况',ReportedLogic:'图像处理逻辑',ReportedIntegration:'集成状态',AXU5EVB_P_Test:'仿真平台',simulatedSensor:'模拟传感器',networkInput:'网络输入',processing:'图像处理',classifier:'分类器',frameMemory:'帧存储',classifyImage:'分类图像',storeImage:'存储图像',toClassifier:'分类输出',toMemory:'存储输出',imageInput:'图像输入',widthPixels:'图像宽度',heightPixels:'图像高度',paddedWidthPixels:'补齐宽度',bitsPerSample:'每样本位数',pixelsPerBeat:'每拍像素',classifierBits:'分类位宽',memoryBits:'存储位宽',clockRate:'时钟频率',encodingChain:'编码链路',sensorHead_IMX455:'传感器头板',D00_Review:'平台板级互连',powerLoad:'功率负载',System:'系统',Workshop:'工作区'}
+const dictionary={lanes:'通道数',sampleBits:'采样位宽',capacityGB:'存储容量',availableWatts:'供电能力',demandWatts:'所需功率',ReportedSimulation:'仿真工况',ReportedLogic:'图像处理逻辑',ReportedIntegration:'集成状态',AXU5EVB_P_Test:'仿真平台',simulatedSensor:'模拟传感器',networkInput:'网络输入',processing:'图像处理',classifier:'分类器',frameMemory:'帧存储',classifyImage:'分类图像',storeImage:'存储图像',toClassifier:'分类输出',toMemory:'存储输出',imageInput:'图像输入',widthPixels:'图像宽度',heightPixels:'图像高度',paddedWidthPixels:'补齐宽度',bitsPerSample:'每样本位数',pixelsPerBeat:'每拍像素',classifierBits:'分类位宽',memoryBits:'存储位宽',clockRate:'时钟频率',encodingChain:'编码链路',sensorHead_IMX455:'传感器头板',D00_Review:'平台板级互连',powerLoad:'功率负载',System:'系统',Workshop:'工作区'}
 export function display(o){
   const key=typeof o==='string'?o:o?.key
   if(key&&S.doc?.revision?.summary?.board){
@@ -10,7 +10,7 @@ export function display(o){
   }
   return dictionary[typeof o==='string'?last(o):o?.name]||((typeof o==='string')?last(o):o?.name)||'未命名'
 }
-export const unit=x=>x.unit?x.unit.split('::').pop():/Pixels$/.test(x.name)?'像素':/Bits$/.test(x.name)||x.name==='bitsPerSample'?'位':x.name==='pixelsPerBeat'?'像素':''
+export const unit=x=>x.unit?x.unit.split('::').pop():x.name==='capacityGB'?'GB':/Pixels$/.test(x.name)?'像素':/Bits$/.test(x.name)||x.name==='bitsPerSample'?'位':x.name==='pixelsPerBeat'?'像素':''
 export const kind=t=>kindName[t]||t
 export function choosePackage(){
   const d=S.doc.index
@@ -22,7 +22,7 @@ export function choosePackage(){
   return S.pkg
 }
 export const packSelect=()=>`<select id="pack-group" class="compact" aria-label="模型包">${S.doc.index.packages.map(k=>opt(k,display(k),S.pkg)).join('')}</select>`
-export const narrowGraph=matchMedia('(max-width:600px)')
+export const narrowGraph=globalThis.matchMedia?.('(max-width:600px)')??{matches:false}
 export function objectGraph(){
   const index=S.doc.index, map=new Map(index.objects.map(x=>[x.key,x])),pack=choosePackage()
   const within=k=>!pack||k===pack||k.startsWith(pack+'::')

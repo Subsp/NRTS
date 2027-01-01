@@ -1,10 +1,11 @@
+import {designActions,designDialog,prepareDesignLabels,resumeAssignment} from './design-chain.js'
 import {loginScene,confirmLogin} from './login-scene.js'
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
 import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic,narrowGraph} from './graph.js'
 import {heading,revbar,tab,when,lineFile,checks,ruleList,editing,zipbar} from './panels.js'
 import {changeView,routeView,impactView,taskName,briefCheck,vno,mergeBtn,wiring} from './journal.js'
 
-import {overview,params,paramInfo,paramTable,objects,objectList,files} from './panels.js'
+import {overview,params,paramInfo,parameterMap,paramTable,objects,objectList,files} from './panels.js'
 import {branches,timeline,reviews,storage} from './journal.js'
 import {events,board,traceTable,pairChoice,members,evidence} from './modules.js'
 import * as Chat from './assistant.js'
@@ -17,28 +18,29 @@ import * as Motion from './motion.js'
 import * as Tables from './tables.js'
 import * as Device from './design.js'
 import * as F from './forms.js'
+import * as Workspace from './workspace.js'
+import {navigation} from './workspace.js'
+import {state} from './station.js'
+import {prepareLayout,mappedTrace,keyOf} from './board-probe.js'
+import * as BenchUI from './workbench.js'
 import * as Diagram from './topology.js'
 import * as Flow from './workflow.js'
 import {showRules,exitRules,clearElectronics,rulesInfo,downloadReceipt} from './electronics.js'
-const views={topology:Diagram.content,home:overview,params,objects,files,board,branches,history:timeline,reviews,evidence,storage,events,members,assistant:Chat.assistant,projects}
+const views={topology:Diagram.content,home:overview,params,objects,files,board,branches,history:timeline,reviews,evidence,storage,events,members,assistant:Chat.assistant,...BenchUI.views}
 views.workflow=Flow.content
 views.bench=Lab.content
 views.motion=Motion.content
 views.tables=Tables.content
-const brand=`<button type="button" class="brand" data-do="projects" aria-label="NRTS 工程库"><img alt="" src="/mark.svg"><strong>NRTS</strong><span>工程管理</span></button>`
 let setupKey=new URLSearchParams(location.hash.slice(1)).get('setup')||''
 let entry=new URLSearchParams(location.hash.slice(1)).get('entry')||'projects'
 if(location.hash)history.replaceState(null,'','/')
 const admin=()=>S.me?.role==='admin'
 const online=()=>S.doc?.repo||S.session.repo||{}
-const pages=[['工 程',['workflow','工作流程','review'],['assistant','工程助手','assistant'],['home','工程总览','home'],['topology','工程拓扑','graph'],['params','模型与参数','model'],['files','工程原件','files'],['motion','状态回放','clock'],['tables','工程表格','files'],['board','板级接线','board'],['device','器件设计','board'],['bench','电路试验','circuit'],['electronics','电子设计','board']],
- ['协 作',['branches','独立方案','branches'],['reviews','合稿审查','review'],['evidence','复核依据','shield'],['history','版本历史','history']],
- ['管 理',['storage','共享仓库','storage'],['events','操作记录','log'],['members','成员与权限','users']]]
 function escLogin(){
  Previews.reset(null)
- Diagram.clear();clearElectronics();Device.exit();S.binding=null;$('#app').inert=false
+ BenchUI.clear();Diagram.clear();clearElectronics();Device.exit();S.binding=null;$('#app').inert=false
  closeDialog()
- Chat.resetReceipts();S.terminal=null;S.talks=[];S.record=null;S.pair='';S.showGaps=false;S.flow=null;S.catalog=null;S.queue=[];S.talkDraft='';S.talkFocus='';S.talkBase='';S.talkModel='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null
+ Chat.resetReceipts();S.terminal=null;S.talks=[];S.record=null;S.pair='';S.showGaps=false;S.flow=null;S.catalog=null;S.queue=[];S.talkDraft='';S.talkFocus='';S.talkBase='';S.talkModel='';S.tables=null;S.tableImport=null;S.motion=null;S.comparedRun=null;S.bench=null
  Object.assign(S,{me:null,doc:null,p:null,b:null,r:null,projects:[],board:null,members:null,review:null,incoming:null,events:null,source:null,filter:'',page:'projects'})
 }
 function loginView(){
@@ -109,7 +111,7 @@ window.addEventListener('hashchange',()=>{
  entry=choice
  if(S.me)work('正在打开工作区',visitEntry)
 })
-narrowGraph.addEventListener('change',()=>{
+narrowGraph.addEventListener?.('change',()=>{
  if(S.page==='home'&&S.doc&&$('#model-graphic'))draw()
 })
 window.addEventListener('session-ended',()=>{if(S.session)loginView()})
@@ -125,47 +127,10 @@ async function signIn(){
  authTabs?.postMessage('changed')
  await session(true)
 }
-function navigation(){
- const d=S.doc,numPending=d?.reviews.filter(r=>r.state==='pending').length
- const selected=S.page==='objects'?'params':S.page
- const mark={reviews:numPending,branches:d?.branches.filter(v=>v.id!==d.project.main&&v.state==='open').length,storage:d?.jobs.filter(j=>j.state!=='verified').length}
- const item=([k,title,ic])=>`<button data-do="page" data-page="${k}" class="${selected===k?'selected':''}" ${k==='electronics'?'title="电子设计 · 设计规则检查"':''}>${I(ic,18)} <span>${title}</span>${k==='electronics'?'<small class="nav-rules">规则检查</small>':''}${mark[k]?'<span class="nav-mark">'+mark[k]+'</span>':''}</button>`
- return (!d?item(['projects','工程库','files']):'')+pages.map(([title,...items])=>{
- const list=items.filter(([k])=>k==='members'?admin():k==='electronics'?S.session.electronics:k==='device'?S.session.design:k==='motion'?!!d&&Motion.available():k==='tables'?!!d&&Tables.available():k==='bench'?S.session.electronics&&!!d:!!d&&(k!=='board'||d.revision.summary.board))
- return list.length?'<div class="group-name">'+title+'</div>'+list.map(item).join(''):''}).join('')+
- `<div class="rail-foot"><div class="stripes"></div><b>OpenSysML 0.14.1</b><div>本机工程版　${E(S.session.version)}</div></div>`
-}
-
 function repoLabel(){
  const d=S.doc,z=online(),j=d?.jobs||[],pending=j.filter(t=>t.state!=='verified'),bad=pending.some(t=>t.state==='failed')
  const label=d&&!d.project.shared?'仅本机':bad?'待核对':pending.length?'待同步 '+pending.length:z.online?'共享库在线':z.message
  return `<i class="dot ${bad?'fail':pending.length?'wait':!z.online?'off':''}"></i><span>${E(label||'正在连接')}</span>`
-}
-function pageHeader(){
- const d=S.doc
- return `<header id="bar"><button type="button" data-do="nav" class="mobile-only top-btn" aria-label="菜单">${I('menu',20)}</button>${brand}<i class="divider"></i>
- <button class="top-btn project-name" data-do="projects">${I('files')}<b class="ellipsis">${E(d?.project.name||'本机工程库')}</b>${I('down',14)}</button>
- ${d?`<button class="top-btn jump" data-do="branch-picker">${I('branches')}<b class="ellipsis">${E(br(S.b))}</b>${I('down',14)}</button>`:''}
- <div class="grow"></div><div id="calculation">${Previews.indicator()}</div><button class="top-btn cloud" id="repo-indicator" data-do="${d?'page':'refresh'}" data-page="storage">${repoLabel()}</button>
- ${square('refresh','重新载入','refresh','title="重新载入当前页面"').replace('class="square"','class="top-btn square"')}
- <i class="divider"></i><button type="button" class="top-btn" data-do="profile"><span class="avatar">${E(initials(S.me.user))}</span><span class="username ellipsis">${E(S.me.user)}</span>${I('down',13)}</button></header>`
-}
-function basebar(){
- const d=S.doc,v=d?.revision
- return `<span>${I('shield',14)}${E(roleName[S.me.role])}</span>
- ${d?`<span>${I('branches',14)}${E(br(S.b))} / ${ver(S.r)}</span><span>${I(head()&&writable()?'edit':'lock',13)}${!head()?'历史只读':isMain()?'主线保护':writable()?'方案可编辑':'只读'}</span>`:''}
- <div class="grow"></div>${v?`<span class="rightstatus">${I('model',14)}${v.summary.models} 份模型　·　${fmt(v.summary.objects)} 个对象　·　${fmt(v.summary.connections)} 条连接</span>`:''}
- <span class="slot">${I('storage',14)}${d?.project.shared?'本机工程库 · 启用共享':'本机工程库'}</span>`
-}
-function projects(){
- const items=S.projects,add=(S.session.electronics?button('electronics','电子设计 · 规则检查','board'):'')+(admin()?button('import','打开本机工程','plus','major'):'')
- return heading('工程库','打开已入库的工程，或在本机建立一份可追溯的独立副本。',button('about','本机检查与权限','shield')+add)+Flow.intro()+
- (items.length?`<div class="project-grid">${items.map(p=>`<button class="project-card" data-do="open" data-id="${p.id}"><div class="line"><span class="foldermark">${I(p.summary.board?'board':'files',26)}</span><div class="flex gap6">${p.pending?badge(p.pending+' 份待审','gold'):''}${badge(p.shared?'共享工程':'本机工程')}</div></div>
- <div class="card-title"><h2>${E(p.name)}</h2><p class="sub">${E(p.owner)}　·　${daytime(p.created,true)} 创建</p></div>
- <div class="project-meta"><div><small>模型对象</small><b>${fmt(p.summary.objects)}</b></div><div><small>模型连接</small><b>${fmt(p.summary.connections)}</b></div><div><small>开发中方案</small><b>${p.branches-1}</b></div></div>
- <div class="line card-bottom"><span class="flex gap6">${I('shield',15)}主线　<b class="mono">${vno(p.latest)}</b></span>${I('go',19)}</div></button>`).join('')}</div>`:
- panel('本机工作区',empty('尚无可访问的工程',admin()?'选择本机系统模型及配套原件。导入后可建方案、比较版本、申请合稿与回读历史。':'请由管理员分配已有工程的访问范围。',add,'files')))+
- `<div class="intro-row"><span>${I('box',20)}<b>OpenSysML</b> 模型解析与定位</span><span>${I('review',20)}<b>NRTS</b> 变更与独立复验</span><span>${I('storage',20)}<b>Flexo MMS</b> 共享与回读</span></div>`
 }
 function toolbar(){
  if(!S.doc)return ''
@@ -173,50 +138,105 @@ function toolbar(){
  let note=d.warning?hint(d.warning,'error'):''
  if(!head())note+=`<div class="head-banner">${I('history')}<span class="grow">正在查看 ${ver(S.r)} 历史记录。当前方案最新版本为 ${ver(d.branch.head)}。</span>${button('switch','返回最新','restore','small',data('b',S.b))}</div>`
  else if(!isMain()&&d.branch.state==='open'&&!['branches','reviews','history','board','storage','events','members'].includes(S.page)){
-    const newer=d.branch.fork!==S.r
-    note+=`<div class="head-banner">${I('branches')}<b>${E(br(S.b))}</b><span class="grow">从 ${ver(d.branch.fork)} 建立　·　主线仍为 ${ver(branchMain().head)}${newer?'':'　·　尚未修改'}</span>${newer?briefCheck(d.revision.summary):''}${mergeBtn()}</div>`
+    if(S.page==='workflow')note+=`<div class="head-banner">${I('branches')}<span class="grow">从 ${ver(d.branch.fork)} 建立　·　主线仍为 ${ver(branchMain().head)}</span>${mergeBtn()}</div>`
  }
  return note+'<div id="new-data" hidden></div>'
 }
 function draw(keep=true){
+ const railOffset=$('#rail')?.scrollTop||0
  const app=$('#app'),top=keep?$('#screen')?.scrollTop||0:0
- app.className=S.page==='topology'?'topology-active':''
+ const same=app.dataset.p===S.p
+ const collapsed=same?[...document.querySelectorAll('#rail details')].map(e=>!e.open):[]
+ app.dataset.p=S.p||''
+ app.className='ws '+(S.page==='topology'?'topology-active':'')
+ app.dataset.view=S.page
  const content=views[S.page]()
- app.innerHTML=pageHeader()+`<div id="base"><nav id="rail" aria-label="功能导航">${navigation()}</nav><main id="screen"><div class="page">${toolbar()}${content}</div></main></div><footer id="statusbar">${basebar()}</footer>`
+ app.innerHTML=Workspace.header(Previews.indicator())+`<div id="base">${Workspace.rail()}<nav id="rail" aria-label="工程资源管理器">${navigation()}</nav><div class="ws-stage">${Workspace.tabs()}<main id="screen"><div class="page">${toolbar()}${content}</div></main></div></div><footer id="statusbar">${Workspace.footer(repoLabel())}</footer>`
+ document.querySelectorAll('#rail details').forEach((el,i)=>{if(collapsed[i])el.open=false})
  document.title=(S.doc?.project.name||'工程库')+' · NRTS'
  $('#screen').scrollTop=top
+ const rail=$('#rail'),active=rail.querySelector('.selected')
+ rail.scrollTop=railOffset
+ if(active&&rail.clientHeight){
+   const row=active.getBoundingClientRect(),clip=rail.getBoundingClientRect()
+   if(row.bottom>clip.bottom)rail.scrollTop+=row.bottom-clip.bottom+10
+   else if(row.top<clip.top)rail.scrollTop-=clip.top-row.top+10
+ }
  if(S.page==='topology')Diagram.mount()
  if(S.page==='assistant')Chat.bind(draw)
  if(S.page==='motion')Motion.bind(draw)
  if(S.page==='tables')Tables.bind()
  Lab.bind(draw)
+ BenchUI.bind(draw)
 }
 async function showProjects(){
  showLibrary(await api('list'))
 }
 function showLibrary(list){
+ $('#toast').hidden=true
+ BenchUI.forgetPath()
  Object.assign(S,{p:null,b:null,r:null,doc:null,projects:list,page:'projects',members:null,board:null,review:null,filter:'',source:null,events:null})
  closeDialog();draw(false)
 }
-async function loadDoc(p,b=null,r=null,page='home',options={}){
+async function loadDoc(p,b=null,r=null,page='topology',options={}){
  const d=await api('info',{p,b,r})
  if(d.revision.id!==S.r||d.branch.id!==S.b){Chat.resetReceipts();S.terminal=null;S.talks=[];S.showGaps=false;S.record=null;S.flow=null;S.queue=[];S.pair='';S.talkDraft='';S.talkFocus='';S.talkBase='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null;S.binding=null}
- if(p!==S.p)Object.assign(S,{selected:'',pkg:'',focus:'',zoom:1,hotlink:'',paramScope:'*',boardPart:'*',objectKind:'*',pair:'',ancestors:false})
- Object.assign(S,{p,b:d.branch.id,r:d.revision.id,doc:d,source:null,board:null,branchA:'',branchB:'',incoming:null,members:null,events:null})
+ if(p!==S.p)Object.assign(S,{comparedRun:null,selected:'',pkg:'',focus:'',zoom:1,hotlink:'',paramScope:'*',boardPart:'*',objectKind:'*',pair:'',ancestors:false})
+ Object.assign(S,{p,b:d.branch.id,r:d.revision.id,doc:d,source:null,board:null,review:null,branchA:'',branchB:'',incoming:null,members:null,events:null})
+ if(options.boardTarget&&page==='board')Object.assign(state(),{net:options.boardTarget,editingNet:options.boardTarget})
+ if(options.restore){
+   const saved=options.restore,memory=state()
+   memory.selection={...saved}
+   if(saved.requirements)memory.requirements={...saved.requirements}
+   if(saved.activities)memory.activities={...saved.activities}
+   if(saved.probe){
+    memory.net=saved.probe.net
+    S.boardPart=saved.probe.part||'*'
+   }
+   if(page==='history'&&saved.revision&&saved.revision!==S.r){
+    const record=d.history.find(v=>v.id===saved.revision)
+    if(record){
+     const {revision,proofs}=await api('info',{p,b:record.branch,r:record.id})
+     if(S.doc===d&&revision.project===p&&revision.id===record.id)memory.inspection={revision,proofs}
+    }
+   }
+   if(page==='reviews')options.key=saved.review
+ }
+ if(options.pairRestore)state().pairs=options.pairRestore
+ if(options.inline)state().inlineCheck=options.inline
+ if(options.actionTarget)state().activities={key:options.actionTarget,mode:'model',jump:true}
+ if(options.designTarget)state().requirements={key:options.designTarget,mode:'model',jump:true}
  await go(page,options)
 }
-async function opened(y,page='home',opts={}){
+async function opened(y,page='topology',opts={}){
  await loadDoc(y.project,y.branch,y.revision,page,opts)
  if(y.warning)alertBar(y.warning,true)
 }
-async function go(page,{key='',keep=false}={}){
+async function go(page,{key='',keep=false,restore=null,openFinding=false}={}){
  if(page==='projects')return showProjects()
+ if(page==='params'&&S.doc&&S.doc.index.parameters.length){
+  const key=S.doc.index.parameters.some(v=>v.key===S.selected)?S.selected:S.doc.index.parameters[0].key
+  state().diagnosis={mode:'parameters',key}
+  page='issues'
+ }
  if(page==='electronics')return showRules()
  if(page==='device')return Device.open()
  if(!S.doc&&page!=='members')return showProjects()
- if(page==='topology')await Diagram.prepare()
+ if(page==='topology'){
+   try{
+    await Diagram.prepare({},true,false,restore)
+    if(openFinding&&!Diagram.openFinding())page='issues'
+   }
+   catch(e){
+    if(!S.doc||!S.me)throw e
+    page='home'
+    alertBar('此模型的图形面板暂不可用，已保留工程摘要。'+e.message,true)
+   }
+ }
+ if(['activities','requirements'].includes(page))await prepareDesignLabels()
  if(page==='workflow')await Flow.prepare()
  if(page==='bench')await Lab.prepare()
+ if(page==='layout')await prepareLayout()
  if(page==='motion')await Motion.prepare()
  if(page==='tables')await Tables.prepare()
  if(page==='board'&&!S.board&&S.doc.revision.summary.board)S.board=await api('board',current())
@@ -236,15 +256,21 @@ async function reload(){
  await loadDoc(S.p,S.b,head()?null:S.r,S.page,{key:S.page==='reviews'?S.review?.id:'',keep:true})
 }
 async function navigate(page){
+ BenchUI.forgetPath()
  if(['workflow','reviews','branches','history','storage'].includes(page)&&S.doc)return loadDoc(S.p,S.b,head()?null:S.r,page)
  return go(page)
 }
 function menu(trigger,content){
- if($('.dropdown')){$('.dropdown').remove();return}
+ const old=$('.dropdown')
+ if(old){
+  old.remove()
+  if(old.dataset.owner===trigger.dataset.do&&old.dataset.key===(trigger.dataset.key||''))return
+ }
  const box=trigger.getBoundingClientRect()
  $('#app').insertAdjacentHTML('beforeend',`<div class="dropdown">${content}</div>`)
  const node=$('.dropdown')
- node.style.left=Math.max(2,Math.min(innerWidth-node.offsetWidth-6,box.left))+'px';node.style.top=box.bottom+5+'px'
+ node.dataset.owner=trigger.dataset.do;node.dataset.key=trigger.dataset.key||''
+ node.style.left=Math.max(2,Math.min(innerWidth-node.offsetWidth-6,box.left))+'px';node.style.top=Math.max(4,Math.min(innerHeight-node.offsetHeight-5,box.bottom+5))+'px'
 }
 function branchPicker(el){
  const d=S.doc
@@ -266,12 +292,14 @@ function zoom(dir){
  S.zoom=dir==='fit'?1:Math.min(2.5,Math.max(.6,S.zoom+(dir==='plus' ? .15 : -.15)))
  $('#model-graphic').style.width=(S.zoom*100)+'%'
 }
-async function preview(kind,options){
+const intents=new WeakMap()
+async function preview(kind,options,context=null){
  S.composing=kind==='combine'?options:null
  const x=Previews.needed(kind)?await Previews.start(kind,options):await api('preview',{...current(),kind,options})
  if(!x)return
  if(x.conflicts?.length)return F.conflictDialog(x)
- F.previewDialog(x)
+ if(context)intents.set(x,context)
+ F.previewDialog(x,context)
 }
 function nativeConfirmation(report){
  const u=report.upstream
@@ -326,7 +354,7 @@ async function decide(transition){
     }
     throw err
  }
- if(transition==='approve'){await opened(y,'params');alertBar('审查已记录，主线已建立 '+ver(S.r))}
+ if(transition==='approve'){await opened(y,'reviews',{key});alertBar('审查已记录，主线已建立 '+ver(S.r))}
  else{await loadDoc(S.p,null,null,'reviews',{key});alertBar('处理意见已保存。')}
 }
 
@@ -339,6 +367,14 @@ async function download(remote){
  alertBar((remote?'已从共享库取回并核对':'已核对本机')+'原件，开始导出 '+rev+'。')
 }
 const tasks={
+ ...BenchUI.actions({go,draw,preview,loadDoc,opened}),
+ ...Workspace.actions({go,draw}),
+ ...designActions({preview}),
+ 'dc-return':()=>{
+  const draft=intents.get(S.pending)?.draft
+  if(!draft)throw new Error('此建模预览不再有效。')
+  closeDialog();designDialog(draft)
+ },
  ...Chat.actions({go,draw,preview}),
  ...Lab.actions({go,draw,preview}),
  ...Motion.actions({draw}),
@@ -348,22 +384,21 @@ const tasks={
  ...Device.actions({opened}),
  ...Flow.actions({opened,loadDoc,draw}),
  'electronics':showRules,'return-work':exitRules,'rules-about':rulesInfo,'receipt-download':downloadReceipt,
- ...Diagram.actions(preview),
+ ...Diagram.actions(preview,opened,x=>tasks[x.key?'ws-parameter':'nx-rule'](x)),
  'projects':showProjects,'refresh':reload,'page':({page})=>navigate(page),
- 'board-line':async({line})=>{
+ 'board-line':async input=>{
    if(!S.board)S.board=await api('board',current())
-   const trace=S.board.traces.find(t=>t.line===Number(line))
-   if(!trace)throw new Error('此版已没有所选连接，请刷新。')
-   const pair=S.board.options.find(v=>v.lines.includes(trace.line))
-   S.showGaps=false;S.boardPart=trace.board;S.filter=String(trace.line)
-   if(pair)S.pair=pair.key
-   await go('board',{keep:true})
-   const item=$('#found [data-do="diagram-line"][data-line="'+Number(line)+'"]')
-   if(item)item.closest('tr').classList.add('located-trace')
+   const trace=mappedTrace(S.board.traces,input)
+   S.showGaps=false;S.boardPart=trace.board;S.filter='';S.pair=''
+   Object.assign(state(),{net:keyOf(trace),editingNet:''})
+   await go('board')
  },
- 'diagram-line':async({line,file})=>{
+ 'diagram-line':async({line,file,net})=>{
+   if(!S.board)S.board=await api('board',current())
+   const trace=mappedTrace(S.board.traces,{line,file,net})
    await Diagram.prepare({file,view:'#interconnection',depth:0},false)
-   Diagram.followLine(line)
+   Diagram.followLine(line,keyOf(trace))
+   state().net=keyOf(trace)
    S.page='topology';closeDialog();draw(false)
  },
  'external':()=>openDialog('外部身份登录',`<div class="stack">
@@ -380,14 +415,32 @@ const tasks={
  'do-stop':async()=>{await api('stop');escLogin();$('#app').className='signin';$('#app').innerHTML='<div class="startup">已请求关闭服务。可关闭此页面，待启动窗口退出后重新打开。</div>'},
  'about':Preflight.inspect,
  'import':F.importForm,'inspect':F.inspect,
- 'create':async()=>{const y=await F.createProject();await opened(y);alertBar('已创建初始版本，源文件保持不变。')},
+ 'create':async()=>{
+   const blank=S.incoming.blank,y=await F.createProject()
+   await opened(y,blank?'requirements':'topology')
+   if(blank)designDialog()
+   else alertBar('已创建初始版本，源文件保持不变。')
+ },
  'open':({id})=>loadDoc(id),
- 'switch':({b})=>loadDoc(S.p,b,null,['workflow','bench','assistant','topology','params','board','files','objects','history'].includes(S.page)?S.page:'home'),
+ 'switch':({b})=>loadDoc(S.p,b,null,BenchUI.inside(S.page)||['workflow','bench','assistant','topology','params','board','files','objects','history'].includes(S.page)?S.page:'home'),
  'bench-version':({b,r})=>loadDoc(S.p,b,r,'bench'),
  'pin-locate':async({key,file})=>{await Diagram.prepare({file,view:'#interconnection',depth:0},false);Diagram.focusQualified(key);closeDialog();S.page='topology';draw(false)},
  'checkout':({r})=>loadDoc(S.p,S.doc.history.find(v=>v.id===r).branch,r,['topology','history','storage','files'].includes(S.page)?S.page:'home'),
- 'fork':()=>F.nameForm(),'tag':()=>F.nameForm(true),
- 'do-fork':async()=>{const y=await api('fork',{...current(),name:F.val('entry')});await opened(y,['workflow','assistant','bench','motion','tables','topology','files','board','params','objects'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params');alertBar('已进入独立方案，主线不变。')},
+ 'fork':({resume,key})=>{
+   F.nameForm()
+   if(resume==='design'||resume==='assign')Object.assign($('#modal [data-do=do-fork]').dataset,{resume,key:key||''})
+ },
+ 'tag':()=>F.nameForm(true),
+ 'do-fork':async({resume,key})=>{
+   const boardTarget=S.page==='board'&&$('#pair-editor')?.open?state().net:''
+   const y=await api('fork',{...current(),name:F.val('entry')})
+   const page=BenchUI.inside(S.page)||['workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
+   const designTarget=resume==='assign'?state().requirements.key:'',actionTarget=resume==='assign'?state().activities.key:''
+   await opened(y,page,{boardTarget,designTarget,actionTarget})
+   if(resume==='assign')resumeAssignment(key)
+   else if(resume==='design')designDialog()
+   else alertBar('已进入独立方案，主线不变。')
+  },
  'do-tag':async()=>{await api('tag',{...current(),name:F.val('entry')});await reload();alertBar('基线标签已写入。')},
  'member':({user})=>F.memberForm(user),'set-member':async({existing})=>{await F.setMember(existing);await go('members');alertBar('账号与授权已保存。')},
  'edit':({key})=>F.editForm(key),'attach':F.attachForm,
@@ -412,7 +465,23 @@ const tasks={
    const req=S.pending,key=req.delta.parameters[0]?.key,kind=req.operation
    const y=await api('save',{...current(),token:req.token,note:F.val('note'),confirmation:nativeConfirmation(req)})
    if(key)S.selected=key
-   await opened(y,kind==='diagram'||S.page==='topology'&&kind==='parameters'?'topology':S.page==='workflow'?'workflow':kind==='lab'?'bench':kind==='register'||req.register?'tables':S.page==='motion'?'motion':req.board?'board':kind==='source'||kind==='attach'?'files':'params')
+   const intent=intents.get(req)
+   if(intent?.inline){
+     const topology=state().selection.topology
+     await opened(y,'topology',{inline:intent.inline,restore:{topology}})
+     return
+   }
+   if(intent?.kind==='allocation'){
+     await opened(y,S.page==='activities'?'activities':'requirements',{designTarget:intent.target,actionTarget:intent.step})
+     alertBar('已保存设备分配，主线保持不变。')
+     return
+   }
+   if(intent?.kind==='design'){
+     await opened(y,'requirements',{designTarget:intent.target})
+     alertBar('已保存需求与功能设计到 '+ver(S.r)+'，主线保持不变。')
+     return
+   }
+   await opened(y,kind==='undo'?'history':BenchUI.inside(S.page)&&['parameters','source'].includes(kind)?S.page:kind==='diagram'||S.page==='topology'&&kind==='parameters'?'topology':S.page==='workflow'?'workflow':kind==='lab'?'bench':kind==='register'||req.register?'tables':S.page==='motion'?'motion':req.board?'board':kind==='source'||kind==='attach'?'files':'params')
    alertBar('已保存 '+ver(S.r)+'。原文件和主线均保持不变。')
  },
  'undo':async({id})=>{const r=S.doc.history.find(x=>x.id===id);F.undoForm(id,await api('compare',{p:S.p,base:r.prev,r:id}))},
@@ -448,17 +517,29 @@ const tasks={
 function updateResults(){
  const fn={board:traceTable,params:paramTable,objects:objectList}[S.page]
  if(fn&&$('#found'))$('#found').innerHTML=fn()
+ if(S.page==='params'&&$('#nx-param-map')){$('#nx-param-map').innerHTML=parameterMap();$('#param-detail').innerHTML=paramInfo()}
+ if(S.page==='board'&&$('#pair-detail'))$('#pair-detail').innerHTML=pairChoice()
 }
 function direct(op,t,x){
  switch(op){
  case 'close':closeDialog();S.incoming=null;break
+ case 'ws-menu':menu(t,Workspace.menuItems(x.key));break
  case 'profile':profile(t);break
  case 'tool-settings':toolSettings();break
  case 'branch-picker':branchPicker(t);break
  case 'nav':$('#rail').classList.toggle('open');break
  case 'pick-proof':S.chosenProof=x.key;draw();break
  case 'pair-here':case 'queue-pins':case 'clear-pins':{
-   if(op==='pair-here')S.pair=S.board.options.find(v=>v.lines.includes(Number(x.line))).key
+   if(op==='pair-here'){
+     const t=S.board.traces.find(t=>keyOf(t)===x.net)
+     const target=t&&S.board.options.find(v=>v.board===t.board&&v.lines.includes(t.line))
+     if(!target)throw new Error('未定位到这条连接的可交换端点。')
+     Object.assign(state(),{net:x.net,editingNet:x.net})
+     S.pair=target.key
+     updateResults()
+     $('#pair-editor')?.scrollIntoView({block:'nearest'})
+     break
+   }
    if(op==='clear-pins')S.queue=[]
    if(op==='queue-pins'){
      if(S.queue.includes(x.key))S.queue=S.queue.filter(k=>k!==x.key)
@@ -466,16 +547,19 @@ function direct(op,t,x){
      else S.queue=[...S.queue,x.key]
    }
    $('#pair-detail').innerHTML=pairChoice()
-   if(op==='pair-here')$('#pair-detail').scrollIntoView({block:'nearest'})
    break
  }
- case 'trace-mode':S.showGaps=x.kind==='unmapped';S.filter='';draw();break
+ case 'trace-mode':state().editingNet='';S.showGaps=x.kind==='unmapped';S.filter='';draw();break
  case 'gap':{
   const item=S.board.unmapped.find(v=>v.net_record===Number(x.record)&&x.board===v.board),scope=S.board.boards.find(b=>b.key===item.board)
   openDialog('未映射网络 · '+item.net,`<div class="stack"><div>${row('版图',E(scope.name+' / '+scope.layout))}${row('原件记录',String(item.net_record))}${row('归属焊盘',fmt(item.pads))}</div><div><h3>端子与归网记录号</h3><pre class="codebox spacer">${E(item.records.map((n,i)=>(item.terminals[i]||'未命名')+'　'+n+(item.ambiguous_records?.includes(n)?'　同名焊盘':'')).join('\n')||'无')}</pre></div>${hint('未在本版系统模型找到对应连接。请对照电路原件与模型覆盖范围后再判断。','warn')}</div>`,F.ok())
   break
  }
- case 'read-mode':$('#pick-files').hidden=x.type==='dir';$('#pick-dir').hidden=x.type!=='dir';$$('[data-do="read-mode"]').forEach(el=>el.classList.toggle('active',el===t));break
+ case 'read-mode':
+   for(const mode of ['files','dir','blank'])$('#pick-'+mode).hidden=x.type!==mode
+   $('#source-extra').closest('label').hidden=$('#import-hint').hidden=x.type==='blank'
+   $$('[data-do="read-mode"]').forEach(el=>el.classList.toggle('active',el===t))
+   break
  case 'add-rule':F.addRule();break
  case 'add-term':F.addTerm(t);break
  case 'remove-term':t.closest('.sum-term').remove();break
@@ -483,7 +567,7 @@ function direct(op,t,x){
  case 'remove-goal':t.closest('.target-input').remove();break
  case 'add-area':{const area=$('#area-list');area.value=x.area==='*'?'*':Array.from(new Set([...area.value.split(/\n/).filter(a=>a&&a!=='*'),x.area])).join('\n');break}
  case 'graph-node':case 'graph-edge':case 'select-object':chooseNode(x.key,op==='graph-edge');break
- case 'attribute':S.selected=x.k||x.key;if(S.page!=='params'){S.page='params';S.filter='';S.paramScope='*';draw(false)}else{$$('#found tr[data-k]').forEach(n=>n.classList.toggle('selected',n.dataset.k===S.selected));$('#param-detail').innerHTML=paramInfo()}break
+ case 'attribute':S.selected=x.k||x.key;if(S.page!=='params'){state().diagnosis={key:S.selected,mode:'parameters'};S.page='issues';draw(false)}else{$$('#found tr[data-k]').forEach(n=>n.classList.toggle('selected',n.dataset.k===S.selected));$('#param-detail').innerHTML=paramInfo();$('#nx-param-map').innerHTML=parameterMap()}break
  case 'plus':case 'minus':case 'fit':zoom(op);break
  case 'flip':{const a=$('#from-rev'),b=$('#to-rev'),r=b.value;b.value=a.value;a.value=r;break}
  case 'reveal':{const g=$('#grant-value');g.type=g.type==='password'?'text':'password';if(g.type==='text')g.select();break}
@@ -506,23 +590,56 @@ const waitMsgs={
 document.addEventListener('click',e=>{
  if(S.busy)return
  const t=e.target.closest('[data-do]'),op=t?.dataset.do
- if(!['profile','branch-picker'].includes(op))$('.dropdown')?.remove()
+ if(!['profile','branch-picker','ws-menu'].includes(op))$('.dropdown')?.remove()
  if(op!=='nav')$('#rail')?.classList.remove('open')
  if(!t||t.disabled)return
  e.preventDefault()
  const input=t.dataset
+ if(t.closest('#ws-results'))closeDialog()
  if($('#dialog-error'))$('#dialog-error').hidden=true
  if(Diagram.direct(op,input))return
  if(tasks[op])work(waitMsgs[op]||'正在处理',()=>tasks[op](input))
  else try{direct(op,t,input)}catch(err){showError(err)}
 })
+// Accept files only on the project centre. A drop is an inspection request,
+ // never a commit to a project, upload to the shared library or overwrite.
+const fileDrag=e=>e.dataTransfer?.types.includes('Files')
+const acceptsDrop=()=>S.me?.role==='admin'&&S.page==='projects'&&!S.busy&&!$('#modal').open
+document.addEventListener('dragover',e=>{
+ if(!fileDrag(e))return
+ e.preventDefault()
+ const ready=acceptsDrop()
+ e.dataTransfer.dropEffect=ready?'copy':'none'
+ $('#app').classList.toggle('ws-dragging',ready)
+})
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#app').classList.remove('ws-dragging')})
+document.addEventListener('drop',e=>{
+ $('#app').classList.remove('ws-dragging')
+ if(!fileDrag(e))return
+ e.preventDefault()
+ if(!acceptsDrop())return
+ const files=[...e.dataTransfer.files]
+ work(waitMsgs.inspect,()=>F.inspectDrop(files))
+})
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='login')work('正在验证账号',signIn)})
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){$('.dropdown')?.remove();$('#rail')?.classList.remove('open')}
- if(e.key==='Enter'&&!e.isComposing){
-  if(e.target.matches('[role="button"]'))e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))
-  if(e.target.matches('#note,#entry,#project-title'))$('#modal footer button.major')?.click()
+ if(S.me&&!S.busy&&!$('#modal').open&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
+  e.preventDefault(); Workspace.quickFind();return
  }
+ if(e.key==='Escape'&&!S.busy&&!$('#modal').open&&!$('.dropdown')&&!e.target.matches('#top-find'))Diagram.closeCheck()
+ if(e.key==='Escape'){$('.dropdown')?.remove();$('#rail')?.classList.remove('open')}
+ if(!S.busy&&!e.isComposing&&S.page==='board'&&e.target.matches('#found tr[data-net]')&&['ArrowUp','ArrowDown','Enter',' '].includes(e.key)){
+  e.preventDefault()
+  const t=e.key==='ArrowDown'?e.target.nextElementSibling:e.key==='ArrowUp'?e.target.previousElementSibling:e.target
+  if(t?.dataset.net)t.click()
+  return
+ }
+ if(!S.busy&&!e.isComposing&&!e.defaultPrevented&&['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]:not(button),tr[data-do="attribute"]')){
+  e.preventDefault()
+  if(!e.repeat)e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+  return
+ }
+ if(e.key==='Enter'&&!e.isComposing&&!e.repeat&&e.target.matches('#note,#entry,#project-title'))$('#modal footer button.major')?.click()
 })
 $('#modal').addEventListener('cancel',e=>{e.preventDefault();if(!S.busy)closeDialog()})
 document.addEventListener('input',e=>{
@@ -530,17 +647,20 @@ document.addEventListener('input',e=>{
  if(t.id==='query'){S.filter=t.value;updateResults()}
  if(t.matches('.parameter-entry'))t.closest('.param-edit').classList.toggle('modified',t.value!==t.dataset.old)
 })
+document.addEventListener('toggle',e=>{
+ if(e.target.id==='pair-editor'&&e.target.isConnected)state().editingNet=e.target.open?state().net:''
+},true)
 document.addEventListener('change',e=>{
  const t=e.target
  if(t.matches('.rhs')){const row=t.closest('.rule-choices');$('.rhs-value',row).hidden=!!t.value;$('.rule-offset',t.closest('.new-rule')).hidden=!t.value;row.classList.toggle('paired',!!t.value)}
  if(t.matches('#source-files,#source-dir')&&t.files.length&&!$('#project-title').value)$('#project-title').value=(t.files[0].webkitRelativePath?.split('/')[0]||t.files[0].name.replace(/\.[^.]+$/,'')).slice(0,80)
  switch(t.id){
  case 'param-scope':S.paramScope=t.value;updateResults();break
- case 'board-filter':S.boardPart=t.value;updateResults();break
+ case 'board-filter':S.boardPart=t.value;state().editingNet='';updateResults();break
  case 'obj-kind':S.objectKind=t.value;updateResults();break
  case 'pack-group':S.pkg=t.value;S.focus='';S.zoom=1;S.hotlink='';draw();break
  case 'pair-choice':S.pair=t.value;$('#pair-detail').innerHTML=pairChoice();break
- case 'ancestors':S.ancestors=t.checked;draw();break
+ case 'ancestors':S.ancestors=t.checked;state().inspection=null;S.branchA='';S.branchB='';draw(false);break
  case 'all-projects':$$('.project-check').forEach(x=>x.disabled=t.checked);break
  case 'account-role':$('#scope-areas').hidden=['reader','admin'].includes(t.value);$('#scope-projects').hidden=t.value==='admin';break
  case 'undo-full':$$('.rollback').forEach(x=>x.disabled=t.checked);break
@@ -558,7 +678,7 @@ setInterval(async()=>{
    const diff=d.jobs.length!==y.jobs.length||d.jobs.some((x,i)=>x.state!==y.jobs[i]?.state)||d.repo.online!==y.repo.online||d.repo.message!==y.repo.message||d.repo.activity!==y.repo.activity
    d.jobs=y.jobs;d.repo=y.repo
    if(diff&&['storage','files'].includes(S.page)){const t=$('#screen').scrollTop;draw();$('#screen').scrollTop=t}
-   else if(diff){$('#rail').innerHTML=navigation();$('#repo-indicator').innerHTML=repoLabel()}
+   else if(diff){$('#repo-indicator').innerHTML=repoLabel()}
    if(y.newest!==d.history[0].number||y.main!==branchMain().head||d.generation&&y.generation!==d.generation){
       const block=$('#new-data')
       if(block){block.innerHTML=`<div class="head-banner"><span class="grow">工程、审查或方案已更新。当前页面仍保留打开时的内容。</span>${button('refresh','载入更新','refresh','small')}</div>`;block.hidden=false}

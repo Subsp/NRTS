@@ -28,7 +28,12 @@ def exercise(page):
         click('[data-do="' + key + '"]')
 
     def nav(page_id):
-        click('#rail [data-page="' + page_id + '"]')
+        if page_id in ('electronics', 'assistant', 'home', 'workflow', 'issues'):
+            menu = 'tools' if page_id in ('electronics', 'assistant') else 'view'
+            click('#bar [data-do="ws-menu"][data-key="' + menu + '"]')
+            click('.dropdown [data-page="' + page_id + '"]')
+        else:
+            click('#rail [data-page="' + page_id + '"]')
 
     assert page.locator('.login-art .plane').count() == 4
     page.evaluate('''() => {
@@ -66,6 +71,8 @@ def exercise(page):
             assert page.locator('tr[data-study]').count() == 7
             action('close')
         else:
+            page.locator('#ws-tabs [data-page="topology"].active').wait_for(timeout=50000)
+            nav('workflow')
             page.locator('.workflow-stations').wait_for(timeout=50000)
         if case == 'budget':
             nav('home')
@@ -78,11 +85,11 @@ def exercise(page):
             action('do-fork')
             for part, value, blocked in [('processor::demandWatts', '85', True),
                                          ('source::availableWatts', '140', False)]:
-                nav('params')
-                action('edit')
-                page.locator(f'.parameter-entry[data-key="PowerBudget::{part}"]').fill(value)
-                action('preview-edit')
-                assert ('合稿受阻' in page.locator('#modal').inner_text()) == blocked
+                nav('issues')
+                click(f'.dg-choice[data-key="PowerBudget::{part}"]')
+                page.locator(f'#dg-value[data-key="PowerBudget::{part}"]').fill(value)
+                action('dg-preview')
+                assert ('合稿仍受限制' in page.locator('#modal').inner_text()) == blocked
                 page.locator('#note').fill('核对三路总功率及余量')
                 action('save')
             nav('history')
@@ -101,10 +108,41 @@ def exercise(page):
             record = answer.get('result', answer.get('data', answer))
             assert record['external'] is False and record['events'] and all(event['ok'] for event in record['events'])
             action('close')
+            nav('topology')
+            before = page.locator('#wi-map').get_attribute('viewBox')
+            action('ws-search')
+            page.locator('#ws-find').fill('采集源 采样位宽')
+            click('#ws-results [aria-selected="true"]')
+            field = page.locator('#qi-input')
+            assert field.input_value() == '12'
+            field.fill('16')
+            action('qi-preview')
+            assert '12 位 → 16 位' in page.locator('#note').input_value()
+            click('#modal [data-do="close"]')
+            assert field.input_value() == '16'
+            assert page.locator('#wi-map .connection.bad').count() == 0
+            action('qi-preview')
+            click('#modal [data-do="save"]')
+            assert page.locator('#wi-map .connection.bad').count() == 1
+            assert page.locator('#wi-map').get_attribute('viewBox') == before
+            action('qi-undo')
+            click('#modal [data-do="save"]')
+            assert '已撤销' in page.locator('.qi-saved').inner_text()
+            assert page.locator('#wi-map .connection.bad').count() == 0
+            assert page.locator('#wi-map').get_attribute('viewBox') == before
         elif case == 'lanes':
             nav('topology')
+            assert page.locator('#wi-map .connection').count() == 8
         elif case == 'apollo':
-            nav('params')
+            nav('issues')
+            click('.nx-tabs [data-kind="端点"]')
+            click('.nx-item:has-text("prepareForMissionPhaseOperations")')
+            rows = page.locator('.ws-sources [data-do="source"]')
+            assert rows.count() == 2
+            assert rows.first.get_attribute('data-line') != rows.last.get_attribute('data-line')
+            click('.dg-records [data-do="dg-mode"][data-mode="rule"]')
+            click('[data-do="dg-mode"][data-mode="parameters"]')
+            assert page.locator('.dg-table tbody tr').count() > 0
         print(f"PASS {case} ({time.monotonic() - start:.1f}s)", flush=True)
         click('.brand[data-do="projects"]')
     action('profile')

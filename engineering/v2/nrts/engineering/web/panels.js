@@ -1,4 +1,5 @@
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
+import {inspectLinks,context,bar,canChange} from './station.js'
 import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic,boardInspector} from './graph.js'
 
 const changeLink=k=>data('k',k)
@@ -34,6 +35,7 @@ export function pickInspector(){
    <div class="grow"><h2 class="break">${E(label)}</h2>${label!==obj.name?`<div class="mono muted break">${E(obj.name)}</div>`:''}</div></div>${badge(kind(obj.kind))}</div>
    <div class="break sub">${E(obj.owner||'顶层包')}</div>
    <div>${lineFile(obj.file,obj.line,filename+' · 第 '+obj.line+' 行')}</div>
+   <div class="nx-buttons">${inspectLinks(obj)}</div>
    <hr>
    ${params.length?`<div class="line"><b>参数</b>${writable()?button('edit','修改','edit','link',data('key',params[0].key)):''}</div>
    <div class="mini-values">${params.slice(0,5).map(k=>`<button data-do="attribute" data-key="${E(k.key)}"><span><b>${E(display(k))}</b>${display(k)!==k.name?`<small>${E(k.name)}</small>`:''}</span><strong>${E(k.value)} <small>${E(unit(k))}</small></strong></button>`).join('')||''}</div>`:''}
@@ -56,7 +58,7 @@ function projectFacts(s){
 export function overview(){
  const d=S.doc,r=d.revision,s=r.summary,graph=graphPanel(),edits=d.history.slice(0,4)
  const tag=d.tags.filter(x=>x.rev===S.r).map(t=>badge(t.name,'gold')).join('')
- return heading(d.project.name,revbar(),zipbar()+editing(),tag)+
+ return heading(d.project.name,revbar(),tab('topology','打开拓扑','graph','')+zipbar()+editing(),tag)+
    overviewLines()+
    `<div class="split overview-split"><div class="stack">${graph}
     ${panel('最近修改',`<div class="recent">${edits.map(k=>`<button data-do="checkout" data-r="${k.id}">${vs(k.id,k.id===S.r?'focus':'')}<b class="ellipsis">${E(k.comment)}</b><span class="muted ellipsis">${E(br(k.branch))}</span><time>${daytime(k.stamp)}</time>${I('right',14)}</button>`).join('')}</div>`,tab('history','全部版本','history'))}</div>
@@ -108,16 +110,18 @@ export function checks(s){
 export function paramTable(q=S.filter){
  const d=S.doc,idx=d.index,scope=S.paramScope||'*',term=q.toLowerCase()
  let result=idx.parameters.filter(p=>(scope==='*'||p.key.startsWith(scope+'::'))&&[p.name,display(p),p.key,p.value,p.file].join(' ').toLowerCase().includes(term))
+ if(!result.some(p=>p.key===S.selected))S.selected=result[0]?.key||''
  if(!result.length)return empty('没有匹配的数值参数','可切换至对象目录，或直接查看模型源文件。',tab('objects','浏览模型对象','graph'),'search')
  const marked=new Set((d.revision.delta.parameters||[]).map(v=>v.key))
- return `<div class="table-wrap scroll-y"><table class="values"><thead><tr><th>声明与位置</th><th>所属对象</th><th>当前值</th><th>单位</th><th>操作</th></tr></thead><tbody>${result.map(p=>`<tr class="${p.key===S.selected?'selected':''}" data-do="attribute" data-k="${E(p.key)}"><td><b>${E(display(p))}</b> ${marked.has(p.key)?'<i class="changed"></i>':''}<small class="mono">${E(p.name)} · ${p.line}</small></td><td class="break">${E(display(p.owner))}<small>${E(last(p.owner))}</small></td><td><span class="value-number">${E(p.value)}</span></td><td>${E(unit(p)||'—')}</td><td>${writable()&&p.editable?button('edit','修改','edit','link',data('key',p.key)):square('trace','检查关联范围','graph',data('key',p.key))}</td></tr>`).join('')}</tbody></table></div>`
+ return `<div class="table-wrap scroll-y"><table class="values"><thead><tr><th>声明与位置</th><th>所属对象</th><th>当前值</th><th>单位</th><th>操作</th></tr></thead><tbody>${result.map(p=>`<tr class="${p.key===S.selected?'selected':''}" data-do="attribute" data-k="${E(p.key)}" tabindex="0" aria-label="${E(p.key)}"><td><b>${E(display(p))}</b> ${marked.has(p.key)?'<i class="changed"></i>':''}<small class="mono">${E(p.name)} · ${p.line}</small></td><td class="break">${E(display(p.owner))}<small>${E(last(p.owner))}</small></td><td><span class="value-number">${E(p.value)}</span></td><td>${E(unit(p)||'—')}</td><td>${canChange(p.key)&&p.editable?button('edit','修改','edit','link',data('key',p.key)):square('trace','检查关联范围','graph',data('key',p.key))}</td></tr>`).join('')}</tbody></table></div>`
 }
 export function paramInfo(){
- const d=S.doc,x=d.index.parameters.find(k=>k.key===S.selected)||d.index.parameters[0]
+ const d=S.doc,x=d.index.parameters.find(k=>k.key===S.selected)
+ if(!x&&d.index.parameters.length)return panel('参数详情',empty('未选中参数','调整查询条件后选择一项。','','model'))
  if(!x)return panel('模型检查',checks(d.revision.summary))
  const change=(d.revision.delta.parameters||[]).find(v=>v.key===x.key)
  const obj=d.index.objects.find(v=>v.key===x.owner)
- const rules=d.revision.summary.rules.filter(v=>v.key===x.key||v.other===x.key)
+ const rules=(context().inRules.get(x.key)||[]).map(v=>v.rule)
  const assoc=d.index.links.filter(l=>l.sourcePath.includes(x.owner)||l.targetPath.includes(x.owner))
  return panel('参数详情',`<div class="pad stack">
    <div><h2>${E(display(x))}</h2><div class="mono muted break">${E(x.key)}</div></div>
@@ -126,15 +130,16 @@ export function paramInfo(){
    ${rules.length?ruleList(rules):''}
    ${assoc.length?`<div><b>所属部件的连接</b><p class="caption">用于定位复核范围</p><div class="link-list spacer">${assoc.slice(0,4).map(c=>button('graph-edge',c.name,'graph','link',data('key',c.key))).join('')}</div></div>`:''}
    ${button('trace','追踪影响范围','graph','wide',data('key',x.key))}${button('question-at','询问此参数','assistant','wide',data('key',x.key))}
-   ${writable()&&x.editable?button('edit','修改此参数','edit','major wide',data('key',x.key)):!writable()&&can('branch')?button('fork','建立方案后修改','branches','major wide'):''}
+   ${canChange(x.key)&&x.editable?button('edit','修改此参数','edit','major wide',data('key',x.key)):!writable()&&can('branch')?button('fork','建立方案后修改','branches','major wide'):''}
  </div>`)
 }
 export function params(){
  const d=S.doc
  if(!d.index.parameters.some(k=>k.key===S.selected))S.selected=d.index.parameters[0]?.key||''
+ const table=paramTable()
  return heading('模型与参数',revbar(),tab('objects','对象目录','model','')+editing())+
-   `<div class="split"><section class="panel"><div class="toolbar"><label class="query grow">${I('search')}<input id="query" aria-label="查找参数" value="${E(S.filter)}" placeholder="搜索参数名、部件或数值"></label>
-    <select id="param-scope" class="compact" aria-label="按模型包筛选">${opt('*','所有模型包',S.paramScope||'*')}${d.index.packages.map(k=>opt(k,display(k),S.paramScope)).join('')}</select></div><div id="found">${paramTable()}</div></section>
+   `<div class="split"><div class="nx-stack"><div id="nx-param-map">${parameterMap()}</div><section class="panel"><div class="toolbar"><label class="query grow">${I('search')}<input id="query" aria-label="查找参数" value="${E(S.filter)}" placeholder="搜索参数名、部件或数值"></label>
+    <select id="param-scope" class="compact" aria-label="按模型包筛选">${opt('*','所有模型包',S.paramScope||'*')}${d.index.packages.map(k=>opt(k,display(k),S.paramScope)).join('')}</select></div><div id="found">${table}</div></section></div>
     <div id="param-detail">${paramInfo()}</div></div>`
 }
 export function objectList(){
@@ -163,3 +168,25 @@ export function files(){
  </div>`)}</div>`
 }
 
+
+function parameterMap(){
+ const model=context(),p=model.params.get(S.selected)
+ if(!p)return ''
+ const owner=model.objects.get(p.owner)
+ const checks=model.inRules.get(p.key)||[]
+ const item=checks.find(v=>v.rule.status!=='holds')||checks[0]
+ const refs=(model.neighbors.get(p.key)||[]).filter(d=>d.basis!=='typing'&&d.peer!==p.owner)
+ const peer=refs.length&&model.objects.get(refs[0].peer)
+ const block=(k,label,title,desc,op,attrs,focus=false)=>`<button data-do="${op}" ${attrs} class="nx-node ${focus?'accent':''}" title="${E(k)}">
+ <span>${E(label)}</span><b>${E(title)}</b><small>${E(desc)}</small></button>`
+ const a=owner?block(p.owner,'所属对象',display(owner),kind(owner.kind),'nx-locate',data('file',owner.file)+' '+data('key',p.owner)+' '+data('view','#interconnection')):`<div class="nx-node"><span>声明位置</span><b>${E(p.file)}</b><small>第 ${E(p.line)} 行</small></div>`
+ const mid=block(p.key,p.name,p.value+(p.unit?' '+last(p.unit):''),last(p.type)||'参数原文','source',data('file',p.file)+' '+data('line',p.line),true)
+ const end=item?block(item.rule.label,'关联判据 · '+(stateName[item.rule.status]||'未决'),item.rule.label,[item.rule.left,item.rule.op,item.rule.right].join(' '),'nx-rule',data('rule',item.id)):
+  peer?block(peer.key,'相关声明',display(peer),kind(peer.kind),'nx-object',data('key',peer.key)):
+  block(p.key,'可用操作','追踪影响范围','按当前版本查询','trace',data('key',p.key))
+ const more=checks.length>1?button('nx-related','全部 '+checks.length+' 条判据','shield','link',data('key',p.key)):''
+ return `<div class="nx-section">${bar('参数关联',more)}<div class="nx-gridpaper nx-diagram nx-param">
+ <div class="nx-chain">${a}<div class="nx-stem"></div>${mid}<div class="nx-stem ${item||peer?'':'dashed'}"></div>${end}</div></div></div>`
+}
+
+export {parameterMap}

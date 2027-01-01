@@ -1,8 +1,10 @@
+import * as Player from './compare-run.js'
+import {stateWaveform} from './cockpit.js'
 import {S,E,$,$$,api,badge,button,data,daytime,code,head,can,writable,current,hint,empty,panel,row,ver,last,opt} from './ui.js'
 import {heading,revbar,tab,lineFile} from './panels.js'
 import {saveFile} from './workflow.js'
 const status={stable:'运行至稳定状态',guard_false:'守卫条件不满足',unhandled:'没有匹配事件的迁移',limit:'达到步数上限',undecided:'未决',cycle:'遇到自发循环',ambiguous:'迁移不唯一',violated:'未满足',satisfied:'满足',not_applicable:'不适用'}
-const metrics={events:'消费事件次数',entries:'进入状态次数',first_entry:'首次进入的步号',transitions:'迁移次数',steps:'运行步数',consumed:'已消费事件数',final:'最终位于该状态'}
+const metrics={events:'消费事件次数',entries:'进入状态次数',first_entry:'首次进入的步号',transitions:'迁移次数',steps:'运行步数',consumed:'已处理事件数',final:'最终位于该状态'}
 const B=(act,label,ic='',attrs='',cls='small')=>button('motion-'+act,label,ic,cls,attrs)
 const signal=k=>badge(status[k]||k,k==='satisfied'||k==='stable'?'ok':k==='not_applicable'||k==='undecided'?'gold':'bad')
 export const available=()=>S.doc?.index?.objects?.some(x=>['state','StateDefinition','StateUsage'].includes(x.kind))
@@ -69,12 +71,14 @@ function sequence(){
  return panel('实际路径',`<div class="stack pad">
  <div class="line"><b class="break">${E(m.machine)}</b>${locate(m.definitionLocation)}</div>
  <div class="motion-strip">${chart}${x?.fault?`<div class="motion-refused">×　${E(status[x.status])}<small>${E(x.blockedEvent||'')}</small></div>`:''}</div>
- ${x?`<div class="motion-nav">${B('step','上一步','left',data('index',step-1)+(step?'':' disabled'))}
+ ${x?`<div class="motion-nav">${Player.plotControls()}${B('step','上一步','left',data('index',step-1)+(step?'':' disabled'))}
  <span>${step} / ${trace.length}　${E(last(here))}</span>
  ${B('step','下一步','right',data('index',step+1)+(step<trace.length?'':' disabled'))}
- <span class="grow"></span><small>已消费 ${x.consumed} / ${x.inputs.length} 个事件</small></div>
- ${done||next?`<div class="caption">${done?'刚执行 '+E(done.path)+'　'+locate(done):'首个迁移 '+E(next.path)+'　'+locate(next)}</div>`:''}
- ${x.fault?hint(x.fault.reason+'　当前状态 '+x.current+(x.blockedEvent?'，尚未消费 '+x.blockedEvent:''),'error'):''}`:'<p class="caption">选择左侧事件，再执行回放。初态独立显示，未执行的迁移不计入路径。</p>'}
+ <span class="grow"></span><small>已处理 ${x.consumed} / ${x.inputs.length} 个事件</small></div>
+ ${Player.changeSummary()}
+ ${stateWaveform(parts,step,trace)}
+ ${done||next?`<div class="caption">${done?'刚执行 '+E(last(done.path))+'　'+locate(done):'首个迁移 '+E(last(next.path))+'　'+locate(next)}</div>`:''}
+ ${x.fault?hint(x.fault.reason+'　当前状态 '+x.current+(x.blockedEvent?'，尚未处理 '+x.blockedEvent:''),'error'):''}`:'<p class="caption">在回放条件中选择事件，再执行回放。初态独立显示，未执行的迁移不计入路径。</p>'}
  </div>`,state)
 }
 function readings(){
@@ -116,17 +120,19 @@ function recent(){
 export function content(){
  const cat=S.motion?.cat
  const tools=(can('branch')&&!writable()?button('fork','新建方案','branches'):'')+tab('topology','工程拓扑','graph','')+tab('params','查看参数','model','')
- const header=heading('状态回放',revbar(),tools+(can('export')&&S.motion?.result?B('export','导出回执','download','','major'):''))
+ const header=heading('状态与波形 · 事件回放',revbar(),tools+(can('export')&&S.motion?.result?B('export','导出回执','download','','major'):''))
  if(!cat)return header+hint('历史版本只读。请返回当前方案最新版本，或从历史版本新建方案后再回放。','warn')
  const other=cat.unsupported?.length?hint('另有 '+cat.unsupported.length+' 个对象暂不支持。'+cat.unsupported.slice(0,3).map(t=>t.machine+' · '+t.reason).join('。'),'warn'):''
  if(!cat.available)return header+other+empty('没有可回放的状态机',cat.reason||cat.scope,tab('files','核对原件','files',''))
- return header+other+`<div class="motion-grid"><div class="stack">${inputs()}${recent()}</div>
- <div class="stack">${sequence()}${readings()}${rules()}${survey()}<p class="caption">${E(cat.scope)}</p></div></div>`
+ return header+other+`<div class="motion-grid"><div class="stack ws-conditions">${inputs()}${recent()}</div>
+ <div class="stack ws-observations">${sequence()}${Player.comparison()}${readings()}
+ <details class="fold"><summary>迁移条件与可达路径</summary>${rules()}${survey()}<p class="caption">${E(cat.scope)}</p></details></div></div>`
 }
 export function bind(draw){
  if(!$('#motion-machine'))return
  const ctx=S.motion,t=ctx.trial
- const redraw=()=>{ctx.result=null;ctx.step=0;draw()}
+ Player.bindPlayback(draw)
+ const redraw=()=>{ctx.playing=false;ctx.result=null;ctx.step=0;draw()}
  $('#motion-machine').onchange=e=>{ctx.trial=start(e.target.value);redraw()}
  $('#motion-requirement').onchange=e=>{
    delete t.bindings;delete t.requirement
@@ -148,15 +154,16 @@ export function bind(draw){
 export function actions({draw}){
  function update(events){
    if(events.length>128)throw new Error('每次最多输入 128 个事件。')
-   S.motion.trial.events=[...events];S.motion.result=null;S.motion.step=0;draw()
+   S.motion.playing=false;S.motion.trial.events=[...events];S.motion.result=null;S.motion.step=0;draw()
  }
  return {
+  ...Player.actions(draw),
   'motion-add':({index})=>update([...S.motion.trial.events,selected().events[Number(index)]]),
   'motion-remove':({index})=>update(S.motion.trial.events.filter((_,i)=>i!==Number(index))),
   'motion-clear':()=>update([]),
   'motion-case':({index})=>update(S.motion.result.pathSurvey.cases[Number(index)].inputs),
   'motion-recall':({index})=>{S.motion.trial=structuredClone(S.motion.cat.recent[Number(index)].detail.trial);update(S.motion.trial.events)},
-  'motion-step':({index})=>{const step=Number(index);if(step>=0&&step<=(S.motion.result?.trace.length||0)){S.motion.step=step;draw()}},
+  'motion-step':({index})=>{S.motion.playing=false;const step=Number(index);if(step>=0&&step<=(S.motion.result?.trace.length||0)){S.motion.step=step;draw()}},
   'motion-export':()=>saveFile(new Blob([JSON.stringify(S.motion.result,null,2)],{type:'application/json'}),'状态回放-'+ver(S.r)+'.json'),
   'motion-run':async()=>{
     const ctx=S.motion,t=structuredClone(ctx.trial)
@@ -166,7 +173,7 @@ export function actions({draw}){
     }
     const x=await api('motionRun',{...current(),trial:t})
     if(S.motion!==ctx||S.r!==x.revision||S.b!==x.branch)return
-    ctx.result=x;ctx.step=x.trace.length
+    ctx.playing=false;ctx.result=x;ctx.step=x.trace.length
     ctx.cat.recent.unshift({stamp:new Date().toISOString(),actor:S.me.user,detail:{trial:t,status:x.status,outcome:x.traceCheck?.status}})
     ctx.cat.recent=ctx.cat.recent.slice(0,12);draw()
   }

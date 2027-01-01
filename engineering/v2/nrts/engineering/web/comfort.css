@@ -1,0 +1,174 @@
+/* Keep routine adjustments beside the object and leave the canvas steady. */
+#app.ws .parts-view #top-foot,#app.ws .parts-view .top-brand{display:none}
+#app.ws .parts-view #top-scope{padding-block:4px;min-height:36px}
+#app.ws .parts-view .wi-legend{padding-block:7px 11px}
+#app.ws .parts-view .top-tools .major{background:#fff;border-color:#c8d2dc;color:#253643}
+#app.ws .parts-view .top-tools .major:hover{background:#fff2bb;border-color:#e2b934}
+#app.ws :is(.ws-check,.ws-bad-rule){max-width:clamp(180px,25vw,400px);overflow:hidden;text-overflow:ellipsis}
+#app.ws #top-inspector.checking>:not(#top-info){display:none}
+#app.ws #top-info[data-tab=check]{display:flex;flex-direction:column;overflow:hidden;min-height:0;background:white;color:#22313f}
+.qi-head,.qi-change,.qi-source,.qi-rule>div,.qi-saved,.qi-links,#top-info[data-tab=check] footer>div{display:flex;align-items:center;gap:8px}
+#app.ws .qi-head{min-height:45px;padding:4px 10px 4px 17px;border-bottom:1px solid #dbe3e9;background:#f5f7f9;font-size:15px}
+.qi-body{padding:18px 16px;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:19px;overflow-wrap:anywhere}
+#app.ws .qi-body :is(p,small),#app.ws #top-info[data-tab=check] footer small{font-size:13px;line-height:1.6;color:#516475}
+#app.ws .qi-body h3,#app.ws .qi-edit>label{font-weight:600;font-size:14px;margin:0 0 9px}
+.qi-rule>div,.qi-source{justify-content:space-between}
+.qi-rule>div b{font-size:16px}
+.qi-rule p{margin:6px 0 0}
+.qi-body .qi-group{display:block}
+.qi-ends{display:grid;gap:8px}
+#app.ws button.qi-end{display:grid;grid-template-columns:minmax(0,1fr) max-content;white-space:normal;justify-content:stretch;text-align:left;min-height:64px;gap:4px 8px;padding:10px 12px;border-radius:4px;background:#fff}
+#app.ws button.qi-end:hover{border-color:#d1a01f;background:#fff9e5}
+#app.ws button.qi-end[aria-pressed=true]{background:#fff6d8;border-color:#d5a21e;box-shadow:inset 3px 0 0 #f1be2e}
+.qi-end span{grid-row:1 / 3;display:grid;gap:4px}
+.qi-end strong{font-size:14px}
+.qi-end>b,.qi-end em{text-align:right}
+.qi-end>b{font-size:15px}
+.qi-end em{font-size:13px;color:#196799;font-style:normal;font-weight:550}
+.qi-edit,.qi-branch,.qi-links{border-top:1px solid var(--ws-line);padding-top:15px}
+#app.ws .qi-branch{display:grid;gap:7px;font-size:13px}
+#app.ws .qi-change{margin:8px 0}
+#app.ws .qi-change :is(input,span){font-family:var(--nr-code);font-size:16px;min-width:0}
+#app.ws .qi-change input{flex:1;text-align:right;font-weight:600;height:38px;padding-right:11px}
+#app.ws .qi-change>span{max-width:28%;overflow-wrap:anywhere}
+.qi-change>svg{flex:none}
+#app.ws .qi-source{font-size:13px;color:var(--ws-dim)}
+.qi-source span{flex:none}
+#app.ws .qi-source button{height:auto;min-height:25px;white-space:normal;text-align:right}
+#app.ws .qi-muted{margin:-8px 0 0}
+.qi-links{flex-wrap:wrap;margin-top:auto}
+#app.ws #top-info[data-tab=check] footer{display:grid;gap:9px;padding:11px 14px 15px;border-top:1px solid var(--ws-line);background:#fbfcfd}
+#app.ws #top-info[data-tab=check] footer button.major{flex:1;min-height:37px}
+.qi-saved{align-items:flex-start;color:#116951;background:#eff9f4;padding:13px;border-left:3px solid #349a77}
+#app.ws .qi-saved p{margin:4px 0 0;color:#276955}
+#app.ws .qi-saved svg{flex:none}
+@media(max-height:840px){
+ .qi-body{gap:12px;padding:12px 14px}
+ #app.ws button.qi-end{min-height:54px;padding-block:6px}
+ #app.ws .qi-head{min-height:39px}
+ .qi-edit,.qi-branch,.qi-links{padding-top:10px}
+}
+@media(max-width:760px){
+ #app.ws .top-grid:has(.checking){grid-template-rows:310px minmax(570px,1fr)}
+ #app.ws .parts-view .wi-legend{font-size:11px}
+ #app.ws #top-inspector.checking{min-height:570px}
+}
+
+/* One tool row above the drawing. Keep zoom controls near the legend. */
+#app.ws .parts-view .top-board{position:relative}
+#app.ws .parts-view #top-scope{position:absolute;z-index:2;right:12px;bottom:6px;min-height:29px;padding:2px 4px;gap:3px;border:1px solid #d5dee5;border-radius:4px;background:white}
+#app.ws .parts-view .ws-crumb,#app.ws .parts-view #top-scope .grow{display:none}
+#app.ws .parts-view .wi-legend{min-height:44px;align-content:center;padding:8px 151px 9px 15px;gap:6px;font-size:12px}
+#app.ws .parts-view .wi-legend i{width:15px}
+#app.ws .parts-view .wi-legend i+i{margin-left:4px}
+#app.ws .parts-view .wi-children,#app.ws .parts-view .ws-more{padding-block:9px}
+#app.ws .parts-view .wi-more summary,#app.ws .wi-children summary{font-size:13px;color:#42576a;cursor:pointer;line-height:24px}
+#app.ws .parts-view .wi-more>*+*{margin-top:9px}
+#app.ws .parts-view .wi-more .top-path{font-family:var(--nr-code);font-size:12px;color:#60778b}
+#app.ws .parts-view .ws-more>.changes{margin:4px 0 13px}
+#app.ws .parts-view .ws-bad-rule{display:flex;justify-content:flex-start;width:100%;min-height:36px}
+#app.ws .parts-view .ws-bad-rule:after{content:'›';font-size:20px;margin-left:auto}
+#app.ws .parts-view .ws-bad-rule:hover{border-color:#be513c}
+#app.ws .parts-view .top-obj .ws-shortcuts{margin:10px 0 0}
+#app.ws .parts-view .top-obj:has(.ws-bad-rule) .ws-shortcuts button:first-child{background:#fff;border-color:#ccd5de}
+#app.ws .parts-view .top-obj:has(.ws-bad-rule) .ws-shortcuts button:first-child:hover{background:#f6f8fa}
+#app.ws .parts-view .top-obj .ws-shortcuts:empty{display:none}
+#app.ws .parts-view .top-obj .ws-bad-rule{max-width:100%}
+#app.ws .qi-origin{display:grid;gap:6px}
+@media(max-width:1200px){
+ #app.ws .parts-view .wi-legend{font-size:11px}
+ #app.ws .parts-view .wi-legend i{width:12px}
+}
+@media(max-width:760px){
+ #app.ws .parts-view .wi-legend{display:none}
+ #app.ws .parts-view #top-scope{bottom:5px;right:5px}
+ #app.ws .parts-view #top-field{padding-bottom:33px}
+}
+
+.ws-drop-hint{color:#556778;font-size:13px}
+#app.ws.ws-dragging:after{content:'松开后检查文件，确认后才建立本机工程';position:fixed;inset:68px 18px 46px;display:grid;place-items:center;z-index:40;pointer-events:none;border:2px dashed #dcac1a;background:#fff9e7ed;color:#303b46;font-size:17px;font-weight:650}
+@media(max-width:1250px){.ws-drop-hint{display:none}}
+
+.ws-free-label,.ws-free-ports{margin:11px 0 8px}
+.ws-free-ports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#app.ws .ws-free-ports button{display:grid;gap:3px;justify-content:start;text-align:left;padding:10px 11px;white-space:normal;overflow-wrap:anywhere}
+#app.ws .ws-free-ports button:hover{background:#fff8db}
+#app.ws .ws-free-ports button[aria-pressed=true]{border-color:#dda91a;background:#fff3c4}
+#app.ws .ws-free-ports button small{font-weight:400;color:#62728a;font-size:12px}
+.ws-end-sources,.ws-source-change{border-top:1px solid var(--ws-line);color:#445c70}
+.ws-end-sources summary,.ws-source-change summary{padding:14px 17px;cursor:pointer}
+.ws-end-sources section{padding:12px 17px;display:grid;gap:8px}
+#app.ws .ws-pairs .nx-pair-side label input{max-width:none;width:100%;font-size:13px}
+
+/* Keep the selected connection, nearby nets and physical evidence in view. */
+#app.ws .board-count{margin-block:0;padding:8px 3px;border:0;background:#f5f8fa}
+#app.ws .board-count>div{padding:1px 14px;align-items:center;gap:6px}
+#app.ws .board-count b{font-size:15px;font-weight:650}
+#app.ws .board-count span{font-size:12px}
+#app.ws .ws-probe-panel .toolbar{padding:8px 12px;flex:none}
+#app.ws .ws-probe-panel .tabbar{flex:none}
+#app.ws .ws-probe-layout .nx-signal{padding:10px 16px}
+#app.ws .ws-probe-layout .nx-evidence{padding:9px 15px;display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#app.ws .nx-evidence .nx-buttons{margin:0}
+#app.ws .ws-probe-layout :is(.nx-net-links,.nx-signal-note){margin-top:0}
+#app.ws .ws-probe-layout .nx-signal-row{padding-block:9px}
+#app.ws .ws-physical details{font-size:13px;color:#556c78}
+.ws-physical summary{cursor:pointer;font-size:13px;font-weight:500}
+#app.ws #found tr[data-net]{cursor:pointer;outline-offset:-2px}
+#app.ws #found tr[data-net]:hover td{background:#f1f7fa}
+#app.ws #found tr.nx-picked-trace td{background:#fff4c8}
+#app.ws #found tr.nx-picked-trace td:first-child{box-shadow:inset 3px 0 #f0b829}
+#app.ws #found tr[data-net] td{padding:8px 11px}
+#app.ws .ws-bus{display:flex;align-items:center;gap:14px;padding:15px 0;min-width:0}
+#app.ws .ws-bus>b{background:#ffdc64;font:600 14px var(--nr-code);color:#202b2d;padding:7px 12px;border-radius:3px;margin:0;overflow-wrap:anywhere;max-width:30%}
+#app.ws .ws-bus-endpoints{min-width:0;display:flex;gap:12px;flex:1;overflow:auto;align-items:stretch;padding:19px 4px 0 0;background:linear-gradient(#e9c64e,#e9c64e) left 6px/100% 2px no-repeat}
+#app.ws .ws-bus-endpoints button{position:relative;display:grid;justify-content:start;flex:1 0 104px;gap:4px;background:#203d40;border:1px solid #7c9d99;color:#e5f2ed;padding:9px 12px;text-align:left}
+#app.ws .ws-bus-endpoints button:before{content:'';background:#f3cf4b;height:14px;width:2px;top:-14px;left:50%;position:absolute}
+#app.ws .ws-bus-endpoints button small{color:#c8ded8}
+#app.ws .ws-bus-endpoints button:hover,#app.ws .ws-bus-endpoints button[aria-pressed=true]{border-color:#ffda56;color:#ffe286;background:#354c40;box-shadow:inset 0 0 0 1px #ffda56}
+@media(min-width:1101px) and (min-height:680px){
+ #app.ws[data-view=board] #screen .page{display:flex;flex-direction:column;height:100%;min-height:0;gap:9px}
+ #app.ws .ws-probe-layout{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) var(--ws-inspector);grid-template-rows:minmax(0,1fr);gap:10px}
+ #app.ws .ws-probe-layout>.stack:first-child,#app.ws .ws-probe-panel,#app.ws .ws-probe-panel #found{display:flex;flex-direction:column;min-height:0}
+ #app.ws .ws-probe-panel,#app.ws .ws-probe-panel #found{flex:1;overflow:hidden}
+ #app.ws .ws-probe-panel #found>.table-wrap{min-height:96px;flex:1;overflow:auto;max-height:none}
+ #app.ws .ws-probe-panel #found>.nx-probe{flex:none}
+ #app.ws .ws-probe-layout>.stack:last-child{overflow:auto;min-height:0}
+ #app.ws .ws-probe-layout>.stack:first-child>.panel:not(.ws-probe-panel){max-height:135px;overflow:auto}
+ #app.ws .ws-probe-panel #found:has(.empty){overflow:auto}
+}
+
+@media(min-width:1101px) and (min-height:680px){
+ #app.ws .ws-probe-layout>.stack{align-self:stretch;height:100%;min-height:0}
+ #app.ws .ws-probe-layout>.stack:last-child{position:static;max-height:100%}
+ #app.ws .ws-probe-panel .table-wrap thead th{position:sticky;background:#f5f8fb;top:0;z-index:1}
+ #app.ws .ws-probe-panel .nx-probe{max-height:min(45vh,340px);overflow-y:auto}
+ #app.ws .ws-probe-panel #found>.table-wrap{min-height:80px}
+}
+#app.ws #found tr.nx-picked-trace:hover td{background:#fff4c8}
+#app.ws .ws-bus>b{position:relative}
+#app.ws .ws-bus>b:after{content:'';position:absolute;left:100%;top:50%;height:2px;width:7px;background:#f3cf4b}
+#app.ws .ws-bus-endpoints{border-radius:0}
+#app.ws .ws-bus{gap:0;position:relative}
+#app.ws .ws-bus-endpoints{padding-left:15px;background-position:7px 6px}
+#app.ws .ws-bus-endpoints:before{content:'';display:block;position:relative;align-self:center;flex:0 0 2px;height:37px;background:#f3cf4b;margin:-35px -7px 0 -9px}
+
+#app.ws .ws-board-summary{display:flex;gap:12px;align-items:center;padding:8px 13px;border-bottom:1px solid var(--ws-line);flex-wrap:wrap}
+#app.ws .ws-board-summary .board-count{flex:1;padding:4px 0;background:white;min-width:min(560px,100%)}
+#app.ws .ws-board-summary .actions button{min-height:31px;font-size:13px}
+#app.ws .ws-probe-layout .nx-signal-row{margin:4px 0}
+#app.ws .ws-probe-panel .nx-signal-note{font-size:12px}
+#app.ws .ws-probe-panel .trace-note{padding-block:6px}
+@media(max-width:620px){
+ #app.ws .board-count>div{padding:0 5px}
+ #app.ws .board-count span{font-size:11px}
+}
+.dc-tip{font-size:13px;color:#456076;line-height:1.6}
+#app.ws .ws-first-change{display:flex;gap:9px 16px;align-items:center;flex-wrap:wrap;background:#f4f8fb;border-left:3px solid #e9b623;padding:11px 14px;font-size:13px;overflow-wrap:anywhere}
+.ws-first-change>div{display:flex;flex-wrap:wrap;gap:5px 17px;flex:1}
+.ws-first-change>small{color:#a05023}
+#app.ws #rail .ws-gap{font-size:11px;font-weight:500;background:#fff1c7;color:#74510d;white-space:nowrap}
+.ws-sources{display:grid;gap:5px;margin-top:12px}
+.ws-sources>div{display:grid;gap:3px;padding:7px 0;border-top:1px solid var(--ws-line)}
+.ws-sources small{overflow-wrap:anywhere;color:var(--ws-dim)}
+.ws-sources .nx-origin{justify-self:start;max-width:100%}

@@ -14,6 +14,15 @@ export const actionName={diagram:'拓扑编辑',import:'导入原件',source:'�
 export const stateName={open:'开发中',merged:'已合入',pending:'待审查',stale:'已过期',approved:'已合入',rejected:'已退回',withdrawn:'已撤回',queued:'等待同步',running:'同步中',verified:'回读一致',failed:'待核对',holds:'通过',fails:'未通过',unknown:'未决',unverified:'需复核',initial:'初始记录',reviewed:'已复验'}
 export const kindName={part:'部件',part_def:'部件定义',port:'端口',port_def:'端口定义',package:'包',connection:'连接',attribute:'属性',requirement:'需求',reference:'引用',item:'对象',action:'动作',constraint:'约束',interface:'接口',attribute_def:'属性定义',allocation:'分配'}
 export const icons={
+ play:'M7 4l12 8-12 8Z',pause:'M8 4v16M16 4v16',
+ star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z',
+ pulse:'M2 12h4l3-8 5 16 3-11 2 3h3',
+ pcb:'M4 3h16v18H4ZM7 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11 8h5V3M4 16h4v-1h5',
+ route:'M5 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4M19 16a2 2 0 1 0 0 4 2 2 0 1 0 0-4M7 6h10a3 3 0 1 1 0 6H7a3 3 0 1 0 0 6h10',
+ cable:'M4 3v4M8 3v4M2 7h8v3a4 4 0 1 1-8 0ZM6 14v3a3 3 0 0 0 6 0V7a3 3 0 0 1 6 0v3m-4 4a4 4 0 1 1 8 0v3h-8zM16 17v4M20 17v4',
+ settings:'M5 6h5m4 0h5M5 12h2m4 0h8M5 18h8m4 0h2 M10 4h4v4h-4ZM7 10h4v4H7ZM13 16h4v4h-4Z',
+ scan:'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 11a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M14 14l3 3',
+ camera:'M3 7h4l2-3h6l2 3h4v13H3z M8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
  circuit:'M3 17h3l3-11 5 14 3-10 2 7h2 M4 4h2 M18 4h2',
  home:'M3 3h7v8H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 15h7v6H3z',
  model:'M12 3 2 8l10 5 10-5-10-5Z M2 12l10 5 10-5 M2 16l10 5 10-5',

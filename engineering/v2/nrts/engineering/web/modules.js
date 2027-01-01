@@ -1,3 +1,6 @@
+import {boardProbe,traceButton,keyOf,boardFile as d00,boardDetails} from './board-probe.js'
+import {state} from './station.js'
+import {memberGraph} from './cockpit.js'
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
 import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic} from './graph.js'
 import {heading,revbar,tab,when,lineFile,checks,ruleList,editing,zipbar} from './panels.js'
@@ -8,7 +11,6 @@ const nameBoard=k=>{
  const b=S.board.boards.find(x=>x.key===k)
  return b?(b.assigned?'已归属板组':'独立版图')+' · '+b.name:'—'
 }
-const d00=()=>Object.keys(S.doc.revision.files).find(f=>f.toLowerCase().split('/').pop()==='d00.sysml')
 export function traceTable(){
  const a=S.board,k=S.boardPart||'*',q=S.filter.toLowerCase()
  if(S.showGaps){
@@ -30,42 +32,50 @@ export function traceTable(){
    return endpoint(row.a)+' ↔ '+(row.net.branch?'多端网络':endpoint(row.b))
  }
  const rows=a.traces.filter(t=>(k==='*'||t.board===k)&&[t.net,t.endpoints,desc(t),t.line,t.net_record,...t.records].join(' ').toLowerCase().includes(q))
- return `<div class="trace-note">显示 ${fmt(rows.length)} / ${fmt(a.traces.length)} 条连接。点行号查看原文，点“拓扑”查看对应的接线原理图。${head()&&S.session.localExamples?'点焊盘记录号复核端子。':''}</div>
+ return boardProbe(rows,file)+`<div class="trace-note">显示 ${fmt(rows.length)} / ${fmt(a.traces.length)} 条连接　·　选一行追线，可用 ↑ ↓ 切换</div>
  <div class="table-wrap scroll-y"><table><thead><tr><th>区域</th><th>信号</th><th>连接端点</th><th>归网记录</th><th>模型定位</th></tr></thead><tbody>
- ${rows.slice(0,1000).map(t=>`<tr><td>${E(nameBoard(t.board))}${t.same_name_boards>1?`<small>${t.same_name_boards} 个版图同名</small>`:''}</td><td class="mono"><b>${E(t.net)}</b><small>${t.kind==='branch'?'分支':'直连'} · 记录 ${t.net_record}</small></td><td>${desc(t)?`<b>${E(desc(t))}</b><small class="mono">${E(t.endpoints)}</small>`:E(t.endpoints)}${t.ambiguous_records?.length?badge('同名焊盘','gold'):''}</td><td class="mono">${head()&&S.session.localExamples?t.records.map(n=>button('terminal-pad',String(n),'','term-record',data('record',n)+' '+data('board',t.board))).join(' / '):E(t.records.join(' / '))}<small>${t.routing?.total?'布线记录 '+fmt(t.routing.total)+' 条':'未检出布线记录'}</small></td><td><div class="trace-cell">${lineFile(d00(),t.line,'行 '+t.line)}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',t.line))}${S.board.options.some(v=>v.lines.includes(t.line))?button('pair-here','配对','swap','link',data('line',t.line)):''}</div></td></tr>`).join('')}
+ ${rows.slice(0,1000).map(t=>`<tr class="${keyOf(t)===state().net?'nx-picked-trace':''}" data-do="nx-net" ${data('net',keyOf(t))} tabindex="${keyOf(t)===state().net?'0':'-1'}" aria-selected="${keyOf(t)===state().net}"><td>${E(nameBoard(t.board))}${t.same_name_boards>1?`<small>${t.same_name_boards} 个版图同名</small>`:''}</td><td class="mono"><b>${E(t.net)}</b><small>${t.kind==='branch'?'分支':'直连'} · 记录 ${t.net_record}</small></td><td>${desc(t)?`<b>${E(desc(t))}</b><small class="mono">${E(t.endpoints)}</small>`:E(t.endpoints)}${t.ambiguous_records?.length?badge('同名焊盘','gold'):''}</td><td class="mono">${head()&&S.session.localExamples?t.records.map(n=>button('terminal-pad',String(n),'','term-record',data('record',n)+' '+data('board',t.board))).join(' / '):E(t.records.join(' / '))}<small>${t.routing?.total?'布线记录 '+fmt(t.routing.total)+' 条':'未检出布线记录'}</small></td><td><div class="trace-cell">${traceButton(t)}${lineFile(d00(),t.line,'行 '+t.line)}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',t.line)+' '+data('net',keyOf(t)))}${S.board.options.some(v=>v.board===t.board&&v.lines.includes(t.line))?button('pair-here','配对','swap','link',data('net',keyOf(t))):''}</div></td></tr>`).join('')}
  </tbody></table></div>`
 }
 export function pairChoice(){
- const a=S.board,x=a.options.find(v=>v.key===S.pair)||a.options[0]
- if(!x)return empty('暂未定位到可交换的端点','仅支持可复核的两端信号。')
+ const a=S.board
+ const current=!S.showGaps&&a.traces.find(t=>keyOf(t)===state().net)
+ if(!current){
+  S.pair=''
+  return `<div class="pad">${S.showGaps?hint('这些网络缺少到系统模型的映射。选择一行核对原件端子，无法据此判断物理通断。','warn'):hint('请选择一条已映射的连接。')}</div>`
+ }
+ const available=a.options.filter(v=>v.board===current.board&&v.lines.includes(current.line))
+ const x=available.find(v=>v.key===S.pair)||available[0]
+ if(!x){S.pair='';return boardDetails(current,d00(),'')}
  S.pair=x.key
  const queue=(S.queue||[]).map(k=>a.options.find(v=>v.key===k)).filter(Boolean),included=queue.includes(x)
- return `<div class="pad stack"><div>
- <label>同一器件上的两个端点<select id="pair-choice" aria-label="待交换端点">${a.options.map(v=>opt(v.key,v.label,S.pair)).join('')}</select></label>
- <p class="caption spacer">共 ${a.options.length} 对。只列同一器件、共同对端的发送与接收信号或正负信号直连。请核对设计意图。</p></div>
+ return boardDetails(current,d00(),`<div class="ws-pair-edit stack"><div>
+ <label>同一器件上的两个端点<select id="pair-choice" aria-label="待交换端点">${available.map(v=>opt(v.key,v.label,S.pair)).join('')}</select></label>
+ <p class="caption spacer">共 ${available.length} 对。只列同一器件、共同对端的发送与接收信号或正负信号直连。请核对设计意图。</p></div>
  <div class="line"><b>${E(x.board_name)}</b>${x.verified?status(x.status):badge('无专用接口判据','gold')}</div>
  ${x.terminals.map((term,i)=>`<div class="pair-option"><b class="mono">${E(term)}</b><b class="mono">${E(x.nets[i])}</b><small>原件记录 ${x.records[i]}</small><div class="trace-cell">${lineFile(d00(),x.lines[i],'第 '+x.lines[i]+' 行')}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',x.lines[i]))}</div></div>`).join('')}
  <div class="pair-peers">${x.terminals.map((t,i)=>row(t,`<span class="mono">${E(x.peers[i])} → ${E(x.peers[1-i])}</span>`)).join('')}</div>
  ${writable()?`<div class="actions">${button('swap-pins','只预演这一组','swap',queue.length?'':'major') +button('queue-pins',included?'移出批次':'加入批次',included?'minus':'plus','',data('key',x.key))}</div>
  ${queue.length?`<section class="batch-pins"><div class="line"><b>改线批次 · ${queue.length} / ${a.max_pairs}</b>${button('clear-pins','清空','','link')}</div>${queue.map(v=>`<div><span>${E(v.label)}</span>${square('queue-pins','移除此组','close',data('key',v.key))}</div>`).join('')}${button('batch-pins','联合预演 '+queue.length+' 组','swap','major wide')}</section>`:''}`:can('branch')?button('fork','在独立方案中改线','branches','major wide'):''}
- ${hint('当前操作只修改电路副本的端点归网和模型。不会重布铜线、更新原理图或验证电气性能。','warn')}</div>`
+ ${hint('当前操作只修改电路副本的端点归网和模型。不会重布铜线、更新原理图或验证电气性能。','warn')}</div>`)
 }
 export function board(){
  const d=S.doc,a=S.board,r=d.revision,b=r.meta.board
  if(!a)return heading('板级接线',revbar())+panel('原件配对',empty('没有对应的板级模型与电路原件','可在导入时一同选择 D00.sysml 和配套 .epro2 电路原件。',tab('files','查看工程原件','files','major'),'board'))
  const cv=a.coverage,figures=[['配对版图',a.boards.length],['模型连接',a.connections],['已映射网络',fmt(cv.nets)+' / '+fmt(cv.total_nets)],['已映射焊盘',fmt(cv.pads)+' / '+fmt(cv.total_assigned)]]
- return heading('板级接线',revbar(),(head()&&S.session.localExamples?button('terminal-open','端子复核','pin'):'')+(b?.changes?.length?button('board-view','本版接线变化','diff'):'')+mergeBtn()+button('checks','检查依据','shield'))+
- `<div class="overview-stripe board-count">${figures.map(([k,v])=>`<div><span>${E(k)}</span><b>${v}</b></div>`).join('')}</div>
- <div class="split"><div class="stack">
+ const tools=(head()&&S.session.localExamples?button('terminal-open','端子复核','pin'):'')+(b?.changes?.length?button('board-view','本版接线变化','diff'):'')+mergeBtn()+button('checks','检查依据','shield')
+ return `<div class="ws-board-summary"><div class="overview-stripe board-count">${figures.map(([k,v])=>`<div><span>${E(k)}</span><b>${v}</b></div>`).join('')}</div>
+ <div class="actions">${tools}</div></div>
+ <div class="split ws-probe-layout"><div class="stack">
  ${b?.changes?.length?panel('原件与模型同步修改',`<div class="pad">${wiring(b)}</div>`,briefCheck(r.summary)):''}
- <section class="panel"><div class="tabbar"><button type="button" data-do="trace-mode" data-kind="mapped" class="${S.showGaps?'':'active'}">已映射连接　${fmt(a.connections)}</button><button type="button" data-do="trace-mode" data-kind="unmapped" class="${S.showGaps?'active':''}">未映射网络　${fmt(a.unmapped.length)}</button></div>
+ <section class="panel ws-probe-panel"><div class="tabbar"><button type="button" data-do="trace-mode" data-kind="mapped" class="${S.showGaps?'':'active'}">已映射连接　${fmt(a.connections)}</button><button type="button" data-do="trace-mode" data-kind="unmapped" class="${S.showGaps?'active':''}">未映射网络　${fmt(a.unmapped.length)}</button></div>
  <div class="toolbar"><label class="query grow">${I('search')}<input id="query" aria-label="查找端点" value="${E(S.filter)}" placeholder="${S.showGaps?'网络名或原件记录号':'信号、器件、端点、归网记录或模型行号'}"></label>
  <select id="board-filter" class="compact">${opt('*','全部版图',S.boardPart)}${a.boards.map(x=>opt(x.key,x.name+' / '+x.layout,S.boardPart)).join('')}</select></div>
  <div id="found">${traceTable()}</div></section></div>
- <div class="stack">${panel('局部改线',`<div id="pair-detail">${pairChoice()}</div>`)}
- ${panel('覆盖与同名核对',`<div class="pad">${ruleList(a.checks)}<p class="caption spacer">跨版图同名网络共 ${fmt(a.same_name_nets)} 个。以版图和归网记录定位，不能仅按名称认定相连。</p></div>`)}
+ <div class="stack">${panel('当前连接',`<div id="pair-detail">${pairChoice()}</div>`)}
+ <details class="ws-check-more"><summary>覆盖与接口判据　${E(a.failed_rules?a.failed_rules+' 项未通过':'查看依据')}</summary>${panel('覆盖与同名核对',`<div class="pad">${ruleList(a.checks)}<p class="caption spacer">跨版图同名网络共 ${fmt(a.same_name_nets)} 个。以版图和归网记录定位，不能仅按名称认定相连。</p></div>`)}
  ${panel('基线接口判据',`<div class="pad">${ruleList(a.rules)}<p class="caption spacer">${E(a.rules_note)}</p></div>`,badge(a.failed_rules?a.failed_rules+' 项未通过':'人工设定',a.failed_rules?'bad':'gold'))}
- ${hint(a.notice,'warn')}</div></div>`
+ ${hint(a.notice,'warn')}</details></div></div>`
 }
 export function events(){
  const {events:items,intact}=S.events
@@ -76,10 +86,9 @@ const authacts={setup:'初始化',login:'登录',logout:'退出',login_denied:'�
 export function members(){
  const m=S.members,teams=ids=>ids.includes('*')?'全部授权':ids.map(q=>m.projects.find(t=>t.id===q)?.name||({'rainlily-drc':'规则与电路试验','device-design':'器件设计'})[q]||q).join('、')||'无'
  return heading('成员与权限','项目授权决定可读范围，模型区域限定写入或审查范围。',button('refresh','刷新','refresh')+button('member','添加成员','plus','major'))+
- `<div class="split"><div class="stack">${panel('本机账号',`<div class="table-wrap"><table><thead><tr><th>成员</th><th>角色</th><th>项目</th><th>可操作区域</th><th>状态</th><th></th></tr></thead><tbody>${m.users.map(t=>`<tr><td><b>${E(t.user)}</b></td><td>${E(roleName[t.role])}</td><td>${E(teams(t.projects))}</td><td class="mono">${E(t.areas.includes('*')?'全部区域':t.areas.join('、')||'无')}</td><td>${!t.enabled?badge('停用','bad'):t.locked_until?badge('暂锁','bad'):badge('启用','ok')}</td><td>${t.user===S.me.user?badge('本人'):button('member','编辑','edit','link',data('user',t.user))}</td></tr>`).join('')}</tbody></table></div>`)}
- ${panel('最近的账号活动',`<div class="table-wrap"><table><thead><tr><th>时间</th><th>发起人</th><th>动作</th><th>成员</th></tr></thead><tbody>${m.events.map(t=>`<tr><td>${daytime(t.at*1000,true)}</td><td>${E(t.actor)}</td><td>${E(authacts[t.action]||t.action)}</td><td>${E(t.target)}</td></tr>`).join('')}</tbody></table></div>`)}
- </div><div class="stack">${panel('权限说明',`<div class="pad stack roles">${[['管理员','创建工程，分配角色，管理共享库。可以编辑、审查，但不得自审。'],['工程师','在授权区内编辑、预演、撤销和提交。可以导出所获授权项目的完整文件。'],['审查员','复验并处理他人提交的变更，允许导出。完整项目授权可设基线标签。'],['读者','浏览获授权项目，可读模型原文、版本和审查依据。不能导出工程包、修改或审批。']].map(x=>`<div><b>${x[0]}</b><p class="sub">${x[1]}</p></div>`).join('')}</div>`)}
- ${hint('修改权限后，相关账号的旧会话会失效。区域范围不构成项目内的保密隔离。','warn')}</div></div>`
+ memberGraph()+`<details class="ws-check-more"><summary>全部账号及授权范围</summary>${panel('本机账号',`<div class="table-wrap"><table><thead><tr><th>成员</th><th>角色</th><th>项目</th><th>可操作区域</th><th>状态</th><th></th></tr></thead><tbody>${m.users.map(t=>`<tr><td><b>${E(t.user)}</b></td><td>${E(roleName[t.role])}</td><td>${E(teams(t.projects))}</td><td class="mono">${E(t.areas.includes('*')?'全部区域':t.areas.join('、')||'无')}</td><td>${!t.enabled?badge('停用','bad'):t.locked_until?badge('暂锁','bad'):badge('启用','ok')}</td><td>${t.user===S.me.user?badge('本人'):button('member','编辑','edit','link',data('user',t.user))}</td></tr>`).join('')}</tbody></table></div>`)}
+ </details><details class="ws-check-more"><summary>最近的账号活动</summary>${panel('最近的账号活动',`<div class="table-wrap"><table><thead><tr><th>时间</th><th>发起人</th><th>动作</th><th>成员</th></tr></thead><tbody>${m.events.map(t=>`<tr><td>${daytime(t.at*1000,true)}</td><td>${E(t.actor)}</td><td>${E(authacts[t.action]||t.action)}</td><td>${E(t.target)}</td></tr>`).join('')}</tbody></table></div>`)}
+ </details>`
 }
 const evidenceBadge=k=>badge(({reviewed:'本版已复验',historical:'仅有历史复验',origin:'导入记录',stale:'需重新复核',ambiguous:'声明有歧义'})[k],({reviewed:'ok',historical:'blue',stale:'gold',ambiguous:'bad'})[k]||'')
 export function evidence(){

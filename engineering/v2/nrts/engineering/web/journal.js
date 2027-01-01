@@ -1,3 +1,6 @@
+import {ancestry,revisionGraph,revisionChoice} from './cockpit.js'
+import {bar} from './station.js'
+import {readableKey} from './interconnect.js'
 import {S,E,$,$$,api,work,button,square,badge,status,opt,data,row,code,hint,empty,panel,I,fmt,size,short,daytime,last,initials,roleName,actionName,stateName,kindName,can,num,br,ver,vs,isMain,head,writable,current,branchMain,revjob,tasklabel,alertBar,openDialog,closeDialog,showError,encodeFiles} from './ui.js'
 import {display,unit,kind,choosePackage,packSelect,graphPanel,wireGraphic} from './graph.js'
 import {heading,revbar,tab,when,lineFile,labSummary,registerNotes,checks,ruleList,editing,zipbar} from './panels.js'
@@ -109,36 +112,80 @@ export function branches(){
  ${panel('合稿规则',`<ol class="steps"><li>从共同起点识别两侧改动。</li><li>同文件内互不重叠的数值可以组合。同一参数改成不同值时，必须明确选择。</li><li>独立账号重新校验后才可确认合入。任一侧更新都会让旧申请失效。</li></ol>`)} </div></div>`
 }
 
-function ancestry(r){
- const map=new Map(S.doc.history.map(x=>[x.id,x])),todo=[r],ids=new Set()
- while(todo.length){const k=todo.pop(),v=map.get(k);if(!v||ids.has(k))continue;ids.add(k);todo.push(v.prev,v.other)}
- return ids
-}
 export const useRevision=(v)=>button('checkout',ver(v),'','link',data('r',v))
+function revisionChanges(r){
+ const d=r.delta,items=d?.parameters||[]
+ if(!r.prev||!d){
+  const list=Object.keys(r.files||{})
+  return `<section class="nx-section">${bar('导入原件','',badge(list.length+' 份文件'))}<div class="pad ws-files">
+   ${list.slice(0,16).map(file=>`<span>${I('source',15)} ${E(file)}</span>`).join('')}
+   ${list.length>16?'等 '+fmt(list.length)+' 份文件':''}</div></section>`
+ }
+ const lines=d.lines||[],links=[...(d.removeLinks||[]).map(a=>['移除',...a]),...(d.addLinks||[]).map(a=>['新增',...a])]
+ const file=(d.files||[]).map(f=>f.name).join('、')
+ const human=k=>[k.split('::').slice(0,-1).join('::'),k].filter(Boolean).map(readableKey).join(' · ')
+ const delta=`${items.map(t=>`<tr><td>${badge('修改参数','blue')}</td><td title="${E(t.key)}"><b>${E(human(t.key))}</b></td>
+ <td class="old">${E(t.before??'—')} ${E(last(t.oldUnit)||'')}</td><td class="new">${E(t.after??'—')} ${E(last(t.unit)||'')}</td></tr>`).join('')}
+ ${links.map(([type,k,left,right])=>`<tr><td>${badge(type,type==='新增'?'ok':'bad')}</td><td>${E(k)}</td><td>${E(left)}</td><td>${E(right)}</td></tr>`).join('')}`
+ const summary=`${fmt(d.files?.length||0)} 份文件　·　对象 +${d.added||0} / −${d.removed||0}　·　关系 +${d.connectionsAdded||0} / −${d.connectionsRemoved||0}`
+ return `<section class="nx-section ws-change">${bar('模型差异',button('diff-two','完整对照与检查','diff','link',data('a',r.prev)+' '+data('b',r.id)),badge(ver(r.prev)+' → '+ver(r.id)))}
+ <div class="ws-diff-caption"><b>${E(file||'原件无变化')}</b><small>${E(summary)}</small></div>
+ ${items.length||links.length?`<div class="table-wrap"><table class="delta-table narrow"><thead><tr><th>变更</th><th>对象或关系</th><th>原值 / 起点</th><th>新值 / 终点</th></tr></thead><tbody>${delta}</tbody></table></div>`:''}
+ ${lines.length?`<details class="ws-source-change"><summary>查看原文差异</summary><pre class="diff-code" tabindex="0" aria-label="相对上一版本的原文差异">${lines.map(diffLine).join('')}</pre></details>`:''}
+ ${d.truncated?hint('原文片段已截断，请核对两个版本的完整文件。','warn'):''}
+ ${links.length<(d.connectionsAdded||0)+(d.connectionsRemoved||0)?hint('表格只展示版本记录保留的部分关系，请结合完整模型核对。'):''}</section>`
+}
+function selectionRecord(detail,ids,latest){
+ const d=S.doc,r=detail.revision,active=r.id===S.r,headId=branchMain().head
+ const included=ancestry(d.history,headId).has(r.id)
+ const lineage=r.id===headId?badge('主线当前版本','ok'):included?badge('已进入主线历史','blue'):badge('未进入主线','gold')
+ const pick=id=>button('nx-revision',ver(id),'','link',data('id',id))
+ const reviews=d.reviews.filter(t=>t.src===r.id||t.result===r.id)
+ const rules=r.summary.rules||[],held=rules.filter(t=>t.status==='holds').length
+ const proof=detail.proofs||[],tags=d.tags.filter(t=>t.rev===r.id)
+ const outcome=r.summary.native?.status
+ const related=`${reviews.map(q=>`<div class="ws-request"><div class="line">${button('review',q.title,'review','link',data('id',q.id))}${status(q.state)}</div>
+ <small>${E(q.author)} · ${ver(q.src)} → 主线 ${ver(q.dest)}</small>${q.reason?`<p>${E(q.reviewer||'审查')}　${E(q.reason)}</p>`:''}</div>`).join('')}`
+ return `<aside class="nx-section nx-side ws-selection">
+ ${bar('所选版本 '+ver(r.id),'',lineage)}
+ <section><div class="line"><b>${E(tasklabel(r))}</b>${active?badge('当前打开','gold'):button('checkout','打开此版本','history','small',data('r',r.id))}</div>
+ <h2>${E(r.comment||'未填写修改说明')}</h2>
+ <div>${row('记录人',E(r.actor))}${row('所在方案',E(br(r.branch)))}${row('写入时间',daytime(r.stamp,true))}
+ ${row('修改基于',r.prev?pick(r.prev):'初始导入')}${r.other?row('第二来源',pick(r.other)):''}${r.meta.target?row('撤销的版本',pick(r.meta.target)):''}
+ ${tags.length?row('基线',tags.map(t=>badge(t.name,'gold')).join('')):''}</div>
+ ${included&&r.id!==headId?'<p>该版本在主线历史中。后续修改可能覆盖其内容，请与当前主线对照。</p>':''}
+ ${r.id!==headId?button('diff-two','与当前主线 '+ver(headId)+' 对照','diff','small',data('a',r.id)+' '+data('b',headId)):''}</section>
+ <section><h3>检查与审查</h3><div>
+ ${row('模型检查',r.summary.valid?badge('通过','ok'):badge('需复核','gold'))}
+ ${row('原生复验',outcome==='pass'?badge('通过','ok'):badge(outcome==='hold'?'未决':'未完成','gold'))}
+ ${row('工程判据',rules.length?badge(held+' / '+rules.length+' 通过',held===rules.length?'ok':'bad'):'未设定')}
+ ${row('复核依据',status(r.meta.verification||'unverified'))}
+ </div>${related||'<p>此版本没有直接关联的审查申请。</p>'}
+ ${proof.length?`<details><summary>复验记录 · ${proof.length}</summary>${proof.map(t=>`<p>${E(display(t.subject))} · ${E(t.author)}　${E(t.note)}</p>`).join('')}</details>`:''}
+ <details><summary>提交与同步</summary>${row('本机提交',code(r.git,13))}${row('共享库',revjob(r.id)?status(revjob(r.id).state):badge('仅本地'))}</details></section>
+ <section class="nx-buttons">${active&&can('branch')?button('fork','从此版本建立方案','branches','small'):''}
+ ${active?tab('evidence','复核依据','shield','small'):''}
+ ${r.prev&&latest&&ids.has(r.id)?button('undo','撤销这次改动','restore','small',data('id',r.id)):''}</section></aside>`
+}
 export function timeline(){
- const d=S.doc,r=d.revision,ids=ancestry(r.id)
- const items=(k)=>d.history.map(t=>opt(t.id,ver(t.id)+' · '+br(t.branch)+' / '+t.comment,k)).join('')
- let entries=d.history.filter(v=>!S.ancestors||ids.has(v.id))
+ const d=S.doc,r=d.revision,choice=revisionChoice(),{entries,detail,ids}=choice,v=detail.revision
+ const items=k=>d.history.map(t=>opt(t.id,ver(t.id)+' · '+br(t.branch)+' / '+t.comment,k)).join('')
  const latest=head()&&(writable()||isMain())&&can('branch')
- return heading('版本历史',revbar(),(can('tag')&&r.branch===d.project.main?button('tag','标记基线','tag'):'')+zipbar())+
- (!can('tag')&&S.me.role==='reviewer'?hint('您可以在已授权区域内审查。固定工程基线需要完整区域的审查权限或管理员权限。'):'')+
- `<section class="panel compare-control"><div><small>从版本</small><select aria-label="对比起点" id="from-rev">${items(S.branchA||r.prev||r.id)}</select></div>${square('flip','交换版本','swap')}<div><small>到版本</small><select aria-label="对比终点" id="to-rev">${items(S.branchB||r.id)}</select></div>${button('compare','比较差异','diff','major')}</section>
- <div class="split history-split"><div class="stack">${panel('工程时间线',`<div class="timeline">${entries.map(v=>{
- const job=revjob(v.id),mark=v.id===S.r,main=v.branch===d.project.main
- return `<div class="point ${mark?'active':''} ${main?'main':'fork'}">
- <button class="timeline-touch" data-do="checkout" data-r="${v.id}"><span class="number">${vs(v.id,mark?'focus':'')}</span>
- <div class="grow"><div class="flex wrap gap6"><b>${E(v.comment)}</b>${d.tags.filter(t=>t.rev===v.id).map(t=>badge(t.name,'gold')).join('')}</div>
- <div class="sub flex wrap gap6">${I(main?'shield':'branches',13)}${E(br(v.branch))}　·　${E(v.actor)}　·　${daytime(v.stamp)}</div></div>
- <div class="vjob">${badge(tasklabel(v),v.action==='merge'?'ok':'')}${v.prev?'<small class="mono">'+ver(v.prev)+(v.other?' + '+ver(v.other):'')+' → '+ver(v.id)+'</small>':''}</div></button>
- <div class="actions">${v.prev?square('diff-two','与上一版本比较','diff',data('a',v.prev)+' '+data('b',v.id)):''}
- ${v.prev&&latest&&ids.has(v.id)?button('undo','撤销','restore','small',data('id',v.id)):''}</div></div>`}).join('')}</div>`,
- `<label class="check"><input id="ancestors" type="checkbox" ${S.ancestors?'checked':''}>只看当前版本的历史</label>`)}</div>
- <div class="stack">${panel('本版记录',`<div class="pad stack"><div><div class="flex gap6">${vs(S.r,'focus')}${E(tasklabel(r))}</div><h2 class="spacer">${E(r.comment)}</h2></div><div>
- ${row('所在方案',E(br(r.branch)))}${row('记录人',E(r.actor))}${row('写入时间',daytime(r.stamp,true))}
- ${row('前一版本',r.prev?useRevision(r.prev):'初始导入')}${r.other?row('另一个父版本',useRevision(r.other)):''}${row('本机提交',code(r.git,13))}${row('审查依据',status(r.meta.verification))}${r.meta.target?row('撤销的版本',useRevision(r.meta.target)):''}${row('共享库',revjob(S.r)?status(revjob(S.r).state):badge('仅本地'))}</div>
- ${r.meta.review?button('review','查看审查记录','review','wide',data('id',r.meta.review)):''}${can('branch')?button('fork','从此版本建立方案','branches','wide'):''}${tab('params','查看本版参数','model','wide')}</div>`)}
- ${d.proofs.length?panel('复验记录',`<div class="pad">${d.proofs.map(p=>`<p><b>${E(display(p.subject))}</b> · ${E(p.author)}</p>`).join('')}<p class="caption spacer">${E(d.proofs[0].note)}</p></div>`):''}
- ${hint('撤销会把选定改动的逆向差异应用到当前版本。在主线上发起时，会先创建一个新方案。原有历史和标签都会保留。')}</div></div>`
+ const pending=d.reviews.filter(t=>t.state==='pending').length
+ const buttons=tab('branches','管理方案','branches')+tab('reviews',pending?'待审 '+pending:'审查记录','review',pending?'major':'')+mergeBtn()+
+  (can('tag')&&r.branch===d.project.main?button('tag','标记基线','tag'):'')+zipbar()
+ const compare=d.history.length>1?`<details class="ws-check-more"><summary>任意版本对照</summary>
+ <section class="panel compare-control"><div><small>从版本</small><select aria-label="对比起点" id="from-rev">${items(S.branchA||v.prev||d.history[0].id)}</select></div>${square('flip','交换版本','swap')}<div><small>到版本</small><select aria-label="对比终点" id="to-rev">${items(S.branchB||v.id)}</select></div>${button('compare','比较差异','diff','major')}</section></details>`:''
+ const history=`<details class="ws-check-more"><summary>工程时间线 · ${entries.length} 个版本</summary>
+ <div class="timeline">${entries.map(t=>`<div class="point ${t.id===v.id?'active':''} ${t.branch===d.project.main?'main':'fork'}">
+ <button class="timeline-touch" data-do="nx-revision" ${data('id',t.id)}><span class="number">${vs(t.id,t.id===v.id?'focus':'')}</span>
+ <div class="grow"><b>${E(t.comment)}</b><div class="sub">${E(br(t.branch))}　·　${E(t.actor)}　·　${daytime(t.stamp)}</div></div>
+ ${badge(tasklabel(t))}</button>
+ <div class="actions">${t.prev?square('diff-two','与上一版本比较','diff',data('a',t.prev)+' '+data('b',t.id)):''}</div></div>`).join('')}</div></details>`
+ return `<div class="nx-tools ws-rev-tools"><label class="check"><input id="ancestors" type="checkbox" ${S.ancestors?'checked':''}>只看当前版本的历史</label><div class="grow"></div>${buttons}</div>`+
+ (!can('tag')&&S.me.role==='reviewer'?hint('您可以在授权区域内审查。固定工程基线需要完整区域的审查权限或管理员权限。'):'')+
+ `<div class="nx-work ws-history"><div class="nx-stack">${revisionGraph(choice)}${revisionChanges(v)}${compare}${history}
+ ${latest?hint('撤销将先预览逆向差异，原有历史和标签保留。在主线上发起时会先建立独立方案。'):''}</div>${selectionRecord(detail,ids,latest)}</div>`
 }
 export function reviewTask(t){
  if(!t)return ''
