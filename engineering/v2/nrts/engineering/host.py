@@ -16,7 +16,7 @@ from .design import DesignLibrary,SCOPE as DESIGN_SCOPE
 from .electronics import Electronics,SCOPE,POLICY
 WEB=Path(__file__).parent/'web'
 
-def file_set(items):
+def file_set(items,*,draft=None):
     demand(type(items) is list and 1<=len(items)<=250,'请选择文件。')
     out={}
     for item in items:
@@ -26,24 +26,49 @@ def file_set(items):
         except (TypeError,binascii.Error):raise ValueError('文件读取不完整。')
         out[name]=value
     if len(out)==1 and next(iter(out)).lower().endswith('.zip'):
-        return recover_bundle(next(iter(out.values())))
+        return recover_bundle(next(iter(out.values())),draft=draft)
     return out
 
-def recover_bundle(data):
+def recover_bundle(data,*,draft=None):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             entries=z.infolist();names=[f.filename for f in entries]
             demand(1<len(names)<=251 and len(names)==len(set(names)) and
                    all(0<=e.file_size<=96*1024**2 for e in entries) and sum(f.file_size for f in entries)<=130*1024**2,'压缩包内容过大或含重名文件。')
             demand('nrts-manifest.json' in names and z.getinfo('nrts-manifest.json').file_size<=2*1024**2,'请选择由此工作台导出的含清单工程包。')
-            files=json.loads(z.read('nrts-manifest.json'))['files']
+            meta=json.loads(z.read('nrts-manifest.json'))
+            files=meta['files']
             demand(set(names)=={'nrts-manifest.json',*('project/'+k for k in files)},'压缩包与文件清单不符。')
             out={safe_name(k):z.read('project/'+k) for k in files}
             safe_set(out)
             demand(manifest(out)==files,'工程包内容与原清单不符。')
+            if draft is not None:
+                # Only during inspection. The summary is untrusted, even if
+                # every source byte matches the supplied manifest.
+                summary=meta.get('summary')
+                draft['rules']=summary.get('rules',[]) if isinstance(summary,dict) else []
             return out
     except (zipfile.BadZipFile,KeyError,RuntimeError,UnicodeError,TypeError,json.JSONDecodeError):
         raise ValueError('工程包不完整，请重新导出。')
+
+def inspect_files(desk,actor,items):
+    from .model import policies
+    draft={}
+    result=desk.inspect_input(actor,file_set(items,draft=draft))
+    if 'rules' in draft:
+        try:
+            # Rebuild declarations against current model facts. Never pass
+            # through reported values, status, approval or verification.
+            rules=draft['rules']
+            fields=('key','op','label','value','other','shift')
+            demand(isinstance(rules,list) and all(
+                isinstance(r,dict) and all(isinstance(r.get(k,''),str) for k in fields)
+                for r in rules),'包内判据格式错误。')
+            result['ruleDraft']=policies(rules,result)
+        except (ValueError,TypeError,OverflowError):
+            result['ruleDraft']=[]
+            result['ruleNotice']='包内判据无法完整匹配本次解析的模型，未自动带入。请按原件重新设置。'
+    return result
 
 class Gateway:
     def __init__(self,desk):
@@ -133,7 +158,7 @@ class Gateway:
         if op=='receipt':return self.electronics.read(a,x.get('name'))
         if op=='inspect':
             d.require(a,'create')
-            return d.inspect_input(a,file_set(x['files']))
+            return inspect_files(d,a,x['files'])
         if op=='create':
             d.require(a,'create')
             return d.create(a,x['name'],file_set(x['files']),shared=x.get('shared',True),rules=x.get('rules',[]))
