@@ -40,13 +40,8 @@ class LanguageService:
             env.update(GOMEMLIMIT='1100MiB',GOMAXPROCS='4')
             self.process=subprocess.Popen([str(self.exe),'-stdio','-no-record-cache'],cwd=self.loc,env=env,
                 creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-            def expire():
-                self.timeout_hit=True
-                if self.process and self.process.poll() is None:
-                    with contextlib.suppress(OSError):self.process.kill()
-            self.timer=threading.Timer(self.timeout,expire)
-            self.timer.daemon=True
-            self.timer.start()
+            self.diagnostics={}
+            self.arm_timeout()
             args=dict(processId=None,clientInfo={'name':'NRTS Engineering','version':__version__},rootUri=self.loc.as_uri(),
                       capabilities={'general':{'positionEncodings':['utf-16']},'workspace':{'workspaceFolders':True}},
                       workspaceFolders=[dict(uri=self.loc.as_uri(),name='NRTS')])
@@ -58,6 +53,14 @@ class LanguageService:
         except BaseException:
             self.close()
             raise
+    def arm_timeout(self):
+        def expire():
+            self.timeout_hit=True
+            if self.process and self.process.poll() is None:
+                with contextlib.suppress(OSError):self.process.kill()
+        self.timer=threading.Timer(self.timeout,expire)
+        self.timer.daemon=True
+        self.timer.start()
     def send(self,obj):
         data=json.dumps(dict(jsonrpc='2.0',**obj),ensure_ascii=False,separators=(',',':')).encode('utf-8')
         try:
@@ -83,6 +86,9 @@ class LanguageService:
             body=stream.read(length)
             if len(body)!=length:raise ModelServiceError('语言服务在返回图形过程中中断。')
             obj=json.loads(body)
+            if obj.get('method')=='textDocument/publishDiagnostics':
+                params=obj['params']
+                self.diagnostics[params['uri']]=params.get('diagnostics') or []
             if 'method' in obj:
                 if 'id' in obj:
                     answer=[None for _ in obj.get('params',{}).get('items',[])] if obj['method']=='workspace/configuration' else None

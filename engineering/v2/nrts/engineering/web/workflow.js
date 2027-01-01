@@ -117,7 +117,7 @@ export function saveFile(blob,name){
 export function actions({opened,loadDoc,draw}){
  return {catalog,'pick-sample':selectCase,wayfinder:guide,
  'copy-case':async({key})=>{const v=await api('copyCase',{name:F.val('copy-title'),case:key,shared:$('#copy-shared').checked,confirm:true})
-   await opened(v,'topology');alertBar('已建立独立副本，请核对工程及判据。')},
+   await opened(v,'editor');alertBar('已建立独立副本，请核对工程及判据。')},
  'write-note':writeForm,
  'add-goal':addGoal,
  'record-work':async({mode,id})=>{

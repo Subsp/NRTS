@@ -44,6 +44,35 @@
    },64)
  })
  resize.observe(q('diagram'))
+ // On a very wide interconnection, a full fit can shrink 14px labels below 5px.
+ // Start with the most-connected pair in view. An explicit Fit or manual zoom always wins.
+ let opening=null
+ const element=id=>q('diagram').querySelector('[data-opensysml-id="'+CSS.escape(id)+'"]')
+ const zoomToWork=(graph)=>{
+  if(!graph||graph.kind!=='interconnection'||!graph.edges?.length||!q('diagram').clientWidth)return
+  const svg=q('diagram').querySelector('svg')
+  if(!svg?.viewBox.baseVal.width||svg.clientWidth/svg.viewBox.baseVal.width>.7)return
+  const byId=new Map(graph.nodes.map(n=>[n.id,n]))
+  const owner=id=>{
+   for(let i=0;i<50&&byId.get(id)?.parent;i++)id=byId.get(id).parent
+   return id
+  }
+  const count=new Map()
+  for(const e of graph.edges){
+   const a=owner(e.from),b=owner(e.to)
+   if(!a||!b||a===b)continue
+   const key=JSON.stringify([a,b].sort())
+   count.set(key,(count.get(key)||0)+1)
+  }
+  if(!count.size)return
+  const pair=JSON.parse([...count].sort((a,b)=>b[1]-a[1])[0][0]).map(element)
+  if(pair.some(n=>!n))return
+  q('zoom-reset').click()
+  const a=pair[0].getBoundingClientRect(),b=pair[1].getBoundingClientRect()
+  const d=q('diagram'),frame=d.getBoundingClientRect()
+  d.scrollLeft+=((a.left+a.right+b.left+b.right)/4-(frame.left+frame.right)/2)
+  d.scrollTop+=((a.top+a.bottom+b.top+b.bottom)/4-(frame.top+frame.bottom)/2)
+ }
  const ready=()=>{
   clearTimeout(timer)
   timer=setTimeout(()=>{
@@ -65,6 +94,7 @@
    }
    if(fit&&q('diagram').querySelector('svg')&&!q('status').textContent.includes('排列')){
     fit=false;q('zoom-fit').click()
+    zoomToWork(opening);opening=null
    }
    send({type:'painted',status:q('status').textContent,hasPicture:!!q('diagram').querySelector('svg,table')})
   },85)
@@ -73,14 +103,21 @@
  addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==parent||!e.data)return
   if(e.data.type==='render'){
-    if(e.data.fresh){fit=true;followFit=true}
+    if(e.data.fresh){fit=true;followFit=true;opening=e.data.embedded?e.data.result:null}
+    document.body.classList.toggle('ide-embedded',!!e.data.embedded)
     document.body.dataset.readonly=e.data.canEdit?'no':'yes'
     document.body.dataset.bound=e.data.bound?'yes':'no'
     ready()
   }
   if(e.data.type==='nrtsFocus'){
-   const target=document.querySelector('[data-opensysml-id="'+CSS.escape(e.data.id)+'"]')
-   if(target)target.scrollIntoView({block:'center',inline:'center'})
+   const target=element(e.data.id)
+   if(!target)return
+   if(e.data.ifOutside){
+    const a=target.getBoundingClientRect(),d=q('diagram'),b=d.getBoundingClientRect()
+    const x=(a.left+a.right)/2,y=(a.top+a.bottom)/2
+    if(x<b.left+10||x>b.right-10)d.scrollLeft+=x-(b.left+b.right)/2
+    if(y<b.top+10||y>b.bottom-10)d.scrollTop+=y-(b.top+b.bottom)/2
+   }else target.scrollIntoView({block:'center',inline:'center'})
   }
   if(e.data.type==='nrtsFit'){fit=false;q('zoom-fit').click()}
  })

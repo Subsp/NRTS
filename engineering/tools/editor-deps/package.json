@@ -1,0 +1,7 @@
+{
+  "name": "nrts-editor-build",
+  "private": true,
+  "scripts": { "build": "node build-editor.mjs" },
+  "dependencies": { "monaco-editor": "0.55.1", "dompurify": "3.2.7", "marked": "14.0.0" },
+  "devDependencies": { "esbuild": "0.25.12" }
+}

@@ -11,6 +11,12 @@
 | [lab/src](lab/src/) · [extensions](extensions/README.md) | 独立电路模块、规则面板和适配代码。配套硬件资料按需在本机配置 |
 | [tools](tools/) · [tests](tests/) | 依赖恢复、桌面验收和回归用例 |
 
+### 源码与拓扑工作台
+
+编辑区使用 [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.55.1，分栏使用同一版本的 SplitView 和 Sash。离线文件与[许可说明](v2/nrts/engineering/web/monaco/NOTICES.txt)已随源码提交。运行工作台无需 Node.js 或外部 CDN。更新前端依赖时，维护者在 [tools/editor-deps](tools/editor-deps/) 中运行 `npm ci` 和 `npm run build`。要重建 SysML 和 KerML 关键字表，使用 `python language.py <解压后包含 package.json 的 OpenSysML 0.14.1 扩展目录>`。
+
+[editor.py](v2/nrts/engineering/editor.py) 为每个登录会话、标签、工程版本和文件隔离本机 OpenSysML 语言服务，限量保留空闲实例。编辑请求只能同步草稿和执行列出的语言查询。图面复用现有 OpenSysML 面板，保存仍走原有的变更预览、确认和版本校验。右栏复用工程助手请求与授权。浏览器回归覆盖默认分栏和拖动，后端验证见 [test_editor.py](tests/test_editor.py)，布局规则见 [test_editor.mjs](tests/test_editor.mjs)。
+
 ### 运行文件
 
 [restore.py](tools/restore.py) 按 [下载清单](tools/runtime.lock.json) 恢复 Windows 运行环境。156 个按内容去重的上游文件生成 281 份目标文件，连同仓库中的 18 份配置、许可和本机适配组件，逐项核对 [299 项摘要](runtime/checksums.json)。已通过校验的文件不会重复下载。软件包安装失败时先核对网络、代理及剩余空间，检查下载地址和文件摘要，保持校验开启。

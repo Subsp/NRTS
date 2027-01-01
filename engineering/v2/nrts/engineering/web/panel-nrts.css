@@ -65,3 +65,20 @@ body[data-bound=yes] #diagram .port-label{font-size:10px;font-weight:600}
 #diagram:not(.pilot):not(.cameo) g.opensysml-node:is(.opensysml-selected,.focus):has(>rect.shape:not(.container,.mark,.item,.filled,.port-shape))>.label :is(.keyword,.detail){fill:#ffdb75}
 #diagram:not(.pilot):not(.cameo) g.opensysml-node:hover>rect.shape:not(.mark,.item,.filled){stroke:var(--nr-focus);stroke-width:2px}
 #bar select,#bar #add,#relations>summary,#nav button{height:var(--nr-small);border-radius:var(--nr-r);font-size:12px}
+
+/* Show the extension's native style selector and navigation tools in the split editor. */
+body.ide-embedded #bar{padding:5px 9px;gap:5px 6px;align-items:center}
+body.ide-embedded #bar label[for=style]{display:block}
+body.ide-embedded #bar #view{flex:auto;min-width:80px;max-width:100%;width:28%}
+body.ide-embedded #bar #style{display:block;max-width:114px;width:22%;min-width:69px}
+body.ide-embedded #bar #nav{gap:3px;max-width:100%;flex-wrap:wrap}
+body.ide-embedded #bar :is(select,#add),body.ide-embedded #relations>summary,body.ide-embedded #nav button{padding:0 6px;height:25px;min-height:0;line-height:23px;font-size:12px}
+body.ide-embedded #zoom{width:39px}
+body.ide-embedded #diagram{background-size:18px 18px}
+body.ide-embedded #diagram:is(.pilot,.cameo){background:#fff}
+@media(max-width:470px){
+ body.ide-embedded #bar{gap:4px 5px;padding-inline:6px}
+ body.ide-embedded #bar #view{width:43%}
+ body.ide-embedded #bar #style{width:31%}
+ body.ide-embedded #bar #nav{margin-left:auto}
+}

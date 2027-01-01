@@ -6,3 +6,8 @@
 *.epro2 binary
 *.dat -text
 
+
+# Prebuilt offline assets contain significant whitespace in template strings.
+v2/nrts/engineering/web/monaco/*.js binary
+v2/nrts/engineering/web/monaco/*.css binary
+v2/nrts/engineering/web/monaco/*.ttf binary

@@ -76,6 +76,8 @@ class Gateway:
         self.grants={}
         self.turns=Turns(desk)
         from .previews import PreviewQueue
+        from .editor import EditorSessions
+        self.editors=EditorSessions(desk)
         self.previews=PreviewQueue(desk)
         self.bench=Bench(desk)
         self.design=DesignLibrary(desk,self.bench)
@@ -151,6 +153,7 @@ class Gateway:
         if op=='designFigure':return visuals(d,a,p,r,x.get('view'),x.get('job'))
         if op=='poll':return d.sync_state(a,p)
         if op=='info':return d.info(a,p,b,r)
+        if op=='editor':return self.editors.request(a,session,x)
         if op=='diagram':return d.panel.present(a,p,r,x)
         if op=='arrange':return d.panel.arrange(a,p,r,x)
         if op=='diagramRelated':return d.panel.related(a,p,r,x)
@@ -223,6 +226,7 @@ class Gateway:
         if session:
             from .access import _digest
             self.previews.retire(_digest(session))
+            self.editors.retire(session)
         with self.lock:
             current=[self.grants.pop(key) for key,g in list(self.grants.items())
                      if (user and g['user']==user) or (session and g['session']==session)]
@@ -307,6 +311,8 @@ class Host(ThreadingHTTPServer):
         self.window_key=secrets.token_hex(16)
         self.setupkey=secrets.token_urlsafe(24)
         self.assets={'/'+f.name:f for f in WEB.iterdir() if f.is_file() and f.suffix in ('.js','.css','.svg','.html','.woff2')}
+        for name in ('editor.js','editor.css','split.js','split.css','worker.js','codicon.ttf','NOTICES.txt'):
+            self.assets['/monaco/'+name]=WEB/'monaco'/name
         self.assets['/']=WEB/'index.html'
         self.assets['/official-view.js']=desk.tools/'diagram'/'webview.js'
         self.assets['/libavoid.wasm']=desk.tools/'diagram'/'libavoid.wasm'
@@ -319,6 +325,7 @@ class Host(ThreadingHTTPServer):
         if hasattr(self,'gate'):
             self.gate.turns.close()
             self.gate.previews.close()
+            self.gate.editors.retire()
             self.gate.design.close()
             self.gate.bench.close()
         super().server_close()
@@ -359,8 +366,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,page,'text/html; charset=utf-8',headers)
         f=self.server.assets.get(self.path)
         if not f or not f.is_file():return self.reply(404,dict(error='未找到资源。'))
-        kind={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.wasm':'application/wasm'}[f.suffix]
+        kind={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.wasm':'application/wasm','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'}[f.suffix]
         extra=None
+        if self.path=='/source-pane.html':
+            extra={'X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'; object-src 'none'"}
         if self.path=='/panel.html':
             extra={'X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'; object-src 'none'"}
         return self.reply(200,f.read_bytes(),kind,extra)

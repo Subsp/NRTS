@@ -9,6 +9,7 @@ import {overview,params,paramInfo,parameterMap,paramTable,objects,objectList,fil
 import {branches,timeline,reviews,storage} from './journal.js'
 import {events,board,traceTable,pairChoice,members,evidence} from './modules.js'
 import * as Chat from './assistant.js'
+import * as Editor from './editor.js'
 import {toolSettings} from './tool-desk.js'
 import * as Preflight from './preflight.js'
 import * as Terminals from './terminals.js'
@@ -26,7 +27,7 @@ import * as BenchUI from './workbench.js'
 import * as Diagram from './topology.js'
 import * as Flow from './workflow.js'
 import {showRules,exitRules,clearElectronics,rulesInfo,downloadReceipt} from './electronics.js'
-const views={topology:Diagram.content,home:overview,params,objects,files,board,branches,history:timeline,reviews,evidence,storage,events,members,assistant:Chat.assistant,...BenchUI.views}
+const views={editor:Editor.content,topology:Diagram.content,home:overview,params,objects,files,board,branches,history:timeline,reviews,evidence,storage,events,members,assistant:Chat.assistant,...BenchUI.views}
 views.workflow=Flow.content
 views.bench=Lab.content
 views.motion=Motion.content
@@ -37,6 +38,7 @@ if(location.hash)history.replaceState(null,'','/')
 const admin=()=>S.me?.role==='admin'
 const online=()=>S.doc?.repo||S.session.repo||{}
 function escLogin(){
+ Editor.dispose(true)
  Previews.reset(null)
  BenchUI.clear();Diagram.clear();clearElectronics();Device.exit();S.binding=null;$('#app').inert=false
  closeDialog()
@@ -107,7 +109,7 @@ window.addEventListener('hashchange',()=>{
  const choice=new URLSearchParams(location.hash.slice(1)).get('entry')
  if(!['topology','board','electronics'].includes(choice))return
  history.replaceState(null,'','/')
- if(S.busy||$('#modal').open)return
+ if(S.busy||$('#modal').open||!Editor.confirmLeave())return
  entry=choice
  if(S.me)work('正在打开工作区',visitEntry)
 })
@@ -143,6 +145,7 @@ function toolbar(){
  return note+'<div id="new-data" hidden></div>'
 }
 function draw(keep=true){
+ Editor.dispose()
  const railOffset=$('#rail')?.scrollTop||0
  const app=$('#app'),top=keep?$('#screen')?.scrollTop||0:0
  const same=app.dataset.p===S.p
@@ -151,7 +154,7 @@ function draw(keep=true){
  app.className='ws '+(S.page==='topology'?'topology-active':'')
  app.dataset.view=S.page
  const content=views[S.page]()
- app.innerHTML=Workspace.header(Previews.indicator())+`<div id="base">${Workspace.rail()}<nav id="rail" aria-label="工程资源管理器">${navigation()}</nav><div class="ws-stage">${Workspace.tabs()}<main id="screen"><div class="page">${toolbar()}${content}</div></main></div></div><footer id="statusbar">${Workspace.footer(repoLabel())}</footer>`
+ app.innerHTML=Workspace.header(Previews.indicator())+`<div id="base">${Workspace.rail()}<nav id="rail" aria-label="工程资源管理器">${navigation()}</nav><div class="ws-stage">${S.page==='editor'?'':Workspace.tabs()}<main id="screen"><div class="page">${toolbar()}${content}</div></main></div></div><footer id="statusbar">${Workspace.footer(repoLabel())}</footer>`
  document.querySelectorAll('#rail details').forEach((el,i)=>{if(collapsed[i])el.open=false})
  document.title=(S.doc?.project.name||'工程库')+' · NRTS'
  $('#screen').scrollTop=top
@@ -161,6 +164,11 @@ function draw(keep=true){
    const row=active.getBoundingClientRect(),clip=rail.getBoundingClientRect()
    if(row.bottom>clip.bottom)rail.scrollTop+=row.bottom-clip.bottom+10
    else if(row.top<clip.top)rail.scrollTop-=clip.top-row.top+10
+ }
+ if(S.page==='editor'){
+   $('#bar .ws-search').insertAdjacentHTML('afterend',Editor.toolbar())
+   $('#statusbar .grow').outerHTML=Editor.status()
+   Editor.mount()
  }
  if(S.page==='topology')Diagram.mount()
  if(S.page==='assistant')Chat.bind(draw)
@@ -178,7 +186,7 @@ function showLibrary(list){
  Object.assign(S,{p:null,b:null,r:null,doc:null,projects:list,page:'projects',members:null,board:null,review:null,filter:'',source:null,events:null})
  closeDialog();draw(false)
 }
-async function loadDoc(p,b=null,r=null,page='topology',options={}){
+async function loadDoc(p,b=null,r=null,page='editor',options={}){
  const d=await api('info',{p,b,r})
  if(d.revision.id!==S.r||d.branch.id!==S.b){Chat.resetReceipts();S.terminal=null;S.talks=[];S.showGaps=false;S.record=null;S.flow=null;S.queue=[];S.pair='';S.talkDraft='';S.talkFocus='';S.talkBase='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null;S.binding=null}
  if(p!==S.p)Object.assign(S,{comparedRun:null,selected:'',pkg:'',focus:'',zoom:1,hotlink:'',paramScope:'*',boardPart:'*',objectKind:'*',pair:'',ancestors:false})
@@ -208,7 +216,7 @@ async function loadDoc(p,b=null,r=null,page='topology',options={}){
  if(options.designTarget)state().requirements={key:options.designTarget,mode:'model',jump:true}
  await go(page,options)
 }
-async function opened(y,page='topology',opts={}){
+async function opened(y,page='editor',opts={}){
  await loadDoc(y.project,y.branch,y.revision,page,opts)
  if(y.warning)alertBar(y.warning,true)
 }
@@ -375,7 +383,9 @@ const tasks={
   if(!draft)throw new Error('此建模预览不再有效。')
   closeDialog();designDialog(draft)
  },
- ...Chat.actions({go,draw,preview}),
+ ...Chat.actions({go,draw:()=>S.page==='editor'?Editor.refreshChat():draw(),preview}),
+ ...Editor.actions(preview),
+ 'ide-open':async({file,line})=>{Editor.enterAt(file,line);await go('editor')},
  ...Lab.actions({go,draw,preview}),
  ...Motion.actions({draw}),
  ...Tables.actions({opened,preview}),
@@ -417,15 +427,14 @@ const tasks={
  'import':F.importForm,'inspect':F.inspect,
  'create':async()=>{
    const blank=S.incoming.blank,y=await F.createProject()
-   await opened(y,blank?'requirements':'topology')
-   if(blank)designDialog()
-   else alertBar('已创建初始版本，源文件保持不变。')
+   await opened(y,'editor')
+   alertBar(blank?'新建方案后即可编辑源码，也可从编辑菜单定义需求和功能。':'已创建初始版本，源文件保持不变。')
  },
  'open':({id})=>loadDoc(id),
- 'switch':({b})=>loadDoc(S.p,b,null,BenchUI.inside(S.page)||['workflow','bench','assistant','topology','params','board','files','objects','history'].includes(S.page)?S.page:'home'),
+ 'switch':({b})=>loadDoc(S.p,b,null,BenchUI.inside(S.page)||['editor','workflow','bench','assistant','topology','params','board','files','objects','history'].includes(S.page)?S.page:'home'),
  'bench-version':({b,r})=>loadDoc(S.p,b,r,'bench'),
  'pin-locate':async({key,file})=>{await Diagram.prepare({file,view:'#interconnection',depth:0},false);Diagram.focusQualified(key);closeDialog();S.page='topology';draw(false)},
- 'checkout':({r})=>loadDoc(S.p,S.doc.history.find(v=>v.id===r).branch,r,['topology','history','storage','files'].includes(S.page)?S.page:'home'),
+ 'checkout':({r})=>loadDoc(S.p,S.doc.history.find(v=>v.id===r).branch,r,['editor','topology','history','storage','files'].includes(S.page)?S.page:'home'),
  'fork':({resume,key})=>{
    F.nameForm()
    if(resume==='design'||resume==='assign')Object.assign($('#modal [data-do=do-fork]').dataset,{resume,key:key||''})
@@ -434,7 +443,7 @@ const tasks={
  'do-fork':async({resume,key})=>{
    const boardTarget=S.page==='board'&&$('#pair-editor')?.open?state().net:''
    const y=await api('fork',{...current(),name:F.val('entry')})
-   const page=BenchUI.inside(S.page)||['workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
+   const page=BenchUI.inside(S.page)||['editor','workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
    const designTarget=resume==='assign'?state().requirements.key:'',actionTarget=resume==='assign'?state().activities.key:''
    await opened(y,page,{boardTarget,designTarget,actionTarget})
    if(resume==='assign')resumeAssignment(key)
@@ -446,9 +455,7 @@ const tasks={
  'edit':({key})=>F.editForm(key),'attach':F.attachForm,
  'preview-edit':()=>preview('parameters',F.changesFromForm()),
  'preview-attach':async()=>preview('attach',{files:await encodeFiles($('#attachment').files)}),
- 'preview-source':()=>{S.source.draft=$('#source-editor').value;return preview('source',{name:S.source.name,sha:S.source.sha,text:S.source.draft})},
  'source':async({file,line})=>{S.source={...await api('source',{...current(),name:file}),line:Number(line||0)};F.sourceForm()},
- 'source-edit':()=>F.sourceForm(true),
  'identity':()=>preview('identity',{name:S.source.name}),
  'file-meta':({name})=>{const f=S.doc.revision.files[name];openDialog('文件快照',`<div class="stack"><b class="break">${E(name)}</b>${row('原件大小',size(f.bytes))}<div class="sub break">文件内容摘要<br><code>${E(f.sha)}</code></div></div>`,F.ok())},
  'checks':()=>openDialog('本版复核 · '+ver(S.r),checks(S.doc.revision.summary),F.ok(),'large'),
@@ -466,6 +473,11 @@ const tasks={
    const y=await api('save',{...current(),token:req.token,note:F.val('note'),confirmation:nativeConfirmation(req)})
    if(key)S.selected=key
    const intent=intents.get(req)
+   if(intent?.kind==='editor'||S.page==='editor'&&['parameters','source','diagram'].includes(kind)){
+     await opened(y,'editor')
+     alertBar('修改已保存到 '+ver(S.r)+'，主线保持不变。')
+     return
+   }
    if(intent?.inline){
      const topology=state().selection.topology
      await opened(y,'topology',{inline:intent.inline,restore:{topology}})
@@ -585,15 +597,26 @@ const waitMsgs={
  inspect:'正在读取模型和配对原件',create:'正在保存初始版本与原件快照',open:'正在装载工程索引',plan:'合成两侧改动并重新校验',recheck:'从冻结的文件重新编译并复验',
  save:'正在写入新版本与文件清单',approve:'正在核对两侧版本并写入主线',compare:'正在计算差异',confirm:'正在访问共享仓库的历史图',
  'download-server':'从历史提交取回原件并核验摘要','swap-pins':'正在复查原件并重建连接','preview-edit':'正在重新校验并分析影响','preview-undo':'正在执行逆向差异检查',
- 'preview-source':'正在解析和校验整份模型',board:'核对端点与归网记录'
+ 'ide-save':'正在解析和校验整份模型','ide-diagram':'正在核对图形修改',board:'核对端点与归网记录'
 }
 document.addEventListener('click',e=>{
  if(S.busy)return
  const t=e.target.closest('[data-do]'),op=t?.dataset.do
  if(!['profile','branch-picker','ws-menu'].includes(op))$('.dropdown')?.remove()
  if(op!=='nav')$('#rail')?.classList.remove('open')
+ if(Editor.direct(e.target)){e.preventDefault();return}
  if(!t||t.disabled)return
  e.preventDefault()
+ if(S.page==='editor'){
+   if(op==='turn-stop')return
+   if(op==='ask'){tasks.ask().catch(showError);return}
+   if(op==='source'){Editor.follow(t.dataset.file,t.dataset.line).catch(showError);return}
+   if(op==='nav'){$('#ide-tools [data-pane="explorer"]').click();return}
+   if(op==='page'&&t.dataset.page==='editor'){closeDialog();Editor.showGroup();return}
+   const leave=['page','projects','switch','checkout','do-fork','refresh','logout','stop','calc-resume','ws-parameter','nx-rule','nx-object','pin-locate','answer-target','attribute','ws-diagnose','question-at','create','copy-case','review','ide-open','nx-locate','ws-design','ws-attribute','ws-issue','do-tag','register-create']
+   if(leave.includes(op)&&!Editor.confirmLeave())return
+   if(op==='adopt'&&Editor.unsaved()){alertBar('请先保存或还原源码草稿，再采用助手建议。',true);return}
+ }
  const input=t.dataset
  if(t.closest('#ws-results'))closeDialog()
  if($('#dialog-error'))$('#dialog-error').hidden=true

@@ -85,6 +85,53 @@ export function assistant(){
   ${able?button('tool-check','自检本机工具连接','terminal','wide'):''}</div>`)}
  </aside></div>`
 }
+// Compact presentation of the same conversation, permissions, requests, receipts and proposals.
+export function sidebar(){
+ const model=S.talkModel||S.session.assistantModel,entries=S.talks||[],able=can('export')&&head()
+ const base=S.talkBase,focus=S.talkFocus
+ const tools=(op,title,icon)=>`<button type="button" data-do="${op}" aria-label="${title}" title="${title}">${I(icon,16)}</button>`
+ const title=focus?last(focus):S.doc.project.name
+ const prompts=['检查模型约束','找出参数差异','梳理上下游连接']
+ if(S.doc.revision.summary.register)prompts[1]='查找登记缺项'
+ else if(S.doc.index.objects.some(v=>v.kind==='state'))prompts[1]='检查状态机'
+ else if(S.doc.revision.files['handoff.json'])prompts[1]='检查引脚绑定'
+ else if(S.doc.revision.summary.board)prompts[1]='对照版图器件'
+ if(base)prompts[2]='对比两个版本'
+ return `<header class="ide-head"><strong>${I('assistant',16)} 工程助手</strong><div class="grow"></div>
+ ${tools('talk-reset','新对话','plus')}${tools('provider-about','授权与工具','shield')}
+ <button data-ide="close-ai" title="收起工程助手" aria-label="收起工程助手">${I('close',16)}</button></header>
+ <section class="engineer-chat ide-talk">
+ <details class="ide-context"><summary>${I('box',15)}<span class="ellipsis" title="${E(focus||title)}">${E(title)}</span>
+ <code>${E(ver(S.r))}${base?' / '+E(ver(base)):''}</code>${I('down',13)}</summary>
+ <div class="ide-options">
+ <p>授权范围为当前已保存版本。选定对象只用于定位，未保存的源码不会自动发送。</p>
+ <label>附加对照版本<select id="talk-base">${opt('','仅当前版本',base)}${S.doc.history.filter(v=>v.id!==S.r).map(v=>opt(v.id,ver(v.id)+' · '+br(v.branch)+' / '+v.comment,base)).join('')}</select></label>
+ ${focus?button('clear-focus','移除关注对象','close','small'):''}
+ <div class="actions">${button('checks','本版判据','review','small')}${able?button('local-evidence','本机依据','shield','small'):''}
+ ${base?button('diff-two','版本差异','diff','small',data('a',base)+' '+data('b',S.r)):''}</div>
+ ${button('tool-settings','工具设置','settings','small link')}</div></details>
+ <div id="dialogue-log" aria-live="polite">${entries.length?entries.map(reply).join(''):`
+ <div class="ide-welcome">
+ <i class="ide-ai-mark">${I('assistant',23)}</i>
+ <h3>${focus?'核对 '+E(last(focus)):'从当前模型开始'}</h3>
+ <p>${able?'选择一项检查，或直接输入问题。':'可以在本机核对模型和工程判据。'}</p>
+ ${able?`<div class="ide-prompts">${prompts.map((t,i)=>`<button data-do="fill-ask" data-index="${i}" title="${E(promptList()[i])}">${I(['shield','scan','graph'][i],15)}<span>${t}</span>${I('go',14)}</button>`).join('')}</div>`:
+ button('checks','查看本版判据','shield','small')}
+ </div>`}</div>
+ <div class="ide-compose">
+ <div id="ide-unsent" hidden>工程助手读取已保存的 ${E(ver(S.r))}，不含当前草稿。</div>
+ <button type="button" id="ide-focus" data-ide="focus" hidden></button>
+ ${!able?hint(head()?'此账号仅限本机查看，未获向外部模型发送资料的权限。':'当前为历史版本，请切换到方案最新版后提问。','warn'):''}
+ <div class="ide-question">
+ <textarea id="question" rows="3" aria-label="给工程助手的消息" maxlength="1600" placeholder="询问模型、连接或修改影响…" ${able?'':'disabled'}>${E(S.talkDraft||'')}</textarea>
+ <div class="ide-model"><select id="talk-model" title="请求模型" aria-label="请求模型" ${able?'':'disabled'}>${S.session.assistantModels.map(m=>opt(m,m,model)).join('')}</select>
+ <div class="grow"></div><button class="major" data-do="ask" title="发送本轮问题（Ctrl + Enter）" aria-label="授权并询问" ${able?'':'disabled'}>${I('up',15)}发送</button></div></div>
+ ${entries.some(t=>t.ok)?'<label class="check"><input type="checkbox" id="talk-follow" checked>带上同一范围内最近六轮对话</label>':''}
+ ${able?`<label class="check"><input type="checkbox" id="talk-consent"><span>本轮允许将问题、${base?'两版':'当前版'}上下文及必要的工具结果发送给 ${E(model)}</span></label>`:'<input type="checkbox" hidden disabled id="talk-consent">'}
+ ${able&&model==='gpt-6.3-sol'?'<small class="ide-model-note">此前服务拒绝过此型号，可在上方切换。</small>':''}
+ <div id="ide-progress" hidden><span></span></div>
+ </div></section>`
+}
 function toolsDialog(){
  openDialog('授权与工程工具',`<div class="stack"><p>当前工作台的对话通过受限工具读取本地数据。每一轮单独授权。模型不能获取保存令牌、审批权限、系统命令或任意文件。</p>
   <h3>网页对话工具</h3><p>按当前版本、授权和资料类型开放。查看本机依据无需向模型提供资料。</p><div class="tool-scope">${Object.entries(names).map(([k,v])=>row(v,E(k))).join('')}</div>
@@ -95,7 +142,7 @@ function toolsDialog(){
 }
 function mount(){
  const q=$('#question'),log=$('#dialogue-log')
- if(q){q.oninput=()=>S.talkDraft=q.value;q.onkeydown=e=>{if(e.key==='Enter'&&e.ctrlKey&&!e.isComposing)$('#app [data-do="ask"]')?.click()}}
+ if(q){q.oninput=()=>S.talkDraft=q.value;q.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing)$('#app [data-do="ask"]')?.click()}}
  if(log&&S.talks?.length)log.scrollTop=log.scrollHeight
 }
 export function bind(draw){
@@ -114,9 +161,15 @@ export function actions({go,draw,preview}){
    if(!consent)throw new Error('请先核对授权范围并勾选本轮同意。未发出任何问题。')
    const follow=!!$('#talk-follow')?.checked,context=current()
    $('#talk-consent').checked=false
-   const box=$('#busy>div'),msg=$('#busy span')
+   const dock=$('#ide-progress'),box=dock||$('#busy>div'),msg=$('span',box)
+   if(dock){
+     dock.hidden=false
+     for(const el of $$('#ide-ai :is(textarea,select,input,button)'))if(!el.disabled&&el.dataset.do!=='provider-about'){
+       el.dataset.sending='yes';el.disabled=true
+     }
+   }
    box.insertAdjacentHTML('beforeend','<div id="live-tools" class="actions"></div>'+button('turn-stop','停止本轮','stop','spacer'))
-   const stop=$('#busy button'),live=$('#live-tools')
+   const stop=$('button[data-do=turn-stop]',box),live=$('#live-tools')
    let cancelled=false,waiting=false
    stop.addEventListener('click',async()=>{
      stop.disabled=true;stop.textContent='正在停止';cancelled=true
@@ -133,11 +186,17 @@ export function actions({go,draw,preview}){
    },1600)
    try{
      const result=await api('ask',{...context,question:q,consent,model,follow,base,focus})
-     if(!S.me||S.r!==context.r||S.p!==context.p||S.b!==context.b)return
+     if(!S.me||S.r!==context.r||S.p!==context.p||S.b!==context.b||dock&&!dock.isConnected)return
      const answer=cancelled?{ok:false,error:'已停止本轮，结果已舍弃',model,elapsed:result.elapsed,events:result.events,stopped:true}:result
      S.talkDraft='';S.talks=[...(follow&&!cancelled?S.talks:[]),{...answer,...context,base,focus,question:q}].slice(-6)
      draw()
-   }finally{clearInterval(handle);stop.remove();live.remove()}
+   }finally{
+     clearInterval(handle);stop.remove();live.remove()
+     if(dock?.isConnected){
+       dock.hidden=true
+       for(const el of $$('#ide-ai [data-sending]')){delete el.dataset.sending;el.disabled=false}
+     }
+   }
  }
  return {...Receipts.actions({go,draw},names),'ask':ask,'provider-about':toolsDialog,
   'tool-check':async()=>{

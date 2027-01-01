@@ -71,6 +71,36 @@ def exercise(page):
             assert page.locator('tr[data-study]').count() == 7
             action('close')
         else:
+            page.locator('#ide-split').wait_for(timeout=50000)
+            page.frame_locator('#ide-text').locator('.view-line').first.wait_for(timeout=50000)
+            page.locator('#ide-rendering[hidden]').wait_for(state='attached', timeout=50000)
+            assert page.locator('#ide-graph').is_visible()
+            assert page.locator('#ide-ai').is_visible()
+            assert not page.locator('#ide-stale').is_visible()
+            assert not page.locator('#talk-consent').is_checked()
+            handles = page.locator('#ide-split .monaco-sash:visible')
+            assert handles.count() == 2
+            if case == 'budget':
+                def widths():
+                    return [page.locator(sel).bounding_box()['width']
+                            for sel in ('#ide-code', '#ide-graph', '#ide-ai')]
+
+                initial = widths()
+                for handle, offset in [(0, 32), (1, -64)]:
+                    box = handles.nth(handle).bounding_box()
+                    x, y = box['x'] + box['width'] / 2, box['y'] + 120
+                    page.mouse.move(x, y)
+                    page.mouse.down()
+                    page.mouse.move(x + offset, y, steps=8)
+                    page.mouse.up()
+                assert widths() == [initial[0]+32, initial[1]-96, initial[2]+64]
+                handles.first.dblclick()
+                page.wait_for_timeout(150)
+                assert widths() == initial
+                click('#ide-tools [data-pane="explorer"]')
+                assert handles.count() == 3
+                click('#ide-tools [data-pane="explorer"]')
+            click('#ws-icons [data-page="topology"]')
             page.locator('#ws-tabs [data-page="topology"].active').wait_for(timeout=50000)
             nav('workflow')
             page.locator('.workflow-stations').wait_for(timeout=50000)

@@ -11,6 +11,7 @@ import {available as motionReady} from './motion.js'
 import {available as tablesReady} from './tables.js'
 
 const titles={
+ editor:['源码与拓扑','code'],
  topology:['系统拓扑','graph'],pairs:['双对象关系','cable'],issues:['链路诊断','scan'],params:['关联参数','model'],
  requirements:['需求追溯','shield'],activities:['功能与动作流','route'],board:['板图追线','route'],layout:['PCB 布局','pcb'],
  motion:['状态与波形','pulse'],history:['版本与审查','branches'],members:['成员与权限','users'],
@@ -39,7 +40,7 @@ const visible=k=>{
  }
 }
 const sections=[
- ['系统模型','MODEL',['topology','requirements','activities']],
+ ['系统模型','MODEL',['editor','topology','requirements','activities']],
  ['板图与试验','DESIGN',['board','layout','motion','tables']],
  ['工程协作','TEAM',['history','members']]
 ]
@@ -52,7 +53,14 @@ function navTitle(k){
  return k
 }
 function rail(){
- const rows=project()?['topology',...['board','layout','motion'].filter(visible),'history']:[]
+ if(project()&&S.page==='editor'){
+  const action=(id,txt,ic)=>`<button data-pane="${id}" title="${txt}" aria-label="${txt}">${I(ic,21)}</button>`
+  const link=k=>visible(k)?icon('page',...titles[k],data('page',k)):''
+  return `<div id="ws-icons">${action('explorer','工程资源管理器','files')}${icon('ws-search','搜索命令或对象','search')}
+   ${link('history')}${link('topology')}${link('issues')}${link('board')}${link('motion')}
+   <div class="grow"></div>${action('ai','显示或隐藏工程助手','assistant')}${icon('tool-settings','智能体工具设置','settings')}</div>`
+ }
+ const rows=project()?['editor','topology',...['board','layout','motion'].filter(visible),'history']:[]
  return `<div id="ws-icons">${icon('projects','工程中心','files','',!project()?'active':'')}
  ${rows.map(k=>icon('page',...titles[k],data('page',k),navTitle(S.page)===k?'active':'')).join('')}
  ${project()?`<hr>${icon('page','工程助手','assistant',data('page','assistant'),S.page==='assistant'?'active':'')}`:''}
@@ -75,7 +83,7 @@ function navigation(){
   return list.length?`<details open><summary class="ws-group">${I('down',13)}${label}<code>${en}</code></summary>${list.map(jump).join('')}</details>`:''
  }).join('')}
  <details class="ws-docs" open><summary class="ws-group">${I('down',13)}关联原件<code>FILES</code></summary>
- ${files.slice(0,4).map(f=>`<button data-do="${/\.(sysml|kerml)$/i.test(f)?'source':'file-meta'}" ${data('file',f)} ${data('name',f)} title="${E(f)}">${I('source',15)}<span class="ellipsis">${E(f.split('/').pop())}</span></button>`).join('')}
+ ${files.slice(0,S.page==='editor'?files.length:4).map(f=>`<button data-do="${/\.(sysml|kerml)$/i.test(f)?'source':'file-meta'}" ${data('file',f)} ${data('name',f)} title="${E(f)}">${I('source',15)}<span class="ellipsis">${E(f.split('/').pop())}</span></button>`).join('')}
  ${button('page','全部原件','files','ws-allfiles',data('page','files'))}</details>
  <div class="ws-side-bottom">${I('storage',15)}本机工作区 <span class="grow"></span>主线 <code>${ver(branchMain().head)}</code></div>`
 }
@@ -94,7 +102,7 @@ function tabs(){
  const k=S.page
  const primary=k==='topology'
  const tab=(id,active)=>`<button data-do="page" data-page="${id}" class="ws-tab ${active?'active':''}" ${active?'aria-current="page"':''}>${I(titles[id][1],16)}${titles[id][0]}</button>`
- return `<div id="ws-tabs">${tab('topology',primary)}
+ return `<div id="ws-tabs">${tab('editor',false)}${tab('topology',primary)}
  ${!primary?tab(k,true)+icon('page','关闭当前视图，回到拓扑','close',data('page','topology'),'ws-close'):''}
  <div id="ws-return"></div><div class="grow"></div>${!['issues','params'].includes(k)?diagnosticsLink():''}
  ${icon('ws-menu','可用视图','more',data('key','view'))}</div>`
@@ -112,7 +120,7 @@ function header(calc){
 }
 function footer(repo){
  const p=project(),k=S.page
- return `<b class="ws-key"><i></i> ${p?'2D　/　'+E(titles[k]?.[0]||'工程'):'NRTS'}</b>
+ return `<b class="ws-key"><i></i> ${k==='editor'?'SYSML':p?'2D　/　'+E(titles[k]?.[0]||'工程'):'NRTS'}</b>
  ${p?`<span>${I('branches',14)}${E(br(S.b))} / ${ver(S.r)}</span>
  <span>${I(head()&&writable()?'edit':'lock',14)}${!head()?'历史只读':isMain()?'主线保护':writable()?'方案可编辑':'只读'}</span>`:''}
  <span class="ws-role">${I('shield',14)}${E(roleName[S.me.role])}</span><div class="grow"></div>
@@ -123,8 +131,8 @@ function menuItems(key){
  const view=(k,txt='')=>visible(k)?button('page',txt||titles[k][0],titles[k][1],'',data('page',k)):''
  const items={
  file:()=>button('projects','工程中心','files')+(admin()?button('import','新建或导入工程','upload')+button('catalog','从样本建立副本','plus'):'')+view('files')+(can('export')?button('download','导出工程','download'):''),
- edit:()=> (can('branch')?button('fork','新建独立方案','branches'):'')+view('pairs','对照两端并改接')+view('issues','检查与修改参数')+view('objects')+view('files','编辑模型原文')+button('ws-design','需求与功能建模','route'),
- view:()=>view('topology')+view('pairs')+view('issues')+view('requirements')+view('activities')+view('board')+view('layout')+view('motion')+view('tables')+view('home')+view('workflow'),
+ edit:()=> (can('branch')?button('fork','新建独立方案','branches'):'')+view('pairs','对照两端并改接')+view('issues','检查与修改参数')+view('objects')+view('editor','编辑模型原文')+button('ws-design','需求与功能建模','route'),
+ view:()=>view('editor')+view('topology')+view('pairs')+view('issues')+view('requirements')+view('activities')+view('board')+view('layout')+view('motion')+view('tables')+view('home')+view('workflow'),
  tools:()=>view('assistant')+view('bench')+view('device')+view('electronics')+(project()?button('checks','本版复核','review'):'')+button('tool-settings','智能体工具设置','settings'),
  team:()=>view('history')+view('branches')+view('reviews')+view('evidence')+view('members')+view('events')+view('storage'),
  help:()=>button('wayfinder','查看操作路径','go')+button('about','本机检查与权限','shield')+button('ws-search','搜索命令或对象','search')

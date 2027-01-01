@@ -14,6 +14,9 @@ export const actionName={diagram:'拓扑编辑',import:'导入原件',source:'�
 export const stateName={open:'开发中',merged:'已合入',pending:'待审查',stale:'已过期',approved:'已合入',rejected:'已退回',withdrawn:'已撤回',queued:'等待同步',running:'同步中',verified:'回读一致',failed:'待核对',holds:'通过',fails:'未通过',unknown:'未决',unverified:'需复核',initial:'初始记录',reviewed:'已复验'}
 export const kindName={part:'部件',part_def:'部件定义',port:'端口',port_def:'端口定义',package:'包',connection:'连接',attribute:'属性',requirement:'需求',reference:'引用',item:'对象',action:'动作',constraint:'约束',interface:'接口',attribute_def:'属性定义',allocation:'分配'}
 export const icons={
+ sideLeft:'M3 4h18v16H3zM9 4v16',sideRight:'M3 4h18v16H3zM15 4v16',
+ wrap:'M3 6h18M3 11h14a3 3 0 0 1 0 6h-5m3-3-3 3 3 3M3 17h5',
+ errorCircle:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M9 9l6 6m0-6-6 6',
  play:'M7 4l12 8-12 8Z',pause:'M8 4v16M16 4v16',
  star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z',
  pulse:'M2 12h4l3-8 5 16 3-11 2 3h3',

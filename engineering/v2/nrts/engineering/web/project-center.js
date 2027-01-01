@@ -68,7 +68,7 @@ function projectCenter(){
  ${needs(project)?`<button data-do="nx-open" class="ws-attn" ${data('page',!s.blocks?.length&&project.pending?'reviews':'issues')} ${data('id',project.id)}>${I('warn',16)} 主线 · ${E(problem(project))} ${I('right',14)}</button>`:
  `<p class="ws-summary">主线　${fmt(s.models)} 份模型　·　${fmt(s.objects)} 个对象　·　${fmt(s.connections)} 条关系</p>`}`:
  `<p>${admin?'可直接将 SysML 模型或 NRTS 工程包拖入此窗口。':'请由管理员授予工程访问权。'}</p>`}
- <div class="nx-buttons">${primary}${resume?button('nx-open','打开主线','graph','dark-ghost',data('id',project.id)+' '+data('page','topology')):''}</div>
+ <div class="nx-buttons">${primary}${resume?button('nx-open','打开主线','code','dark-ghost',data('id',project.id)+' '+data('page','editor')):''}</div>
  </div></section>
  <div class="ws-shelves"><section><header><h2>${activeGroup()[1]}</h2><span>${list.filter(activeGroup()[3]).length}</span><div class="grow"></div>${searchBox('library','按名称或负责人查找工程',S.libraryQuery)}</header>
  <div class="ws-project-columns"><span>工程名称</span><span>当前版本</span><span class="ws-owner">负责人</span><span>检查状态</span><span class="ws-time">建立时间</span></div>

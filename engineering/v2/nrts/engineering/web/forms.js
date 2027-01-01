@@ -196,16 +196,14 @@ export function attachForm(){
  openDialog('添加附件或替换同名版本',`<div class="stack"><label>选择附件<input id="attachment" type="file" multiple></label>${hint('同名附件会在新版本中被替换。以前的版本仍可以导出原件。已与模型绑定的电路必须通过板级接线入口修改。','warn')}</div>`,cancel()+button('preview-attach','检查附件','files','major'))
 }
 const highlight=s=>s.startsWith('//')?'<span class="comment">'+E(s)+'</span>':E(s).replace(/(^|[\s:])((?:part|port|package|def|attribute|connection|private|import|connect|item|action|constraint|requirement|to)\b|[-+]?\d+(?:\.\d+)?\b)/g,(m,l,t)=>l+'<span class="'+(/^[0-9+-]/.test(t)?'digit':'keyword')+'">'+t+'</span>')
-export function sourceForm(edit=false){
- const x=S.source,readOnly=!writable()||!can('edit')||(S.doc.revision.summary.board&&x.name.split('/').pop().toLowerCase()==='d00.sysml')
- const lines=x.text.split(/\r?\n/)
- const content=edit?`<textarea class="source-edit" id="source-editor" wrap="off" spellcheck="false">${E(x.draft??x.text)}</textarea>`:
- `<pre id="reader" class="source-text">${lines.map((s,i)=>`<div class="${i+1===x.line?'anchor':''}" id="ln-${i+1}"><span class="ln">${i+1}</span><span>${highlight(s)||' '}</span></div>`).join('')}</pre>`
- openDialog((edit?'编辑原文 · ':'模型原文 · ')+x.name,`<div class="stack"><div class="line"><div class="flex gap6">${vs(S.r)} <b>${E(br(S.b))}</b>　${lines.length} 行 · ${size(x.bytes)}</div>${code(x.sha,15)}</div>
- ${content}${edit?hint('此操作需要全区域写权限。先检查修改范围和模型校验，再决定是否保存方案。','warn'):''}</div>`,
- button('close','关闭')+(edit?button('preview-source','预览原文修改','go','major'):readOnly?'':(x.name.toLowerCase().endsWith('.sysml')?button('identity','预览补充稳定标识','tag'):'')+button('source-edit','编辑原文','edit','major')),'xlarge')
- if(!edit&&x.line){const line=$('#ln-'+x.line);if(line)$('#reader').scrollTop=line.offsetTop-$('#reader').clientHeight*.4}
- if(edit&&x.line){const ta=$('#source-editor');ta.focus();ta.setSelectionRange(lines.slice(0,x.line-1).join('\n').length+1,lines.slice(0,x.line).join('\n').length);ta.scrollTop=(x.line-8)*23}
+export function sourceForm(){
+ const x=S.source,lines=x.text.split(/\r?\n/)
+ const writableSource=writable()&&can('edit')&&S.me.areas.includes('*')&&!(S.doc.revision.summary.board&&x.name.split('/').pop().toLowerCase()==='d00.sysml')
+ const identity=writableSource&&/\.sysml$/i.test(x.name)?button('identity','预览补充稳定标识','tag'):''
+ const content=`<pre id="reader" class="source-text">${lines.map((s,i)=>`<div class="${i+1===x.line?'anchor':''}" id="ln-${i+1}"><span class="ln">${i+1}</span><span>${highlight(s)||' '}</span></div>`).join('')}</pre>`
+ openDialog('模型原文 · '+x.name,`<div class="stack"><div class="line"><div class="flex gap6">${vs(S.r)} <b>${E(br(S.b))}</b>　${lines.length} 行 · ${size(x.bytes)}</div>${code(x.sha,15)}</div>
+ ${content}</div>`,button('close','关闭')+identity+button('ide-open',writableSource?'在编辑器中修改':'在编辑器打开','code','major',data('file',x.name)+' '+data('line',x.line||1)),'xlarge')
+ if(x.line){const line=$('#ln-'+x.line);if(line)$('#reader').scrollTop=line.offsetTop-$('#reader').clientHeight*.4}
 }
 export function undoForm(id,report){
  const v=S.doc.history.find(x=>x.id===id),params=report.delta.parameters,whole=report.delta.files.some(f=>f.role!=='model')||report.delta.added||report.delta.removed||!params.length
