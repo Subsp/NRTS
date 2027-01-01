@@ -1,5 +1,5 @@
 import {diagnosis,diagnosisActions,bindDiagnosis} from './diagnosis.js'
-import {layoutContent,boardActions,bindSheet} from './board-probe.js'
+import {boardActions,bindSheet} from './board-probe.js'
 import {bindCockpit,cockpitActions,clearCockpit} from './cockpit.js'
 import {S,$,alertBar,closeDialog,button} from './ui.js'
 import {pairContent,pairActions,selectPair} from './pairs.js'
@@ -8,7 +8,7 @@ import {state,clearStation} from './station.js'
 import {projectCenter,projectRows,projectActions,remember,forget} from './project-center.js'
 import * as Diagram from './topology.js'
 
-const views={layout:layoutContent,pairs:pairContent,requirements:traceContent,activities:traceContent,issues:diagnosis,projects:projectCenter}
+const views={pairs:pairContent,requirements:traceContent,activities:traceContent,issues:diagnosis,projects:projectCenter}
 const inside=page=>['pairs','requirements','activities','issues'].includes(page)
 function clear(){clearCockpit();clearStation();forget()}
 function count(){return S.doc?issues().length:0}

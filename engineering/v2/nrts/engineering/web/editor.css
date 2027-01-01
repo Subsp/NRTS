@@ -76,10 +76,10 @@
 #ide-problems>button svg{flex:none;color:#b54129}
 #ide-problems>button:hover{background:#fff5cf}
 #ide-problems>button code{font-size:12px;white-space:nowrap;color:#57666d}
-#ide-split #ide-ai{background:#f8f9f9;container-type:inline-size}
-#ide-split #ide-ai .ide-head>strong{background:transparent;border:0;color:#23303b;font-weight:650}
-#ide-split #ide-ai .ide-head>strong svg{color:#263943}
-#ide-split .ide-talk{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+:is(#ide-split,#eda-shell) #ide-ai{background:#f8f9f9;container-type:inline-size}
+:is(#ide-split,#eda-shell) #ide-ai .ide-head>strong{background:transparent;border:0;color:#23303b;font-weight:650}
+:is(#ide-split,#eda-shell) #ide-ai .ide-head>strong svg{color:#263943}
+:is(#ide-split,#eda-shell) .ide-talk{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
 .ide-context{margin:0;border-bottom:1px solid var(--ide-line);flex:none;max-height:46%;overflow:auto}
 .ide-context>summary{list-style:none;display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;color:#455561;font-size:12px;cursor:pointer}
 .ide-context>summary::-webkit-details-marker{display:none}
@@ -89,24 +89,24 @@
 .ide-options{padding:3px 13px 14px;display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .ide-options p,.ide-options label{font-size:12px;color:#576774}
 .ide-options select{max-width:100%;width:100%;font-size:12px}
-#ide-split .ide-talk #dialogue-log{flex:1;min-height:0;overflow:auto;padding:15px 13px;scrollbar-gutter:auto;scrollbar-width:thin}
+:is(#ide-split,#eda-shell) .ide-talk #dialogue-log{flex:1;min-height:0;overflow:auto;padding:15px 13px;scrollbar-gutter:auto;scrollbar-width:thin}
 .ide-welcome{margin:clamp(12px,6vh,72px) 4px 20px;color:#283238}
 .ide-ai-mark{display:flex;align-items:center;justify-content:center;background:#252d33;color:#ffda57;width:37px;height:37px;border-radius:7px;margin-bottom:14px}
 .ide-welcome h3{font-size:17px;line-height:1.5;overflow-wrap:anywhere;letter-spacing:0;margin:0 0 4px}
 .ide-welcome p{font-size:12.5px;color:#67747d;margin:0 0 18px;line-height:1.55}
 .ide-prompts{display:grid;gap:7px}
-#ide-split .ide-prompts button{justify-content:flex-start;box-shadow:none;background:white;border:1px solid #dce1e4;gap:8px;border-radius:5px;font-size:12.5px;min-height:35px;padding:6px 9px;color:#344750}
-#ide-split .ide-prompts button:hover{border-color:#d9af38;background:#fff9e8}
+:is(#ide-split,#eda-shell) .ide-prompts button{justify-content:flex-start;box-shadow:none;background:white;border:1px solid #dce1e4;gap:8px;border-radius:5px;font-size:12.5px;min-height:35px;padding:6px 9px;color:#344750}
+:is(#ide-split,#eda-shell) .ide-prompts button:hover{border-color:#d9af38;background:#fff9e8}
 .ide-prompts button svg:last-child{margin-left:auto;color:#7b878d}
 .ide-compose{display:grid;gap:8px;padding:10px 12px 12px;flex:none;max-height:63%;overflow:auto;grid-template-columns:minmax(0,1fr)}
 .ide-question{border:1px solid #bac5cb;border-radius:7px;overflow:hidden;background:#fff;padding:9px;box-shadow:0 2px 6px #17252c06}
 .ide-question:focus-within{border-color:#bc8b00;box-shadow:0 0 0 1px #ffd453}
-#ide-split #question{font-size:13px;background:white;width:100%;min-height:60px;max-height:26vh;border:none;resize:vertical;outline:0;box-shadow:none;line-height:1.55;padding:1px 2px;height:auto}
-#ide-split #question:disabled{resize:none}
+:is(#ide-split,#eda-shell) #question{font-size:13px;background:white;width:100%;min-height:60px;max-height:26vh;border:none;resize:vertical;outline:0;box-shadow:none;line-height:1.55;padding:1px 2px;height:auto}
+:is(#ide-split,#eda-shell) #question:disabled{resize:none}
 .ide-model{display:flex;gap:4px;align-items:center;margin-top:6px}
-#ide-split .ide-model select{border:0;padding:0 4px;width:auto;min-width:0;max-width:70%;font:500 11.5px var(--nr-code);min-height:26px;height:26px;background:#eef2f4;color:#283946}
-#ide-split .ide-model button{height:28px;padding:0 9px;min-height:0;font-size:12px;gap:4px;flex:none;border-radius:4px}
-#ide-split .ide-compose label.check{display:flex;align-items:start;gap:7px;color:#57656e;line-height:1.55;font-size:11.5px}
+:is(#ide-split,#eda-shell) .ide-model select{border:0;padding:0 4px;width:auto;min-width:0;max-width:70%;font:500 11.5px var(--nr-code);min-height:26px;height:26px;background:#eef2f4;color:#283946}
+:is(#ide-split,#eda-shell) .ide-model button{height:28px;padding:0 9px;min-height:0;font-size:12px;gap:4px;flex:none;border-radius:4px}
+:is(#ide-split,#eda-shell) .ide-compose label.check{display:flex;align-items:start;gap:7px;color:#57656e;line-height:1.55;font-size:11.5px}
 .ide-compose input[type=checkbox]{margin:2px 0 0;flex:none;accent-color:#c9900e}
 #ide-unsent,.ide-model-note,#ide-progress{font-size:11.5px;color:#896313}
 #ide-progress{display:flex;flex-direction:column;align-items:start;gap:5px}
@@ -145,7 +145,7 @@
 @media(max-height:660px){
  .ide-welcome{margin-top:0}
  .ide-ai-mark{display:none}
- #ide-split .ide-talk #dialogue-log{padding-block:8px}
+ :is(#ide-split,#eda-shell) .ide-talk #dialogue-log{padding-block:8px}
  .ide-welcome p{margin-bottom:8px}
 }
 #ide-split #ide-code #ide-tabs button{height:35px;padding-inline:12px;font-size:13px;gap:7px}

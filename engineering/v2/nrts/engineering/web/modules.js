@@ -48,15 +48,13 @@ export function pairChoice(){
  const x=available.find(v=>v.key===S.pair)||available[0]
  if(!x){S.pair='';return boardDetails(current,d00(),'')}
  S.pair=x.key
- const queue=(S.queue||[]).map(k=>a.options.find(v=>v.key===k)).filter(Boolean),included=queue.includes(x)
  return boardDetails(current,d00(),`<div class="ws-pair-edit stack"><div>
  <label>同一器件上的两个端点<select id="pair-choice" aria-label="待交换端点">${available.map(v=>opt(v.key,v.label,S.pair)).join('')}</select></label>
  <p class="caption spacer">共 ${available.length} 对。只列同一器件、共同对端的发送与接收信号或正负信号直连。请核对设计意图。</p></div>
  <div class="line"><b>${E(x.board_name)}</b>${x.verified?status(x.status):badge('无专用接口判据','gold')}</div>
  ${x.terminals.map((term,i)=>`<div class="pair-option"><b class="mono">${E(term)}</b><b class="mono">${E(x.nets[i])}</b><small>原件记录 ${x.records[i]}</small><div class="trace-cell">${lineFile(d00(),x.lines[i],'第 '+x.lines[i]+' 行')}${button('diagram-line','拓扑','graph','link',data('file',d00())+' '+data('line',x.lines[i]))}</div></div>`).join('')}
  <div class="pair-peers">${x.terminals.map((t,i)=>row(t,`<span class="mono">${E(x.peers[i])} → ${E(x.peers[1-i])}</span>`)).join('')}</div>
- ${writable()?`<div class="actions">${button('swap-pins','只预演这一组','swap',queue.length?'':'major') +button('queue-pins',included?'移出批次':'加入批次',included?'minus':'plus','',data('key',x.key))}</div>
- ${queue.length?`<section class="batch-pins"><div class="line"><b>改线批次 · ${queue.length} / ${a.max_pairs}</b>${button('clear-pins','清空','','link')}</div>${queue.map(v=>`<div><span>${E(v.label)}</span>${square('queue-pins','移除此组','close',data('key',v.key))}</div>`).join('')}${button('batch-pins','联合预演 '+queue.length+' 组','swap','major wide')}</section>`:''}`:can('branch')?button('fork','在独立方案中改线','branches','major wide'):''}
+ <button class="major wide" type="button" data-eda="stage" ${data('key',x.key)}>${I('swap')} 加入换脚审查</button>
  ${hint('当前操作只修改电路副本的端点归网和模型。不会重布铜线、更新原理图或验证电气性能。','warn')}</div>`)
 }
 export function board(){

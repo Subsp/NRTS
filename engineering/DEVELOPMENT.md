@@ -17,6 +17,14 @@
 
 [editor.py](v2/nrts/engineering/editor.py) 为每个登录会话、标签、工程版本和文件隔离本机 OpenSysML 语言服务，限量保留空闲实例。编辑请求只能同步草稿和执行列出的语言查询。图面复用现有 OpenSysML 面板，保存仍走原有的变更预览、确认和版本校验。右栏复用工程助手请求与授权。浏览器回归覆盖默认分栏和拖动，后端验证见 [test_editor.py](tests/test_editor.py)，布局规则见 [test_editor.mjs](tests/test_editor.mjs)。
 
+### 板图追线与换脚审查
+
+在含有配对板图的工程中打开「视图 → 板图追线」。有 `Circuit.sysml` 和 `Board.svg` 的工程可用「视图 → PCB 布局」，附带 `Schematic.svg` 时可切到双图。也可按 Ctrl / ⌘ + K 搜索「AI EDA」。两处共用[板级工作区](v2/nrts/engineering/web/eda-workbench.js)、可拖动的助手栏和当前选择。状态机通过原有独立视图使用。
+
+[换脚对照](v2/nrts/engineering/web/eda-canvas.js)的信号配色和前后对照借鉴 [KiCad Pilot 的 ui.html](https://github.com/Ssbullock/kicad-pilot/blob/main/ui.html)，保留 [MIT 许可](v2/nrts/engineering/web/KiCad-Pilot.LICENSE.txt)。归网由 D00 适配器从配对原件读取。图纸使用只读图像，命中层只复制几何数据。唯一版图中完整匹配的端点组可联动，标记不明确时请核对原件。
+
+右栏中的工具回执按当前工程、方案、版本、文件、版图、网络和焊盘记录定位。助手文本无法创建操作。互换的两个端点按组决定，独立参数可逐项保留。只有保留项进入原有预演流程，保存须再确认。换脚会更新方案里的配对归网与模型，铜线、电气性能和存档配图需要另行核对。可单独运行 `node --test tests/test_eda.mjs` 检查[审查逻辑](tests/test_eda.mjs)。
+
 ### 运行文件
 
 [restore.py](tools/restore.py) 按 [下载清单](tools/runtime.lock.json) 恢复 Windows 运行环境。156 个按内容去重的上游文件生成 281 份目标文件，连同仓库中的 18 份配置、许可和本机适配组件，逐项核对 [299 项摘要](runtime/checksums.json)。已通过校验的文件不会重复下载。软件包安装失败时先核对网络、代理及剩余空间，检查下载地址和文件摘要，保持校验开启。
@@ -83,7 +91,7 @@
 
 板级 `traces[].terminals` 与导入检查 `ruleDraft` 均为可选响应字段。旧服务未返回这些字段时，界面保留原始端点文本，并允许手工设置数值判据。导入工程包时重新校验判据的引用和格式，候选默认未选中，导出包的检查结论和审批不会作为新工程的结论。测试见 [板级适配](tests/test_board_adapter.py) 与 [导入检查](tests/test_import_rule_drafts.py)。
 
-前端逻辑测试可在 engineering 目录运行 `node --test tests/test_interaction.mjs tests/test_workbench.mjs`。本次用于验证的版本为 Node.js 24。仅在更新已打包的库时，按以下步骤从锁定的发行包重新生成。运行前保留当前版本以便比较。
+前端逻辑测试可在 engineering 目录运行 `node --test tests/test_interaction.mjs tests/test_workbench.mjs tests/test_editor.mjs tests/test_eda.mjs`。本次用于验证的版本为 Node.js 24。仅在更新已打包的库时，按以下步骤从锁定的发行包重新生成。运行前保留当前版本以便比较。
 
 ```sh
 npm ci --prefix tools/diagram-deps --ignore-scripts --no-audit --no-fund

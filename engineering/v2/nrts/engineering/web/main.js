@@ -9,6 +9,7 @@ import {overview,params,paramInfo,parameterMap,paramTable,objects,objectList,fil
 import {branches,timeline,reviews,storage} from './journal.js'
 import {events,board,traceTable,pairChoice,members,evidence} from './modules.js'
 import * as Chat from './assistant.js'
+import * as Eda from './eda-workbench.js'
 import * as Editor from './editor.js'
 import {toolSettings} from './tool-desk.js'
 import * as Preflight from './preflight.js'
@@ -38,11 +39,11 @@ if(location.hash)history.replaceState(null,'','/')
 const admin=()=>S.me?.role==='admin'
 const online=()=>S.doc?.repo||S.session.repo||{}
 function escLogin(){
- Editor.dispose(true)
+ Eda.dispose();Editor.dispose(true)
  Previews.reset(null)
  BenchUI.clear();Diagram.clear();clearElectronics();Device.exit();S.binding=null;$('#app').inert=false
  closeDialog()
- Chat.resetReceipts();S.terminal=null;S.talks=[];S.record=null;S.pair='';S.showGaps=false;S.flow=null;S.catalog=null;S.queue=[];S.talkDraft='';S.talkFocus='';S.talkBase='';S.talkModel='';S.tables=null;S.tableImport=null;S.motion=null;S.comparedRun=null;S.bench=null
+ Chat.resetReceipts();S.terminal=null;S.talks=[];S.record=null;S.pair='';S.showGaps=false;S.flow=null;S.catalog=null;S.talkDraft='';S.talkFocus='';S.talkBase='';S.talkModel='';S.tables=null;S.tableImport=null;S.motion=null;S.comparedRun=null;S.bench=null
  Object.assign(S,{me:null,doc:null,p:null,b:null,r:null,projects:[],board:null,members:null,review:null,incoming:null,events:null,source:null,filter:'',page:'projects'})
 }
 function loginView(){
@@ -145,7 +146,7 @@ function toolbar(){
  return note+'<div id="new-data" hidden></div>'
 }
 function draw(keep=true){
- Editor.dispose()
+ Eda.dispose();Editor.dispose()
  const railOffset=$('#rail')?.scrollTop||0
  const app=$('#app'),top=keep?$('#screen')?.scrollTop||0:0
  const same=app.dataset.p===S.p
@@ -153,7 +154,9 @@ function draw(keep=true){
  app.dataset.p=S.p||''
  app.className='ws '+(S.page==='topology'?'topology-active':'')
  app.dataset.view=S.page
- const content=views[S.page]()
+ const eda=Eda.active()
+ app.classList.toggle('ep-active',eda)
+ const content=eda?Eda.content():views[S.page]()
  app.innerHTML=Workspace.header(Previews.indicator())+`<div id="base">${Workspace.rail()}<nav id="rail" aria-label="工程资源管理器">${navigation()}</nav><div class="ws-stage">${S.page==='editor'?'':Workspace.tabs()}<main id="screen"><div class="page">${toolbar()}${content}</div></main></div></div><footer id="statusbar">${Workspace.footer(repoLabel())}</footer>`
  document.querySelectorAll('#rail details').forEach((el,i)=>{if(collapsed[i])el.open=false})
  document.title=(S.doc?.project.name||'工程库')+' · NRTS'
@@ -172,6 +175,7 @@ function draw(keep=true){
  }
  if(S.page==='topology')Diagram.mount()
  if(S.page==='assistant')Chat.bind(draw)
+ if(eda)Eda.mount({go,preview})
  if(S.page==='motion')Motion.bind(draw)
  if(S.page==='tables')Tables.bind()
  Lab.bind(draw)
@@ -188,9 +192,10 @@ function showLibrary(list){
 }
 async function loadDoc(p,b=null,r=null,page='editor',options={}){
  const d=await api('info',{p,b,r})
- if(d.revision.id!==S.r||d.branch.id!==S.b){Chat.resetReceipts();S.terminal=null;S.talks=[];S.showGaps=false;S.record=null;S.flow=null;S.queue=[];S.pair='';S.talkDraft='';S.talkFocus='';S.talkBase='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null;S.binding=null}
+ if(d.revision.id!==S.r||d.branch.id!==S.b){Chat.resetReceipts();S.terminal=null;S.talks=[];S.showGaps=false;S.record=null;S.flow=null;S.pair='';S.talkDraft='';S.talkFocus='';S.talkBase='';S.tables=null;S.tableImport=null;S.motion=null;S.bench=null;S.binding=null}
  if(p!==S.p)Object.assign(S,{comparedRun:null,selected:'',pkg:'',focus:'',zoom:1,hotlink:'',paramScope:'*',boardPart:'*',objectKind:'*',pair:'',ancestors:false})
  Object.assign(S,{p,b:d.branch.id,r:d.revision.id,doc:d,source:null,board:null,review:null,branchA:'',branchB:'',incoming:null,members:null,events:null})
+ if(options.edaRestore)state().edaRestore=options.edaRestore
  if(options.boardTarget&&page==='board')Object.assign(state(),{net:options.boardTarget,editingNet:options.boardTarget})
  if(options.restore){
    const saved=options.restore,memory=state()
@@ -244,10 +249,10 @@ async function go(page,{key='',keep=false,restore=null,openFinding=false}={}){
  if(['activities','requirements'].includes(page))await prepareDesignLabels()
  if(page==='workflow')await Flow.prepare()
  if(page==='bench')await Lab.prepare()
- if(page==='layout')await prepareLayout()
+ if(page==='layout')await prepareLayout(Eda.drawing())
  if(page==='motion')await Motion.prepare()
  if(page==='tables')await Tables.prepare()
- if(page==='board'&&!S.board&&S.doc.revision.summary.board)S.board=await api('board',current())
+ if(['board','layout'].includes(page)&&!S.board&&S.doc.revision.summary.board)S.board=await api('board',current())
  if(page==='events')S.events=await api('events',{p:S.p})
  if(page==='evidence'){S.record=await api('evidence',current());S.chosenProof=key}
  if(page==='members')S.members=await api('members')
@@ -383,7 +388,7 @@ const tasks={
   if(!draft)throw new Error('此建模预览不再有效。')
   closeDialog();designDialog(draft)
  },
- ...Chat.actions({go,draw:()=>S.page==='editor'?Editor.refreshChat():draw(),preview}),
+ ...Chat.actions({go,draw:()=>S.page==='editor'?Editor.refreshChat():Eda.active()?Eda.refreshChat():draw(),preview,withContext:Eda.question}),
  ...Editor.actions(preview),
  'ide-open':async({file,line})=>{Editor.enterAt(file,line);await go('editor')},
  ...Lab.actions({go,draw,preview}),
@@ -442,10 +447,11 @@ const tasks={
  'tag':()=>F.nameForm(true),
  'do-fork':async({resume,key})=>{
    const boardTarget=S.page==='board'&&$('#pair-editor')?.open?state().net:''
+   const edaRestore=Eda.bookmark(true)
    const y=await api('fork',{...current(),name:F.val('entry')})
    const page=BenchUI.inside(S.page)||['editor','workflow','assistant','bench','motion','tables','topology','files','board','params','objects','history','layout'].includes(S.page)?S.page:S.doc.revision.summary.board?'board':'params'
    const designTarget=resume==='assign'?state().requirements.key:'',actionTarget=resume==='assign'?state().activities.key:''
-   await opened(y,page,{boardTarget,designTarget,actionTarget})
+   await opened(y,page,{boardTarget,designTarget,actionTarget,edaRestore})
    if(resume==='assign')resumeAssignment(key)
    else if(resume==='design')designDialog()
    else alertBar('已进入独立方案，主线不变。')
@@ -466,13 +472,17 @@ const tasks={
     ${impactView(list.slice(0,400),true)}${list.length>400?hint('只显示前 400 项。'):''}</div>`,F.ok(),'xlarge')
  },
  'board-view':()=>openDialog('本版端点变化',wiring(S.doc.revision.meta.board),F.ok(),'large'),
- 'swap-pins':()=>preview('board',{operation:S.board.options.find(v=>v.key===S.pair).operation}),
- 'batch-pins':()=>preview('board',{operation:{kind:'swap_batch',operations:S.queue.map(key=>S.board.options.find(x=>x.key===key).operation)}}),
  'save':async()=>{
    const req=S.pending,key=req.delta.parameters[0]?.key,kind=req.operation
+   const edaRestore=Eda.bookmark(false)
    const y=await api('save',{...current(),token:req.token,note:F.val('note'),confirmation:nativeConfirmation(req)})
    if(key)S.selected=key
    const intent=intents.get(req)
+   if(edaRestore&&['parameters','board'].includes(kind)){
+     await opened(y,S.page,{edaRestore})
+     alertBar('已保存至 '+ver(S.r)+'，主线保持不变。')
+     return
+   }
    if(intent?.kind==='editor'||S.page==='editor'&&['parameters','source','diagram'].includes(kind)){
      await opened(y,'editor')
      alertBar('修改已保存到 '+ver(S.r)+'，主线保持不变。')
@@ -541,24 +551,14 @@ function direct(op,t,x){
  case 'branch-picker':branchPicker(t);break
  case 'nav':$('#rail').classList.toggle('open');break
  case 'pick-proof':S.chosenProof=x.key;draw();break
- case 'pair-here':case 'queue-pins':case 'clear-pins':{
-   if(op==='pair-here'){
-     const t=S.board.traces.find(t=>keyOf(t)===x.net)
-     const target=t&&S.board.options.find(v=>v.board===t.board&&v.lines.includes(t.line))
-     if(!target)throw new Error('未定位到这条连接的可交换端点。')
-     Object.assign(state(),{net:x.net,editingNet:x.net})
-     S.pair=target.key
-     updateResults()
-     $('#pair-editor')?.scrollIntoView({block:'nearest'})
-     break
-   }
-   if(op==='clear-pins')S.queue=[]
-   if(op==='queue-pins'){
-     if(S.queue.includes(x.key))S.queue=S.queue.filter(k=>k!==x.key)
-     else if(S.queue.length>=S.board.max_pairs)throw new Error('此批已达到上限，请先核对现有批次。')
-     else S.queue=[...S.queue,x.key]
-   }
-   $('#pair-detail').innerHTML=pairChoice()
+ case 'pair-here':{
+   const t=S.board.traces.find(t=>keyOf(t)===x.net)
+   const target=t&&S.board.options.find(v=>v.board===t.board&&v.lines.includes(t.line))
+   if(!target)throw new Error('未定位到这条连接的可交换端点。')
+   Object.assign(state(),{net:x.net,editingNet:x.net})
+   S.pair=target.key
+   updateResults()
+   $('#pair-editor')?.scrollIntoView({block:'nearest'})
    break
  }
  case 'trace-mode':state().editingNet='';S.showGaps=x.kind==='unmapped';S.filter='';draw();break
@@ -596,7 +596,7 @@ const waitMsgs={
  'open-binding':'正在复核物理引脚、原生元素和本版提交','top-preview':'正在回写候选模型并独立复核','electronics':'正在核对电子设计工作台',
  inspect:'正在读取模型和配对原件',create:'正在保存初始版本与原件快照',open:'正在装载工程索引',plan:'合成两侧改动并重新校验',recheck:'从冻结的文件重新编译并复验',
  save:'正在写入新版本与文件清单',approve:'正在核对两侧版本并写入主线',compare:'正在计算差异',confirm:'正在访问共享仓库的历史图',
- 'download-server':'从历史提交取回原件并核验摘要','swap-pins':'正在复查原件并重建连接','preview-edit':'正在重新校验并分析影响','preview-undo':'正在执行逆向差异检查',
+ 'download-server':'从历史提交取回原件并核验摘要','preview-edit':'正在重新校验并分析影响','preview-undo':'正在执行逆向差异检查',
  'ide-save':'正在解析和校验整份模型','ide-diagram':'正在核对图形修改',board:'核对端点与归网记录'
 }
 document.addEventListener('click',e=>{
@@ -604,6 +604,7 @@ document.addEventListener('click',e=>{
  const t=e.target.closest('[data-do]'),op=t?.dataset.do
  if(!['profile','branch-picker','ws-menu'].includes(op))$('.dropdown')?.remove()
  if(op!=='nav')$('#rail')?.classList.remove('open')
+ if(Eda.active()&&Eda.intercept(e,tasks,op)){e.preventDefault();return}
  if(Editor.direct(e.target)){e.preventDefault();return}
  if(!t||t.disabled)return
  e.preventDefault()

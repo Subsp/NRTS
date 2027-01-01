@@ -1,10 +1,9 @@
-import {S,$,E,I,data,api,fmt,button,badge,empty,hint,row,short,head,ver,br} from './ui.js'
-import {heading,revbar} from './panels.js'
+import {S,$,E,I,data,api,fmt,button,badge,empty,hint,row,head,ver,br} from './ui.js'
+import {traceKey as keyOf} from './eda-review.js'
 import {state,bar,location,pageBtn} from './station.js'
 
 // Only the board adapter can associate a display name with a raw pad.
 // Match by layout + net record + model line. A net name is not an identity.
-const keyOf=t=>JSON.stringify([t.board,t.net_record,t.line])
 const onNet=(x,t)=>x.board===t.board&&x.net_record===t.net_record
 function boardFile(){
  const names=Object.keys(S.doc.revision.files).filter(f=>f.toLowerCase().split('/').pop()==='d00.sysml')
@@ -81,66 +80,59 @@ function hasLayout(){
 }
 async function prepareLayout(view='board'){
  if(!hasLayout())throw new Error('当前版本没有可读取的 PCB 配图。')
- const ctx=state(),scope=ctx.key,file=view==='board'?'Board.svg':'Schematic.svg',r=S.r,p=S.p
- const entry=S.doc.revision.files[file]
- if(!entry)throw new Error('本版本未附带此图。')
- const figure=await api('designFigure',{p,r,view})
- if(S.r!==r||S.p!==p||state().key!==scope)throw new Error('版本已切换，请重新打开板图。')
- if(figure.sha!==entry.sha||figure.name!==file)throw new Error('配图摘要与版本清单不一致。请核对原件。')
- ctx.figure={...figure,view,scale:1}
-}
-function layoutContent(){
- const figure=state().figure,files=S.doc.revision.files
- const title=heading('PCB 布局与原理图',revbar(),pageBtn('bench','电路试验','circuit')+pageBtn('files','工程原件','files'))
- if(!figure||!hasLayout())return title+empty('本版缺少已核对的图面','请打开附有板图的电路工程。')
- const board=figure.view==='board',label=board?'PCB 布局':'原理图'
- const tools=`<div class="nx-tools">
- ${button('nx-layout','PCB 布局','board',board?'small black':'small',data('view','board'))}
- ${button('nx-layout','原理图','graph',!board?'small black':'small',data('view','schematic')+(files['Schematic.svg']?'':' disabled'))}
- ${badge('只读','blue')}<span class="grow"></span>${button('nx-zoom','缩小','minus','small',data('scale',-1))}
- <output id="nx-zoom-label">${Math.round(figure.scale*100)}%</output>
- ${button('nx-zoom','放大','plus','small',data('scale',1))}${button('nx-zoom','适应窗口','fit','small',data('scale',0))}
- </div>`
- const binding=['Board.epro2','Circuit.sysml','handoff.json'].every(k=>files[k])&&head()&&S.doc.branch.state==='open'
- return title+tools+`<div class="nx-work"><section class="nx-section">
- <div id="nx-sheet" class="nx-gridpaper" tabindex="0" aria-label="拖动浏览或使用方向键平移图面"><img draggable="false" alt="${E(label+' · '+figure.name)}" src="data:image/svg+xml;base64,${E(figure.content)}"></div>
- <div class="nx-legend">拖动平移，使用缩放按钮或按住 Ctrl / ⌘ 滚动。数据来自本版配图。</div></section>
- <aside class="nx-side nx-section">${bar('图面来源','',badge('摘要相符','ok'))}
- <section><h2>${E(figure.name)}</h2>${row('文件摘要',E(short(figure.sha,18)))}${row('图面类型',label)}
- <p>本视图显示版本中保存的图面。几何编辑、设计规则检查和引脚绑定分别使用对应工具。</p></section>
- <section><h3>交叉核对</h3>${S.session.archiveInstalled?'':'<p>本机尚未接入电子设计规则资料。</p>'}<div class="nx-buttons">
- ${binding?button('open-binding','核对逐脚绑定','pin','small major'):''}
- ${pageBtn('topology','系统拓扑','graph')}${S.doc.revision.summary.board?pageBtn('board','板图追线','board'):''}
- ${S.session.archiveInstalled?pageBtn('electronics','规则检查','shield'):''}</div></section></aside></div>`
+ const ctx=state(),scope=ctx.key,r=S.r,p=S.p
+ async function load(which){
+  const file=which==='board'?'Board.svg':'Schematic.svg'
+  const entry=S.doc.revision.files[file]
+  if(!entry)throw new Error('本版本未附带此图。')
+  const figure=await api('designFigure',{p,r,view:which})
+  if(S.r!==r||S.p!==p||state().key!==scope)throw new Error('版本已切换，请重新打开板图。')
+  if(figure.sha!==entry.sha||figure.name!==file)throw new Error('配图摘要与版本清单不一致。请核对原件。')
+  return {...figure,view:which}
+ }
+ const sheets=await Promise.all((view==='both'?['schematic','board']:[view]).map(load))
+ ctx.figure={view,sheets,scale:1}
 }
 function scaleSheet(step,point){
- const host=$('#nx-sheet'),img=host?.querySelector('img'),fig=state().figure
- if(!img||!fig)return
- const rect=host.getBoundingClientRect(),x=point?point.clientX-rect.left:host.clientWidth/2,y=point?point.clientY-rect.top:host.clientHeight/2
+ const fig=state().figure
+ if(!fig)return
  const scale=step===0?1:Math.min(8,Math.max(1,fig.scale*Math.pow(1.25,step)))
- const ratio=scale/fig.scale
- const left=(host.scrollLeft+x)*ratio-x,top=(host.scrollTop+y)*ratio-y
+ for(const host of document.querySelectorAll('.ep-sheet')){
+  const world=host.querySelector('.ep-sheet-world')
+  const rect=host.getBoundingClientRect(),at=point?.currentTarget===host
+  const x=at?point.clientX-rect.left:host.clientWidth/2,y=at?point.clientY-rect.top:host.clientHeight/2
+  const ratio=scale/fig.scale
+  const left=(host.scrollLeft+x)*ratio-x,top=(host.scrollTop+y)*ratio-y
+  world.style.width=world.style.height=scale*100+'%'
+  host.scrollTo(left,top)
+ }
  fig.scale=scale
- img.style.width=scale*100+'%';img.style.height=scale*100+'%'
- host.scrollTo(left,top)
- $('#nx-zoom-label').textContent=Math.round(scale*100)+'%'
+ if($('#nx-zoom-label'))$('#nx-zoom-label').textContent=Math.round(scale*100)+'%'
 }
 function bindSheet(){
- const host=$('#nx-sheet')
- if(!host)return
- const fig=state().figure,img=host.querySelector('img')
- img.style.width=fig.scale*100+'%';img.style.height=fig.scale*100+'%'
- host.addEventListener('wheel',e=>{
-  if(!e.ctrlKey&&!e.metaKey)return
-  e.preventDefault();scaleSheet(Math.sign(-e.deltaY),e)
- },{passive:false})
- host.onpointerdown=e=>{
-  if(e.button!==0)return
-  host.setPointerCapture(e.pointerId)
-  const x=e.clientX+host.scrollLeft,y=e.clientY+host.scrollTop
-  host.onpointermove=p=>{if(p.pointerId===e.pointerId)host.scrollTo(x-p.clientX,y-p.clientY)}
-  host.onlostpointercapture=()=>{host.onpointermove=null}
- }
+ const hosts=[...document.querySelectorAll('.ep-sheet')]
+ if(!hosts.length)return
+ const fig=state().figure
+ hosts.forEach((host,i)=>{
+  const world=host.querySelector('.ep-sheet-world'),doc=fig.sheets[i]
+  world.style.width=world.style.height=fig.scale*100+'%'
+  host.scrollTo(doc.left||0,doc.top||0)
+  host.onscroll=()=>{doc.left=host.scrollLeft;doc.top=host.scrollTop}
+  host.addEventListener('wheel',e=>{
+   if(!e.ctrlKey&&!e.metaKey)return
+   e.preventDefault();scaleSheet(Math.sign(-e.deltaY),e)
+  },{passive:false})
+  host.onpointerdown=e=>{
+   if(e.button!==0||fig.scale<=1)return
+   const x=e.clientX+host.scrollLeft,y=e.clientY+host.scrollTop
+   host.onpointermove=p=>{
+    if(p.pointerId!==e.pointerId||!(p.buttons&1)||Math.hypot(p.clientX-e.clientX,p.clientY-e.clientY)<4)return
+    host.setPointerCapture(e.pointerId)
+    host.scrollTo(x-p.clientX,y-p.clientY)
+   }
+   host.onpointerup=host.onlostpointercapture=()=>{host.onpointermove=null}
+  }
+ })
 }
 function boardActions(draw){
  function choose({net},switchLayout){
@@ -166,9 +158,8 @@ function boardActions(draw){
  return {
   'nx-net':x=>choose(x,false),
   'nx-other':x=>choose(x,true),
-  'nx-layout':async({view})=>{await prepareLayout(view);draw()},
   'nx-zoom':({scale})=>scaleSheet(Number(scale))
  }
 }
 
-export {boardFile,boardDetails,mappedTrace,boardProbe,traceButton,boardActions,layoutContent,hasLayout,prepareLayout,bindSheet,keyOf}
+export {boardFile,boardDetails,mappedTrace,boardProbe,traceButton,boardActions,hasLayout,prepareLayout,bindSheet,keyOf}

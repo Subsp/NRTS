@@ -144,6 +144,10 @@ function quickFind(){
  <div id="ws-results" role="listbox"></div></div>`)
  const field=$('#ws-find'),box=$('#ws-results')
  const index=project()&&context()
+ const aliases={
+  board:'AI EDA AIEDA 归网 查线 换脚 信号 板级设计',
+  layout:'AI EDA AIEDA 板级设计'+(S.doc?.revision.files['Schematic.svg']?' 原理图 双图':'')
+ }
  let active=0
  function mark(i){
   const rows=box.querySelectorAll('button')
@@ -193,7 +197,7 @@ function quickFind(){
    }
    if(fits('需求与功能建模'))results.push(button('ws-design','需求与功能建模','route'))
   }else for(const p of S.projects)if(fits(p.name,p.owner))results.push(button('open',p.name,'box','',data('id',p.id)))
-  for(const k of Object.keys(titles))if(visible(k)&&fits(titles[k][0]))results.push(button('page',titles[k][0],titles[k][1],'',data('page',k)))
+  for(const k of Object.keys(titles))if(visible(k)&&fits(titles[k][0],aliases[k]||''))results.push(button('page',titles[k][0],titles[k][1],'',data('page',k)))
   box.innerHTML=results.join('')||'<p class="nx-note">当前范围没有匹配项。</p>'
   box.querySelectorAll('button').forEach((row,i)=>{
    row.id='ws-result-'+i;row.setAttribute('role','option');row.setAttribute('aria-selected','false');row.tabIndex=-1

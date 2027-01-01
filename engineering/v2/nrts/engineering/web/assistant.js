@@ -35,7 +35,7 @@ function trialHistory(x){
    ${chosen?'':`<div class="caption">${E(why)}</div>`}${t.limited?'<small>仅列出部分受影响判据。</small>':''}</section>`
  }).join('')}</div>`
 }
-function reply(x,i){
+function reply(x,i,eda=null){
  const ps=Object.entries(x.proposal||{})
  return `<article class="talk" data-turn="${i}"><div class="ask-text">${E(x.question)}</div>
  <div class="answer-text"><div class="line"><b>请求 ${E(x.model)}</b>${badge(x.ok?'回执已核对':x.stopped?'已停止':'未取得有效应答',x.ok?'ok':'gold')}</div>
@@ -45,11 +45,11 @@ function reply(x,i){
  ${Receipts.actionsFor(x,i)}
  ${trialHistory(x)}
  ${x.citations?.length?`<details class="fold spacer"><summary>查看 ${x.citations.length} 份原始工具回执</summary>${x.citations.map(c=>`<pre class="codebox">${E('回执 '+c.receipt+'\n'+JSON.stringify(c.content,null,2))}</pre>`).join('')}</details>`:''}
- ${ps.length?`<div class="adopt" id="take-${i}"><div class="line"><b>选取要重新预演的修改</b>${badge('未保存','gold')}</div>${ps.map(([key,v])=>{
+ ${eda?eda.parameters(x,i):ps.length?`<div class="adopt" id="take-${i}"><div class="line"><b>选取要重新预演的修改</b>${badge('未保存','gold')}</div>${ps.map(([key,v])=>{
    const p=S.doc.index.parameters.find(p=>p.key===key)
    return `<label class="pick-change"><input type="checkbox" ${p&&writable()?'checked':'disabled'} data-key="${E(key)}"><span><b>${E(last(key))}</b><small>${E(key)}</small></span><strong>${E(p?.value)} → ${E(v)} ${E(p?.unit||'')}</strong></label>`}).join('')}
    ${writable()?button('adopt','在本机重算所选项','go','major',data('turn',i)):hint('只读版本无法执行变更，先建立独立方案。')}</div>`:''}
- ${x.targets?.length?`<details class="fold spacer" ${x.targets.length<4&&!ps.length?'open':''}><summary>${x.targets.length} 个可定位对象</summary>${x.targets.map(traceRef).join('')}</details>`:''}</div></article>`
+ ${x.targets?.length?`<details class="fold spacer" ${!eda&&x.targets.length<4&&!ps.length?'open':''}><summary>${x.targets.length} 个可定位对象</summary>${x.targets.map(traceRef).join('')}</details>`:''}</div></article>`
 }
 const promptList=()=>[
  '核对这一版中能验证的约束和仍缺少的依据，优先告诉我会阻止提交的结果。',
@@ -71,7 +71,7 @@ export function assistant(){
  const entries=S.talks||[],model=S.talkModel||S.session.assistantModel,able=can('export')&&head(),available=entries.some(t=>t.ok)
  return heading('工程助手',revbar(),button('talk-reset','清空本轮上下文','refresh')+button('provider-about','授权与工具','shield'))+
  `<div class="assistant-layout"><section class="panel engineer-chat"><div class="panel-head"><h3>工程对话</h3>${badge(writable()?'可预演 · 保存须确认':'当前版本只读',writable()?'gold':'')}</div>
- <div id="dialogue-log" aria-live="polite">${entries.length?entries.map(reply).join(''):`<div class="ask-empty"><div class="bot-symbol">${I('assistant',25)}</div><h2>${S.talkFocus?'调查 '+E(last(S.talkFocus)):'这次要核对什么？'}</h2>
+ <div id="dialogue-log" aria-live="polite">${entries.length?entries.map((t,i)=>reply(t,i)).join(''):`<div class="ask-empty"><div class="bot-symbol">${I('assistant',25)}</div><h2>${S.talkFocus?'调查 '+E(last(S.talkFocus)):'这次要核对什么？'}</h2>
  <p class="sub">说出目标、需要保留的行为和验收条件。每轮都可以查看证据，并回到对象定位。</p>
  <div class="prompt-choices">${promptList().map((t,i)=>button('fill-ask',t,'arrow','',data('index',i))).join('')}</div></div>`}</div>
  <div class="composer">${!able?hint(head()?'本账号没有向外部服务提供工程信息的权限。':'历史只读。请回到方案最新版本，再按需授权另一版作对照。','warn'):''}
@@ -86,7 +86,7 @@ export function assistant(){
  </aside></div>`
 }
 // Compact presentation of the same conversation, permissions, requests, receipts and proposals.
-export function sidebar(){
+export function sidebar(eda=null){
  const model=S.talkModel||S.session.assistantModel,entries=S.talks||[],able=can('export')&&head()
  const base=S.talkBase,focus=S.talkFocus
  const tools=(op,title,icon)=>`<button type="button" data-do="${op}" aria-label="${title}" title="${title}">${I(icon,16)}</button>`
@@ -97,9 +97,9 @@ export function sidebar(){
  else if(S.doc.revision.files['handoff.json'])prompts[1]='检查引脚绑定'
  else if(S.doc.revision.summary.board)prompts[1]='对照版图器件'
  if(base)prompts[2]='对比两个版本'
- return `<header class="ide-head"><strong>${I('assistant',16)} 工程助手</strong><div class="grow"></div>
+ return `<header class="ide-head"><strong>${I('assistant',16)} 工程助手</strong>${eda?'<span class="ep-module">EDA</span>':''}<div class="grow"></div>
  ${tools('talk-reset','新对话','plus')}${tools('provider-about','授权与工具','shield')}
- <button data-ide="close-ai" title="收起工程助手" aria-label="收起工程助手">${I('close',16)}</button></header>
+ <button ${eda?'data-eda="close"':'data-ide="close-ai"'} title="收起工程助手" aria-label="收起工程助手">${I('close',16)}</button></header>
  <section class="engineer-chat ide-talk">
  <details class="ide-context"><summary>${I('box',15)}<span class="ellipsis" title="${E(focus||title)}">${E(title)}</span>
  <code>${E(ver(S.r))}${base?' / '+E(ver(base)):''}</code>${I('down',13)}</summary>
@@ -110,20 +110,22 @@ export function sidebar(){
  <div class="actions">${button('checks','本版判据','review','small')}${able?button('local-evidence','本机依据','shield','small'):''}
  ${base?button('diff-two','版本差异','diff','small',data('a',base)+' '+data('b',S.r)):''}</div>
  ${button('tool-settings','工具设置','settings','small link')}</div></details>
- <div id="dialogue-log" aria-live="polite">${entries.length?entries.map(reply).join(''):`
+ <div id="dialogue-log" aria-live="polite">${entries.length?entries.map((turn,i)=>reply(turn,i,eda)+(eda?.afterTurn(turn,i)||'')).join(''):eda?'<div id="ep-start"></div>':`
  <div class="ide-welcome">
  <i class="ide-ai-mark">${I('assistant',23)}</i>
  <h3>${focus?'核对 '+E(last(focus)):'从当前模型开始'}</h3>
  <p>${able?'选择一项检查，或直接输入问题。':'可以在本机核对模型和工程判据。'}</p>
  ${able?`<div class="ide-prompts">${prompts.map((t,i)=>`<button data-do="fill-ask" data-index="${i}" title="${E(promptList()[i])}">${I(['shield','scan','graph'][i],15)}<span>${t}</span>${I('go',14)}</button>`).join('')}</div>`:
  button('checks','查看本版判据','shield','small')}
- </div>`}</div>
+ </div>`}${eda?'<div id="ep-review"></div>':''}</div>
+ ${eda?'<div id="ep-submit" aria-live="polite"></div>':''}
  <div class="ide-compose">
+ ${eda?'<div id="ep-context"></div>':''}
  <div id="ide-unsent" hidden>工程助手读取已保存的 ${E(ver(S.r))}，不含当前草稿。</div>
  <button type="button" id="ide-focus" data-ide="focus" hidden></button>
  ${!able?hint(head()?'此账号仅限本机查看，未获向外部模型发送资料的权限。':'当前为历史版本，请切换到方案最新版后提问。','warn'):''}
  <div class="ide-question">
- <textarea id="question" rows="3" aria-label="给工程助手的消息" maxlength="1600" placeholder="询问模型、连接或修改影响…" ${able?'':'disabled'}>${E(S.talkDraft||'')}</textarea>
+ <textarea id="question" rows="3" aria-label="给工程助手的消息" maxlength="1600" placeholder="${eda?'询问接线或换脚影响，@ 引用信号…':'询问模型、连接或修改影响…'}" ${able?'':'disabled'}>${E(S.talkDraft||'')}</textarea>
  <div class="ide-model"><select id="talk-model" title="请求模型" aria-label="请求模型" ${able?'':'disabled'}>${S.session.assistantModels.map(m=>opt(m,m,model)).join('')}</select>
  <div class="grow"></div><button class="major" data-do="ask" title="发送本轮问题（Ctrl + Enter）" aria-label="授权并询问" ${able?'':'disabled'}>${I('up',15)}发送</button></div></div>
  ${entries.some(t=>t.ok)?'<label class="check"><input type="checkbox" id="talk-follow" checked>带上同一范围内最近六轮对话</label>':''}
@@ -154,11 +156,12 @@ export function bind(draw){
     }
  }
 }
-export function actions({go,draw,preview}){
+export function actions({go,draw,preview,withContext=q=>q}){
  const fill=s=>{S.talkDraft=s;const q=$('#question');q.value=s;q.focus();$('#talk-consent').checked=false}
  async function ask(){
-   const q=val('question'),consent=$('#talk-consent').checked,model=$('#talk-model').value,base=$('#talk-base').value,focus=S.talkFocus||''
+   const draft=val('question'),q=withContext(draft),consent=$('#talk-consent').checked,model=$('#talk-model').value,base=$('#talk-base').value,focus=S.talkFocus||''
    if(!consent)throw new Error('请先核对授权范围并勾选本轮同意。未发出任何问题。')
+   if(!q.trim()||q.length>1600)throw new Error('请输入问题。包含引用后每轮最多 1600 个字符。')
    const follow=!!$('#talk-follow')?.checked,context=current()
    $('#talk-consent').checked=false
    const dock=$('#ide-progress'),box=dock||$('#busy>div'),msg=$('span',box)
@@ -188,7 +191,7 @@ export function actions({go,draw,preview}){
      const result=await api('ask',{...context,question:q,consent,model,follow,base,focus})
      if(!S.me||S.r!==context.r||S.p!==context.p||S.b!==context.b||dock&&!dock.isConnected)return
      const answer=cancelled?{ok:false,error:'已停止本轮，结果已舍弃',model,elapsed:result.elapsed,events:result.events,stopped:true}:result
-     S.talkDraft='';S.talks=[...(follow&&!cancelled?S.talks:[]),{...answer,...context,base,focus,question:q}].slice(-6)
+     S.talkDraft='';S.talks=[...(follow&&!cancelled?S.talks:[]),{...answer,...context,base,focus,question:q,draft}].slice(-6)
      draw()
    }finally{
      clearInterval(handle);stop.remove();live.remove()
@@ -211,7 +214,7 @@ export function actions({go,draw,preview}){
   'clear-focus':()=>{S.talkFocus='';S.talks=[];draw()},
   'question-at':async({key})=>{if(S.talkFocus!==key){S.talks=[];S.talkFocus=key;S.talkDraft=''}await go('assistant')},
   'fill-ask':({index})=>fill(promptList()[Number(index)]),
-  'copy-question':({turn})=>fill(S.talks[Number(turn)].question),
+  'copy-question':({turn})=>fill(S.talks[Number(turn)].draft??S.talks[Number(turn)].question),
   'answer-target':async({key,file})=>{await Diagram.prepare({file,view:'#interconnection',depth:0},false);const focused=Diagram.focusQualified(key);S.page='topology';draw(false);if(key!==focused)alertBar('此图定位到上级对象 '+focused)},
   'adopt':async({turn})=>{
      const t=S.talks[Number(turn)],changes=Object.create(null)
@@ -222,4 +225,3 @@ export function actions({go,draw,preview}){
   }
  }
 }
-
